@@ -1,0 +1,339 @@
+// Leitor de PDF (pdf.js): rolagem contínua, zoom, recarga sem piscar e clique → código (SyncTeX).
+import { $, el } from './ui.js';
+
+let pdfjs = null;
+async function carregarPdfjs() {
+  if (!pdfjs) {
+    pdfjs = await import('../vendor/pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+  }
+  return pdfjs;
+}
+
+const destruir = (doc) => { try { (doc.loadingTask || doc).destroy(); } catch (e) { /* já destruído */ } };
+const MARGEM = 18, ESPACO = 14, MAX_PIXELS = 24e6;
+
+export class Visor {
+  constructor(app) {
+    this.app = app;
+    this.lado = $('#lado-pdf');
+    this.rolagem = $('#pdf-rolagem');
+    this.cont = $('#pdf-paginas');
+    this.doc = null;
+    this.paginas = [];      // {div, w, h, canvas, escala, versao, tarefa}
+    this.zoom = 'largura';
+    this.escala = 1;
+    this.raiz = null;
+    this.versao = 0;
+    this.carregando = null;
+    this.posicoes = {};     // raiz -> {topo, zoom}
+    this.rolagem.tabIndex = 0;
+    this.rolagem.addEventListener('scroll', () => this._aoRolar(), { passive: true });
+    this.rolagem.addEventListener('wheel', (e) => this._roda(e), { passive: false });
+    new ResizeObserver(() => { cancelAnimationFrame(this._rafRedim); this._rafRedim = requestAnimationFrame(() => this._aoRedimensionar()); }).observe(this.rolagem);
+    this._cliques();
+    this._barra();
+  }
+
+  get cfg() { return this.app.cfg; }
+
+  // ------------------------------------------------------------ carregar
+  async carregar(raiz, versao, { forcar = false } = {}) {
+    if (!raiz) { this.limpar(); return; }
+    if (!forcar && raiz === this.raiz && versao === this.versao && this.doc) return;
+    const outraRaiz = raiz !== this.raiz;
+    if (outraRaiz && this.raiz) this.posicoes[this.raiz] = this.posicao();
+    const pedido = Symbol('carga');
+    this.carregando = pedido;
+    let doc;
+    try {
+      const lib = await carregarPdfjs();
+      const r = await fetch(`pdf?r=${encodeURIComponent(raiz)}&v=${encodeURIComponent(versao)}`);
+      if (!r.ok) throw new Error('sem PDF');
+      const dados = new Uint8Array(await r.arrayBuffer());
+      doc = await lib.getDocument({ data: dados, isEvalSupported: false, enableXfa: false }).promise;
+    } catch (e) {
+      if (this.carregando === pedido) { this.carregando = null; if (outraRaiz) this.limpar(raiz); }
+      return false;
+    }
+    if (this.carregando !== pedido) { destruir(doc); return false; }
+    const tamanhos = await Promise.all(Array.from({ length: doc.numPages }, (_, i) => doc.getPage(i + 1).then((p) => {
+      const vp = p.getViewport({ scale: 1 });
+      return { w: vp.width, h: vp.height, pagina: p };
+    })));
+    if (this.carregando !== pedido) { destruir(doc); return false; }
+    this.carregando = null;
+    const velho = this.doc;
+    const topoAntes = this.rolagem.scrollTop, esqAntes = this.rolagem.scrollLeft;
+    this.doc = doc;
+    this.raiz = raiz;
+    this.versao = versao;
+    this.lado.classList.remove('sem-pdf');
+    $('#pdf-vazio').classList.add('oculto');
+    // reaproveita as divs das páginas: só troca o desenho quando o novo estiver pronto
+    while (this.paginas.length > tamanhos.length) this.paginas.pop().div.remove();
+    tamanhos.forEach((t, i) => {
+      let p = this.paginas[i];
+      if (!p) {
+        p = { div: el(`<div class="pagina" data-i="${i}"></div>`) };
+        this.cont.append(p.div);
+        this.paginas.push(p);
+      }
+      Object.assign(p, { w: t.w, h: t.h, pag: t.pagina, versao: -1 });
+    });
+    if (outraRaiz) {
+      const pos = this.posicoes[raiz];
+      this.zoom = pos?.zoom ?? this.zoom;
+      this._layout();
+      this.rolagem.scrollTop = pos ? pos.topo : 0;
+    } else {
+      this._layout();
+      this.rolagem.scrollTop = topoAntes;
+      this.rolagem.scrollLeft = esqAntes;
+    }
+    this._renderizarVisiveis();
+    this._atualizarIndicador(false);
+    if (velho) setTimeout(() => destruir(velho), 1500);
+    return true;
+  }
+
+  limpar(raiz = null) {
+    if (this.doc) destruir(this.doc);
+    this.doc = null;
+    this.paginas.forEach((p) => p.div.remove());
+    this.paginas = [];
+    this.raiz = raiz;
+    this.versao = 0;
+    this.lado.classList.add('sem-pdf');
+    $('#pdf-vazio').classList.remove('oculto');
+    $('#pdf-pagina-total').textContent = '–';
+  }
+
+  // ------------------------------------------------------------ geometria
+  _escalaAlvo() {
+    if (!this.paginas.length) return 1;
+    const largura = this.rolagem.clientWidth - 2 * MARGEM;
+    const altura = this.rolagem.clientHeight - 2 * MARGEM;
+    const maxW = Math.max(...this.paginas.map((p) => p.w));
+    const ref = this.paginas[0];
+    if (this.zoom === 'largura') return Math.max(0.1, largura / maxW);
+    if (this.zoom === 'pagina') return Math.max(0.1, Math.min(largura / ref.w, altura / ref.h));
+    return this.zoom;
+  }
+
+  _layout() {
+    this.escala = this._escalaAlvo();
+    for (const p of this.paginas) {
+      p.div.style.width = Math.floor(p.w * this.escala) + 'px';
+      p.div.style.height = Math.floor(p.h * this.escala) + 'px';
+    }
+    $('#pdf-zoom-valor').textContent = Math.round(this.escala * 100) + '%';
+  }
+
+  _aoRedimensionar() {
+    if (!this.paginas.length || typeof this.zoom === 'number') return;
+    const antes = this.escala;
+    const centro = (this.rolagem.scrollTop + this.rolagem.clientHeight / 2) / Math.max(1, this.rolagem.scrollHeight);
+    this._layout();
+    if (Math.abs(antes - this.escala) > 0.001) {
+      this.rolagem.scrollTop = centro * this.rolagem.scrollHeight - this.rolagem.clientHeight / 2;
+      clearTimeout(this._tRedim);
+      this._tRedim = setTimeout(() => this._renderizarVisiveis(), 120);
+    }
+  }
+
+  _visiveis() {
+    const topo = this.rolagem.scrollTop, fundo = topo + this.rolagem.clientHeight;
+    const r = [];
+    for (let i = 0; i < this.paginas.length; i++) {
+      const d = this.paginas[i].div;
+      const a = d.offsetTop, b = a + d.offsetHeight;
+      if (b >= topo - 400 && a <= fundo + 400) r.push(i);
+      else if (a > fundo + 400) break;
+    }
+    return r;
+  }
+
+  paginaAtual() {
+    const meio = this.rolagem.scrollTop + this.rolagem.clientHeight * 0.35;
+    for (let i = 0; i < this.paginas.length; i++) {
+      const d = this.paginas[i].div;
+      if (d.offsetTop + d.offsetHeight + ESPACO / 2 >= meio) return i;
+    }
+    return Math.max(0, this.paginas.length - 1);
+  }
+
+  // ------------------------------------------------------------ desenho
+  _renderizarVisiveis() {
+    const vis = this._visiveis();
+    const set = new Set(vis);
+    vis.forEach((i) => this._renderizar(i));
+    // libera desenhos distantes (economia de memória em documentos longos)
+    const atual = this.paginaAtual();
+    this.paginas.forEach((p, i) => {
+      if (!set.has(i) && Math.abs(i - atual) > 8 && p.canvas) {
+        p.canvas.remove(); p.canvas = null; p.escala = 0;
+      }
+    });
+  }
+
+  async _renderizar(i) {
+    const p = this.paginas[i];
+    if (!p || !p.pag) return;
+    const dpr = window.devicePixelRatio || 1;
+    if (p.canvas && p.escala === this.escala && p.versao === this.versao) return;
+    if (p.tarefa) { if (p.tarefaEscala === this.escala && p.tarefaVersao === this.versao) return; p.tarefa.cancel(); }
+    let fator = this.escala * dpr;
+    const px = p.w * p.h * fator * fator;
+    if (px > MAX_PIXELS) fator *= Math.sqrt(MAX_PIXELS / px);
+    const vp = p.pag.getViewport({ scale: fator });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(vp.width);
+    canvas.height = Math.ceil(vp.height);
+    const escala = this.escala, versao = this.versao;
+    const tarefa = p.pag.render({ canvasContext: canvas.getContext('2d', { alpha: false }), viewport: vp, canvas });
+    p.tarefa = tarefa; p.tarefaEscala = escala; p.tarefaVersao = versao;
+    try {
+      await tarefa.promise;
+    } catch (e) {
+      if (p.tarefa === tarefa) p.tarefa = null;
+      return;
+    }
+    if (p.tarefa === tarefa) p.tarefa = null;
+    if (this.paginas[i] !== p || versao !== this.versao) return;
+    if (p.canvas) p.canvas.replaceWith(canvas); else p.div.prepend(canvas);
+    p.canvas = canvas; p.escala = escala; p.versao = versao;
+  }
+
+  _aoRolar() {
+    if (this._rafRolar) return;
+    this._rafRolar = requestAnimationFrame(() => {
+      this._rafRolar = null;
+      this._renderizarVisiveis();
+      this._atualizarIndicador(true);
+      this.app.salvarSessaoDepois();
+    });
+  }
+
+  _atualizarIndicador(mostrar) {
+    if (!this.paginas.length) return;
+    const n = this.paginaAtual() + 1;
+    $('#pdf-pagina-atual').textContent = n;
+    $('#pdf-pagina-total').textContent = this.paginas.length;
+    const ind = $('#pdf-pagina-indicador');
+    ind.textContent = `${n} / ${this.paginas.length}`;
+    if (mostrar) {
+      ind.classList.add('visivel');
+      clearTimeout(this._tInd);
+      this._tInd = setTimeout(() => ind.classList.remove('visivel'), 900);
+    }
+  }
+
+  // ------------------------------------------------------------ zoom
+  definirZoom(z, ancora = null) {
+    if (!this.paginas.length) { this.zoom = z; return; }
+    const r = this.rolagem.getBoundingClientRect();
+    const ax = ancora ? ancora.x - r.left : this.rolagem.clientWidth / 2;
+    const ay = ancora ? ancora.y - r.top : this.rolagem.clientHeight / 2;
+    const antes = this.escala;
+    const cx = this.rolagem.scrollLeft + ax, cy = this.rolagem.scrollTop + ay;
+    this.zoom = typeof z === 'number' ? Math.max(0.25, Math.min(5, z)) : z;
+    this._layout();
+    const f = this.escala / antes;
+    // as páginas ficam centralizadas: ajusta para manter o ponto sob o cursor
+    this.rolagem.scrollTop = (cy - MARGEM) * f + MARGEM - ay;
+    this.rolagem.scrollLeft = Math.max(0, cx * f - ax);
+    // prévia imediata com o desenho antigo esticado; o novo vem logo depois
+    clearTimeout(this._tZoom);
+    this._tZoom = setTimeout(() => this._renderizarVisiveis(), 140);
+    this.app.salvarSessaoDepois();
+  }
+
+  zoomEm(fator, x, y) { this.definirZoom(this.escala * fator, { x, y }); }
+
+  _roda(e) {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    this.zoomEm(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0022)), e.clientX, e.clientY);
+  }
+
+  // ------------------------------------------------------------ SyncTeX
+  _cliques() {
+    let ini = null;
+    this.cont.addEventListener('mousedown', (e) => { if (e.button === 0) ini = { x: e.clientX, y: e.clientY }; });
+    const tratar = (e, tipo) => {
+      const pag = e.target.closest('.pagina');
+      if (!pag || !this.raiz) return;
+      if (ini && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 4) return;
+      const modo = this.cfg.clique_pdf || 'simples';
+      if (modo === 'simples' && tipo !== 'click') return;
+      if (modo === 'duplo' && tipo !== 'dblclick') return;
+      if (modo === 'ctrl' && !(tipo === 'click' && (e.ctrlKey || e.metaKey))) return;
+      const r = pag.getBoundingClientRect();
+      const x = (e.clientX - r.left) / this.escala, y = (e.clientY - r.top) / this.escala;
+      const onda = el('<div class="onda"></div>');
+      onda.style.left = (e.clientX - r.left) + 'px';
+      onda.style.top = (e.clientY - r.top) + 'px';
+      pag.append(onda);
+      setTimeout(() => onda.remove(), 650);
+      this.app.sincronizarParaCodigo(this.raiz, +pag.dataset.i + 1, x, y);
+    };
+    this.cont.addEventListener('click', (e) => tratar(e, 'click'));
+    this.cont.addEventListener('dblclick', (e) => tratar(e, 'dblclick'));
+  }
+
+  destacar(caixas) {
+    if (!caixas?.length || !this.paginas.length) return;
+    const alvo = caixas[0];
+    const p = this.paginas[alvo.pagina - 1];
+    if (!p) return;
+    const mesmas = caixas.filter((c) => c.pagina === alvo.pagina);
+    const topo = Math.min(...mesmas.map((c) => c.y)), fim = Math.max(...mesmas.map((c) => c.y + c.h));
+    const y = p.div.offsetTop + ((topo + fim) / 2) * this.escala - this.rolagem.clientHeight / 2;
+    this.rolagem.scrollTo({ top: y, behavior: Math.abs(this.rolagem.scrollTop - y) < 3000 ? 'smooth' : 'auto' });
+    for (const c of mesmas) {
+      const m = el('<div class="marca-sync"></div>');
+      Object.assign(m.style, { left: (c.x * this.escala - 3) + 'px', top: (c.y * this.escala - 2) + 'px', width: (c.w * this.escala + 6) + 'px', height: (c.h * this.escala + 4) + 'px' });
+      p.div.append(m);
+      setTimeout(() => m.remove(), 2300);
+    }
+  }
+
+  irParaPagina(n) {
+    const p = this.paginas[n - 1];
+    if (p) this.rolagem.scrollTo({ top: p.div.offsetTop - MARGEM, behavior: 'smooth' });
+  }
+
+  // ------------------------------------------------------------ estado
+  posicao() { return { topo: this.rolagem.scrollTop, zoom: this.zoom }; }
+  restaurar(raiz, pos) { if (raiz && pos) this.posicoes[raiz] = pos; }
+
+  aplicarConfig() {
+    this.lado.classList.toggle('escuro', !!this.cfg.pdf_escuro);
+    this.lado.classList.toggle('clique-ativo', (this.cfg.clique_pdf || 'simples') === 'simples');
+    $('#bt-pdf-escuro').classList.toggle('ligado', !!this.cfg.pdf_escuro);
+  }
+
+  // ------------------------------------------------------------ barra flutuante
+  _barra() {
+    const barra = $('#pdf-barra');
+    let t;
+    this.lado.addEventListener('mousemove', () => {
+      if (!this.paginas.length) return;
+      barra.classList.add('visivel');
+      clearTimeout(t);
+      t = setTimeout(() => barra.classList.remove('visivel'), 2200);
+    });
+    $('#bt-zoom-menos').onclick = () => this.definirZoom(this.escala / 1.15);
+    $('#bt-zoom-mais').onclick = () => this.definirZoom(this.escala * 1.15);
+    $('#pdf-zoom-valor').onclick = () => this.definirZoom(Math.abs(this.escala - 1) < 0.01 ? 'largura' : 1);
+    $('#bt-zoom-largura').onclick = () => this.definirZoom('largura');
+    $('#bt-zoom-pagina').onclick = () => this.definirZoom('pagina');
+    $('#bt-pdf-escuro').onclick = () => this.app.mudarConfig({ pdf_escuro: !this.cfg.pdf_escuro });
+    $('#pdf-paginacao').onclick = async () => {
+      const { perguntar } = await import('./ui.js');
+      const n = await perguntar('Ir para a página', `Página (1–${this.paginas.length})`, String(this.paginaAtual() + 1));
+      if (n && +n >= 1) this.irParaPagina(Math.min(+n, this.paginas.length));
+    };
+  }
+}

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="grafite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lousa</title>
+<link rel="icon" href="img/icone.svg">
+<link rel="stylesheet" href="css/lousa.css">
+<script src="vendor/codemirror.js"></script>
+</head>
+<body>
+<div id="app" class="sem-projeto">
+  <div id="borda-revelar"></div>
+  <nav id="trilho">
+    <div class="trilho-grupo">
+      <button class="bt-trilho" data-painel="arquivos" title="Arquivos (Ctrl+Shift+E)"></button>
+      <button class="bt-trilho" data-painel="busca" title="Buscar no projeto (Ctrl+Shift+F)"></button>
+      <button class="bt-trilho" data-painel="problemas" title="Problemas (Ctrl+Shift+M)"><span class="selo oculto"></span></button>
+      <button class="bt-trilho" data-painel="projetos" title="Projetos (Ctrl+Shift+O)"></button>
+    </div>
+    <div class="trilho-espaco" data-arrastar></div>
+    <div class="trilho-grupo">
+      <button class="bt-trilho" id="bt-compilar" title="Compilar (Ctrl+S salva e compila)"></button>
+      <button class="bt-trilho" id="bt-config" title="Configurações (Ctrl+,)"></button>
+    </div>
+  </nav>
+
+  <aside id="painel">
+    <section class="vista" data-vista="arquivos">
+      <div class="vista-cabeca"><span class="titulo" id="titulo-projeto">Arquivos</span>
+        <span class="acoes">
+          <button class="bt-mini" id="bt-novo-arquivo" title="Novo arquivo"></button>
+          <button class="bt-mini" id="bt-nova-pasta" title="Nova pasta"></button>
+          <button class="bt-mini" id="bt-recolher" title="Recolher pastas"></button>
+        </span>
+      </div>
+      <div class="vista-corpo"><div class="arvore" id="arvore"></div></div>
+    </section>
+    <section class="vista" data-vista="busca">
+      <div class="vista-cabeca"><span class="titulo">Buscar no projeto</span></div>
+      <div class="busca-campos">
+        <div class="campo-com-botoes"><input id="busca-texto" placeholder="Buscar" spellcheck="false">
+          <button class="bt-mini" id="busca-maiusculas" title="Diferenciar maiúsculas"></button>
+          <button class="bt-mini" id="busca-regex" title="Expressão regular"></button></div>
+      </div>
+      <div class="vista-corpo" id="busca-resultados"></div>
+    </section>
+    <section class="vista" data-vista="problemas">
+      <div class="vista-cabeca"><span class="titulo">Problemas</span></div>
+      <div class="vista-corpo" id="lista-problemas"></div>
+    </section>
+    <section class="vista" data-vista="projetos">
+      <div class="vista-cabeca"><span class="titulo">Projetos</span></div>
+      <div class="projetos-acoes">
+        <button class="botao" id="bt-proj-novo"></button>
+        <button class="botao" id="bt-proj-abrir"></button>
+        <button class="botao" id="bt-proj-varios"></button>
+      </div>
+      <div class="vista-corpo" id="lista-projetos"></div>
+    </section>
+  </aside>
+
+  <main id="principal">
+    <section id="lado-codigo">
+      <div id="abas">
+        <div class="lista-abas"></div>
+        <div class="abas-espaco" data-arrastar></div>
+        <div class="abas-acoes">
+          <button class="bt-mini" data-layout="codigo" title="Só o código (Ctrl+1)"></button>
+          <button class="bt-mini" data-layout="lado" title="Código e PDF lado a lado (Ctrl+2)"></button>
+          <button class="bt-mini" data-layout="pdf" title="Só o PDF (Ctrl+3)"></button>
+        </div>
+      </div>
+      <div id="editor-area">
+        <div id="editor"></div>
+        <div id="imagem-vista" class="oculto"></div>
+        <div id="vazio-editor" class="oculto"></div>
+      </div>
+    </section>
+    <div id="divisor-pdf"></div>
+    <section id="lado-pdf" class="sem-pdf">
+      <div id="pdf-progresso"></div>
+      <div id="pdf-rolagem"><div id="pdf-paginas"></div></div>
+      <div id="pdf-pagina-indicador"></div>
+      <div id="pdf-desatualizado" class="oculto"><span class="ponto"></span><span>Com erros — mostrando o último PDF bom</span></div>
+      <div id="pdf-vazio"><div><div class="grande">O PDF aparece aqui</div><div>Salve com <kbd>Ctrl</kbd>+<kbd>S</kbd> para compilar.</div></div></div>
+      <div id="pdf-barra">
+        <button class="bt-mini" id="bt-zoom-menos" title="Diminuir"></button>
+        <button class="valor" id="pdf-zoom-valor" title="100% / ajustar à largura">100%</button>
+        <button class="bt-mini" id="bt-zoom-mais" title="Aumentar"></button>
+        <button class="bt-mini" id="bt-zoom-largura" title="Ajustar à largura"></button>
+        <button class="bt-mini" id="bt-zoom-pagina" title="Página inteira"></button>
+        <span class="sep"></span>
+        <button class="valor" id="pdf-paginacao" title="Ir para a página"><span id="pdf-pagina-atual">1</span> / <span id="pdf-pagina-total">–</span></button>
+        <span class="sep"></span>
+        <button class="bt-mini" id="bt-pdf-escuro" title="PDF escuro"></button>
+        <button class="bt-mini" id="bt-pdf-layout" title="Mostrar o código (Ctrl+2)"></button>
+      </div>
+    </section>
+    <div id="boas-vindas" class="oculto"></div>
+  </main>
+  <div id="divisor-painel"></div>
+  <div id="janela-botoes" class="oculto">
+    <button data-j="minimizar" title="Minimizar"></button>
+    <button data-j="maximizar" title="Maximizar"></button>
+    <button data-j="fechar" class="fechar" title="Fechar (Ctrl+Q)"></button>
+  </div>
+</div>
+<div id="camada-modal"></div>
+<div id="menu-contexto"></div>
+<div id="avisos"></div>
+<div id="paleta"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

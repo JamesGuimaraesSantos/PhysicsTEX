@@ -1,0 +1,247 @@
+// Configurações, novo projeto e instalação de dependências.
+import { icone, LOGO } from './icones.js';
+import { $, $$, el, esc, modal, fimModal, avisar } from './ui.js';
+import { rpc, ouvir } from './ponte.js';
+
+export const TEMAS = {
+  grafite: { nome: 'Grafite', escuro: true, cores: ['#121418', '#17191e', '#1b1d23', '#82aaff', '#c792ea', '#f0b86e', '#121317'] },
+  lousa: { nome: 'Lousa', escuro: true, cores: ['#151e1a', '#1a2420', '#1e2925', '#f2d388', '#f4a6a6', '#9fd3f2', '#131b18'] },
+  'meia-noite': { nome: 'Meia-noite', escuro: true, cores: ['#0c0e1a', '#111322', '#141627', '#7fb4ff', '#d38cff', '#ffcf7a', '#0b0c17'] },
+  claro: { nome: 'Claro', escuro: false, cores: ['#eceef2', '#f6f7f9', '#ffffff', '#0550ae', '#8250df', '#a6560f', '#e4e7ec'] },
+  papel: { nome: 'Papel', escuro: false, cores: ['#ebe4d4', '#f3eee2', '#fbf8f1', '#1f5f8b', '#8a3f8f', '#a1601b', '#e3dccb'] },
+};
+
+export const ATALHOS = [
+  ['Salvar e compilar', 'Ctrl+S'], ['Compilar sem salvar', 'Ctrl+Enter'], ['Abrir arquivo do projeto', 'Ctrl+P'],
+  ['Buscar no arquivo / substituir', 'Ctrl+F / Ctrl+H'], ['Buscar no projeto', 'Ctrl+Shift+F'], ['Mostrar/esconder a barra lateral', 'Ctrl+B'],
+  ['Arquivos · Problemas · Projetos', 'Ctrl+Shift+E · M · O'], ['Só código · lado a lado · só PDF', 'Ctrl+1 · 2 · 3'],
+  ['Ir do código para o PDF', 'Ctrl+Alt+J'], ['Ir do PDF para o código', 'clique no PDF'], ['Fechar aba', 'Ctrl+W'],
+  ['Próxima / anterior aba', 'Ctrl+Tab / Ctrl+Shift+Tab'], ['Aceitar sugestão', 'Tab'], ['Pedir sugestões', 'Ctrl+Espaço'],
+  ['Comentar linhas', 'Ctrl+/'], ['Próxima ocorrência (vários cursores)', 'Ctrl+D'], ['Ir para a linha', 'Ctrl+Alt+G'],
+  ['Zoom do PDF', 'Ctrl+roda do mouse'], ['Tamanho da letra do editor', 'Ctrl+= / Ctrl+-'], ['Configurações', 'Ctrl+,'], ['Tela cheia', 'F11'],
+];
+
+function previaTema(id) {
+  const t = TEMAS[id];
+  const [trilho, painel, fundo, a, b, c, pdf] = t.cores;
+  return `<div class="previa" style="background:${fundo}">
+    <div class="t-trilho" style="background:${trilho}"></div><div class="t-painel" style="background:${painel}"></div>
+    <div class="t-cod"><i style="width:70%;background:${a}"></i><i style="width:45%;background:${b}"></i><i style="width:80%;background:${c};opacity:.8"></i><i style="width:55%;background:${a};opacity:.7"></i><i style="width:35%;background:${b};opacity:.6"></i></div>
+    <div class="t-pdf" style="background:${pdf}"><div></div></div></div>`;
+}
+
+export async function abrirConfiguracoes(app, secao = 'aparencia') {
+  const cfg = app.cfg;
+  const secoes = [
+    ['aparencia', 'Aparência', 'lua'], ['editor', 'Editor', 'soCodigo'], ['compilacao', 'Compilação', 'compilar'],
+    ['pdf', 'PDF', 'soPdf'], ['interface', 'Interface', 'lado'], ['dependencias', 'Dependências', 'baixar'],
+    ['atalhos', 'Atalhos', 'teclado'], ['sobre', 'Sobre', 'info'],
+  ];
+  const raiz = el(`<div class="config">
+    <nav class="config-nav"><h2>Configurações</h2>${secoes.map(([id, nome, ic]) => `<button data-s="${id}">${icone(ic)}${nome}</button>`).join('')}
+    <div class="versao">Lousa ${esc(app.versao)}</div></nav>
+    <div class="config-corpo"></div></div>`);
+  const corpo = $('.config-corpo', raiz);
+
+  const salvar = async (mud) => { await app.mudarConfig(mud); desenhar(atual); };
+  const chave = (k, titulo, desc) => {
+    const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div><button class="chave${app.cfg[k] ? ' ligada' : ''}" role="switch"></button></div>`);
+    $('.chave', o).onclick = () => salvar({ [k]: !app.cfg[k] });
+    return o;
+  };
+  const escolha = (k, titulo, desc, opcoes) => {
+    const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div><div class="segmentos">${opcoes.map(([v, n]) => `<button data-v="${esc(v)}" class="${String(app.cfg[k]) === String(v) ? 'ativo' : ''}">${n}</button>`).join('')}</div></div>`);
+    $$('button', o).forEach((b) => { b.onclick = () => salvar({ [k]: opcoes.find(([v]) => String(v) === b.dataset.v)[0] }); });
+    return o;
+  };
+  const lista = (k, titulo, desc, opcoes) => {
+    const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div><select>${opcoes.map(([v, n]) => `<option value="${esc(v)}"${String(app.cfg[k]) === String(v) ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`);
+    $('select', o).onchange = (e) => { const v = opcoes.find(([x]) => String(x) === e.target.value)[0]; salvar({ [k]: v }); };
+    return o;
+  };
+  const numero = (k, titulo, desc, min, max, passo = 1) => {
+    const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div><input type="number" min="${min}" max="${max}" step="${passo}" value="${app.cfg[k]}"></div>`);
+    $('input', o).onchange = (e) => { const v = Math.max(min, Math.min(max, +e.target.value)); salvar({ [k]: v }); };
+    return o;
+  };
+  const temas = (escuros, k) => {
+    const g = el('<div class="temas"></div>');
+    for (const [id, t] of Object.entries(TEMAS)) {
+      if (t.escuro !== escuros) continue;
+      const b = el(`<button class="tema-cartao${app.cfg[k] === id ? ' escolhido' : ''}">${previaTema(id)}<div class="nome-tema">${t.nome}</div></button>`);
+      b.onclick = () => salvar({ [k]: id, tema_modo: escuros ? (app.cfg.tema_modo === 'sistema' ? 'sistema' : 'escuro') : (app.cfg.tema_modo === 'sistema' ? 'sistema' : 'claro') });
+      g.append(b);
+    }
+    return g;
+  };
+
+  let atual = secao;
+  const desenhar = (s) => {
+    atual = s;
+    $$('.config-nav button', raiz).forEach((b) => b.classList.toggle('ativo', b.dataset.s === s));
+    corpo.innerHTML = '';
+    const h = (t) => corpo.append(el(`<h3>${t}</h3>`));
+    if (s === 'aparencia') {
+      h('Modo');
+      corpo.append(escolha('tema_modo', 'Claro ou escuro', 'Em "Sistema" a Lousa acompanha o tema do computador.', [['escuro', 'Escuro'], ['claro', 'Claro'], ['sistema', 'Sistema']]));
+      h('Tema escuro');
+      corpo.append(temas(true, 'tema_escuro'));
+      h('Tema claro');
+      corpo.append(temas(false, 'tema_claro'));
+    } else if (s === 'editor') {
+      h('Texto');
+      corpo.append(lista('fonte_editor', 'Fonte', 'A JetBrains Mono vem junto com a Lousa.', [['JetBrains Mono', 'JetBrains Mono'], ['DejaVu Sans Mono', 'DejaVu Sans Mono'], ['Adwaita Mono', 'Adwaita Mono'], ['Liberation Mono', 'Liberation Mono'], ['monospace', 'Monoespaçada do sistema']]));
+      corpo.append(numero('tamanho_fonte', 'Tamanho da letra', 'Também com Ctrl+= e Ctrl+-.', 10, 28));
+      corpo.append(numero('altura_linha', 'Altura da linha', '', 1.2, 2.4, 0.1));
+      corpo.append(chave('quebra_linha', 'Quebrar linhas longas', 'Parágrafos inteiros ficam visíveis sem rolar para o lado.'));
+      corpo.append(chave('numeros_linha', 'Números de linha'));
+      corpo.append(escolha('recuo', 'Recuo', 'Espaços inseridos pelo Tab.', [[2, '2'], [4, '4'], [8, '8']]));
+      h('Sugestões');
+      corpo.append(chave('autocompletar', 'Sugerir enquanto digito', 'Comandos depois de \\, rótulos em \\ref{, citações em \\cite{… Com isto desligado, use Ctrl+Espaço.'));
+      corpo.append(chave('enter_aceita', 'Enter também aceita a sugestão', 'Desligado: só o Tab aceita, e o Enter sempre quebra a linha.'));
+    } else if (s === 'compilacao') {
+      h('Quando compilar');
+      corpo.append(chave('compilar_ao_salvar', 'Compilar ao salvar', 'Ctrl+S salva todos os arquivos alterados e compila.'));
+      corpo.append(chave('compilar_ao_abrir', 'Compilar ao abrir um projeto', 'Só quando ainda não há compilação guardada (liga o clique no PDF ao código).'));
+      h('Como compilar');
+      corpo.append(lista('motor', 'Motor padrão', 'Em "Automático", um comentário % !TEX program = xelatex no arquivo principal decide; fontspec/unicode-math escolhem XeLaTeX.', [['auto', 'Automático'], ['pdflatex', 'pdfLaTeX'], ['xelatex', 'XeLaTeX'], ['lualatex', 'LuaLaTeX']]));
+      corpo.append(chave('pdf_na_pasta', 'Guardar o PDF na pasta do projeto', 'Os arquivos temporários ficam fora do projeto (em ~/.cache/lousa); só o PDF vai para a pasta.'));
+      corpo.append(chave('pdf_com_erros', 'Mostrar o PDF mesmo com erros', 'Desligado: com erro, continua aparecendo o último PDF bom.'));
+      h('Problemas');
+      corpo.append(chave('mostrar_avisos', 'Mostrar avisos', 'Referências indefinidas, pacotes etc.'));
+      corpo.append(chave('mostrar_caixas', 'Mostrar caixas cheias/vazias', 'Overfull/Underfull \\hbox: linhas que passaram da margem.'));
+      const limpar = el(`<div class="opcao"><div class="txt"><b>Limpar a compilação guardada</b><span>Apaga os temporários deste projeto e compila do zero.</span></div><button class="botao">${icone('lixeira')}Limpar</button></div>`);
+      $('button', limpar).onclick = async () => { if (!app.projeto) return; await rpc('limpar', {}); avisar('Temporários apagados. Compilando do zero…', 'ok'); app.compilar(); };
+      corpo.append(limpar);
+    } else if (s === 'pdf') {
+      h('Ir do PDF para o código');
+      corpo.append(escolha('clique_pdf', 'Como ir', 'Ao clicar num trecho do PDF, o cursor vai para a linha correspondente no .tex.', [['simples', 'Um clique'], ['duplo', 'Duplo clique'], ['ctrl', 'Ctrl+clique']]));
+      h('Leitura');
+      corpo.append(chave('pdf_escuro', 'PDF escuro', 'Inverte as cores das páginas (bom à noite). Não muda o arquivo.'));
+      corpo.append(escolha('pdf_lado', 'Lado do PDF', '', [['direita', 'Direita'], ['esquerda', 'Esquerda']]));
+    } else if (s === 'interface') {
+      h('Barras');
+      corpo.append(chave('barra_auto', 'Esconder a barra de ícones', 'Ela aparece quando o mouse encosta na borda esquerda.'));
+      corpo.append(chave('barra_sistema', 'Usar a barra de título do sistema', 'Para quem prefere mover a janela pela barra de cima.'));
+      corpo.append(chave('mostrar_ocultos', 'Mostrar arquivos ocultos e auxiliares', '.git, .vscode, .aux, .log…'));
+      h('Projetos');
+      const autor = el(`<div class="opcao"><div class="txt"><b>Seu nome</b><span>Usado como autor nos projetos novos.</span></div><input class="entrada" style="width:240px" value="${esc(app.cfg.autor || '')}"></div>`);
+      $('input', autor).onchange = (e) => salvar({ autor: e.target.value });
+      corpo.append(autor);
+    } else if (s === 'dependencias') {
+      corpo.append(el('<div style="color:var(--texto-3);font-size:12px;margin:2px 0 8px">Verificando…</div>'));
+      rpc('dependencias', { novamente: true }).then((d) => { if (atual === 'dependencias') { corpo.innerHTML = ''; corpo.append(listaDependencias(app, d, true)); } });
+    } else if (s === 'atalhos') {
+      h('Teclado');
+      corpo.append(el(`<div class="lista-atalhos">${ATALHOS.map(([a, k]) => `<span>${a}</span><span>${k.split(' ').map((p) => /^[·/]$/.test(p) ? p : `<kbd>${esc(p)}</kbd>`).join(' ')}</span>`).join('')}</div>`));
+    } else if (s === 'sobre') {
+      corpo.append(el(`<div style="display:flex;gap:18px;align-items:center;margin:10px 0 20px">${LOGO.replace('class="logo"', 'class="logo" style="width:72px;height:72px"')}<div><div style="font-size:22px;font-weight:650">Lousa ${esc(app.versao)}</div><div style="color:var(--texto-2)">Editor de LaTeX com o PDF ao lado, feito para Linux.</div></div></div>`));
+      corpo.append(el(`<p style="color:var(--texto-2);line-height:1.7">Compila com <b>latexmk</b>, mostra o PDF com <b>pdf.js</b>, liga PDF e código com <b>SyncTeX</b> e edita com <b>CodeMirror</b>. As fontes JetBrains Mono e Inter vêm junto. Licença MIT.</p>`));
+    }
+  };
+  $$('.config-nav button', raiz).forEach((b) => { b.onclick = () => desenhar(b.dataset.s); });
+  desenhar(secao);
+  await modal({ corpo: raiz, classe: 'largo' });
+}
+
+// ---------------------------------------------------------------- dependências
+export function listaDependencias(app, d, comBotao) {
+  const caixa = el('<div></div>');
+  const faltam = d.itens.filter((i) => !i.ok);
+  caixa.append(el(`<p style="margin:0 0 6px">${esc(d.distribuicao)}${d.gerenciador ? ` · gerenciador de pacotes: <b>${esc(d.gerenciador)}</b>` : ''}</p>`));
+  const l = el('<div class="lista-dep"></div>');
+  for (const i of d.itens) {
+    l.append(el(`<div class="dep ${i.ok ? 'ok' : 'falta'}${i.obrigatorio ? '' : ' opcional'}">${icone(i.ok ? 'ok' : i.obrigatorio ? 'erro' : 'aviso')}
+      <span class="rotulo">${esc(i.descricao)}</span><span class="tag">${i.ok ? 'instalado' : i.obrigatorio ? 'falta (necessário)' : 'falta (opcional)'}</span></div>`));
+  }
+  caixa.append(l);
+  if (faltam.length && comBotao) {
+    if (d.comando) {
+      caixa.append(el(`<p>Comando que será executado (o sistema vai pedir sua senha):</p>`));
+      caixa.append(el(`<div class="comando">${esc(d.comando.join(' '))}</div>`));
+      const b = el(`<button class="botao primario" style="margin-top:12px">${icone('baixar')}Instalar o que falta</button>`);
+      b.onclick = () => instalar(app, faltam.map((i) => i.id), d);
+      caixa.append(b);
+    } else {
+      caixa.append(el('<p>Não reconheci o gerenciador de pacotes. Instale o TeX Live (com latexmk) pelo gerenciador da sua distribuição.</p>'));
+    }
+  } else if (!faltam.length) {
+    caixa.append(el('<p style="color:var(--ok)">Tudo instalado.</p>'));
+  }
+  return caixa;
+}
+
+export async function instalar(app, ids, d) {
+  const term = el('<div class="terminal"></div>');
+  const corpo = el(`<div><p>Instalando: <b>${esc(ids.join(', '))}</b>. A janela de senha do sistema vai aparecer.</p></div>`);
+  corpo.append(term);
+  let terminou = false;
+  const botaoFechar = { texto: 'Fechar', valor: true };
+  const p = modal({ titulo: 'Instalando dependências', corpo, botoes: [botaoFechar], fecharFora: false });
+  await rpc('instalar', { ids });
+  const ouvinte = (ev) => {
+    if (terminou) return;
+    term.textContent += ev.texto + (ev.texto.endsWith('\n') ? '' : '\n');
+    term.scrollTop = term.scrollHeight;
+    if (ev.estado === 'ok' || ev.estado === 'erro') {
+      terminou = true;
+      avisar(ev.estado === 'ok' ? 'Dependências instaladas.' : ev.texto, ev.estado === 'ok' ? 'ok' : 'erro', { tempo: 6000 });
+    }
+  };
+  app._ouvinteInstalacao = ouvinte;
+  await p;
+  app._ouvinteInstalacao = null;
+}
+
+export async function avisoDependencias(app, d) {
+  const corpo = el(`<div><p>Para compilar, a Lousa precisa de alguns programas que não estão instalados neste computador.
+  Posso instalar agora, com a sua permissão.</p></div>`);
+  corpo.append(listaDependencias(app, d, false));
+  const cmd = d.comando_obrigatorios;
+  if (cmd) {
+    corpo.append(el('<p>Vou instalar só o necessário (os opcionais ficam em Configurações → Dependências). Comando — o sistema vai pedir sua senha:</p>'));
+    corpo.append(el(`<div class="comando">${esc(cmd.join(' '))}</div>`));
+  }
+  const ok = await modal({
+    titulo: 'Faltam programas para compilar',
+    corpo,
+    botoes: [{ texto: 'Agora não', valor: false }, ...(cmd ? [{ texto: 'Instalar', icone: 'baixar', classe: 'primario', valor: true }] : [])],
+  });
+  if (ok) await instalar(app, d.itens.filter((i) => !i.ok && i.obrigatorio).map((i) => i.id), d);
+}
+
+// ---------------------------------------------------------------- novo projeto
+export async function novoProjeto(app) {
+  const pasta = await rpc('pasta_padrao');
+  let modelo = 'notas';
+  const corpo = el(`<div>
+    <div class="campo"><label>Nome da pasta</label><input type="text" id="np-nome" autofocus placeholder="Ex.: Mecânica Quântica" spellcheck="false"></div>
+    <div class="campo"><label>Onde criar</label><div class="linha-campo"><input type="text" id="np-pasta" value="${esc(pasta)}" spellcheck="false"><button class="botao" id="np-escolher">${icone('pastaAbrir')}Escolher…</button></div></div>
+    <div class="campo"><label>Modelo</label><div class="modelos">${app.modelos.map((m) => `<button class="modelo${m.id === modelo ? ' escolhido' : ''}" data-m="${m.id}"><b>${esc(m.nome)}</b><span>${esc(m.descricao)}</span></button>`).join('')}</div></div>
+    <div class="campo"><label>Título do documento</label><input type="text" id="np-titulo" placeholder="(igual ao nome da pasta)"></div>
+    <div class="campo"><label>Autor</label><input type="text" id="np-autor" value="${esc(app.cfg.autor || '')}"></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:6px;color:var(--texto)"><input type="checkbox" id="np-git" checked> Criar repositório git (para versionar no GitHub)</label>
+  </div>`);
+  $$('.modelo', corpo).forEach((b) => { b.onclick = () => { modelo = b.dataset.m; $$('.modelo', corpo).forEach((x) => x.classList.toggle('escolhido', x === b)); }; });
+  $('#np-escolher', corpo).onclick = async () => { const p = await rpc('escolher_pasta', { titulo: 'Onde criar o projeto', inicial: $('#np-pasta', corpo).value }); if (p) $('#np-pasta', corpo).value = p; };
+  const r = await modal({
+    titulo: 'Novo projeto', corpo,
+    botoes: [{ texto: 'Cancelar', valor: null }, {
+      texto: 'Criar projeto', classe: 'primario', acao: async () => {
+        const nome = $('#np-nome', corpo).value.trim();
+        if (!nome) { avisar('Dê um nome ao projeto.', 'aviso'); $('#np-nome', corpo).focus(); return false; }
+        try {
+          const res = await rpc('criar_projeto', {
+            pasta: $('#np-pasta', corpo).value, nome, modelo, titulo: $('#np-titulo', corpo).value.trim() || nome,
+            autor: $('#np-autor', corpo).value.trim(), git: $('#np-git', corpo).checked,
+          });
+          fimModal(res.caminho);
+        } catch (e) { avisar(e.message, 'erro'); }
+        return false;
+      },
+    }],
+  });
+  if (r) await app.abrirProjeto(r);
+}
+
+ouvir('instalacao', (ev) => { const app = window.lousa; if (app?._ouvinteInstalacao) app._ouvinteInstalacao(ev); });

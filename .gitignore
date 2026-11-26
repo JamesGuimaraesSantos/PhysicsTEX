@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+ferramentas/editor/node_modules/
+*.lousa-tmp
+.lousa-tmp

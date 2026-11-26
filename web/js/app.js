@@ -1,0 +1,732 @@
+// Lousa — orquestra a interface: projeto, abas, editor, PDF, compilação e painéis.
+import { rpc, ouvir, escutar } from './ponte.js';
+import { icone, LOGO } from './icones.js';
+import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, nomeDe, modalAberto, fecharModal } from './ui.js';
+import { Editor } from './editor.js';
+import { Arvore } from './arvore.js';
+import { Visor } from './visor.js';
+import { Abas, ROTULOS_ESPECIAIS } from './abas.js';
+import { definirDados, definirPacotes } from './latex.js';
+import * as paineis from './paineis.js';
+import * as config from './config.js';
+
+class App {
+  constructor() {
+    this.cfg = {};
+    this.projeto = null;
+    this.projetos = [];
+    this.problemas = [];
+    this.estadoCompilacao = null;
+    this.raizAtiva = null;
+    this.raizes = new Map();
+    this.layout = 'lado';
+    this.painel = 'arquivos';
+    this.painelAberto = true;
+    this.larguraPainel = 268;
+    this.proporcao = 0.5;
+    this.janelaNativa = false;
+    this.temaSistema = null;
+    this.salvarSessaoDepois = debounce(() => this.salvarSessao(), 900);
+    this._regioes = debounce(() => this.atualizarRegioes(), 120);
+  }
+
+  // ------------------------------------------------------------------ início
+  async iniciar() {
+    this._icones();
+    this.editor = new Editor(this);
+    this.arvore = new Arvore(this);
+    this.visor = new Visor(this);
+    this.abas = new Abas(this);
+    this.busca = paineis.iniciarBusca(this);
+    this._eventosInterface();
+    this._eventosNucleo();
+
+    const ini = await rpc('iniciar');
+    this.versao = ini.versao;
+    this.cfg = ini.cfg;
+    this.projetos = ini.projetos;
+    this.modelos = ini.modelos;
+    this.janelaNativa = ini.janela_nativa || new URLSearchParams(location.search).has('nativa');
+    this.temaSistema = ini.tema_sistema;
+    this.aplicarConfig();
+    escutar(ini.seq);
+    paineis.desenharProjetos(this);
+    paineis.desenharProblemas(this);
+    if (ini.abrir) await this.abrirProjeto(ini.abrir.projeto, ini.abrir.arquivo, { silencioso: true });
+    if (!this.projeto) { paineis.desenharBoasVindas(this); this.mostrarPainel('projetos', false); }
+    document.body.classList.add('pronto');
+    if (ini.dependencias?.falta_obrigatorio) setTimeout(() => config.avisoDependencias(this, ini.dependencias), 400);
+    rpc('pacotes').then(definirPacotes).catch(() => {});
+    this._regioes();
+    window.dispatchEvent(new Event('lousa-pronta'));
+  }
+
+  _icones() {
+    const pares = {
+      '[data-painel=arquivos]': 'arquivos', '[data-painel=busca]': 'busca', '[data-painel=problemas]': 'problemas',
+      '[data-painel=projetos]': 'projetos', '#bt-compilar': 'compilar', '#bt-config': 'config',
+      '#bt-novo-arquivo': 'novoArquivo', '#bt-nova-pasta': 'novaPasta', '#bt-recolher': 'recolher',
+      '#busca-maiusculas': 'maiusculas', '#busca-regex': 'regex',
+      '[data-layout=codigo]': 'soCodigo', '[data-layout=lado]': 'lado', '[data-layout=pdf]': 'soPdf',
+      '#bt-zoom-menos': 'menos', '#bt-zoom-mais': 'mais', '#bt-zoom-largura': 'largura', '#bt-zoom-pagina': 'pagina',
+      '#bt-pdf-escuro': 'lua', '#bt-pdf-layout': 'soCodigo',
+      '[data-j=minimizar]': 'minimizar', '[data-j=maximizar]': 'maximizar', '[data-j=fechar]': 'fechar',
+    };
+    for (const [s, n] of Object.entries(pares)) for (const b of $$(s)) b.insertAdjacentHTML('afterbegin', icone(n));
+    $('#bt-proj-novo').innerHTML = icone('mais') + 'Novo projeto';
+    $('#bt-proj-abrir').innerHTML = icone('pastaAbrir') + 'Abrir pasta';
+    $('#bt-proj-varios').innerHTML = icone('projetos') + 'Adicionar vários projetos';
+    $('#vazio-editor').innerHTML = `<div><div class="vazio-logo">${LOGO}</div><div class="atalhos-vazio">
+      <span>Abrir arquivo</span><span><kbd>Ctrl</kbd> <kbd>P</kbd></span>
+      <span>Salvar e compilar</span><span><kbd>Ctrl</kbd> <kbd>S</kbd></span>
+      <span>Buscar no projeto</span><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd></span>
+      <span>Barra lateral</span><span><kbd>Ctrl</kbd> <kbd>B</kbd></span>
+      <span>Configurações</span><span><kbd>Ctrl</kbd> <kbd>,</kbd></span></div></div>`;
+  }
+
+  // ------------------------------------------------------------------ configuração e tema
+  async mudarConfig(mud) {
+    const antes = { ...this.cfg };
+    this.cfg = await rpc('config', { valores: mud });
+    this.aplicarConfig();
+    if ('mostrar_ocultos' in mud && antes.mostrar_ocultos !== this.cfg.mostrar_ocultos && this.projeto) {
+      this.arvore.definir(await rpc('arvore'));
+    }
+    if (['mostrar_avisos', 'mostrar_caixas', 'motor'].some((k) => k in mud) && this.projeto) this.compilar();
+  }
+
+  aplicarTema() {
+    const modo = this.cfg.tema_modo || 'escuro';
+    const sistema = this.temaSistema || (matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro');
+    const escuro = modo === 'escuro' || (modo === 'sistema' && sistema === 'escuro');
+    document.documentElement.dataset.tema = escuro ? (this.cfg.tema_escuro || 'grafite') : (this.cfg.tema_claro || 'papel');
+  }
+
+  aplicarConfig() {
+    this.aplicarTema();
+    this.editor.aplicarConfig();
+    this.visor.aplicarConfig();
+    $('#app').classList.toggle('barra-auto', !!this.cfg.barra_auto);
+    $('#principal').classList.toggle('pdf-esquerda', this.cfg.pdf_lado === 'esquerda');
+    $('#janela-botoes').classList.toggle('oculto', !this.janelaNativa || !!this.cfg.barra_sistema);
+    this._regioes();
+  }
+
+  // ------------------------------------------------------------------ projetos
+  async abrirProjeto(caminho, arquivo = null, { silencioso = false } = {}) {
+    if (this.projeto && this.projeto.caminho !== caminho) {
+      if (!(await this._confirmarSujos('Trocar de projeto'))) return;
+      await this.salvarSessao();
+    }
+    let r;
+    try { r = await rpc('abrir_projeto', { caminho }); } catch (e) {
+      if (!silencioso) avisar(e.message, 'erro');
+      return;
+    }
+    for (const c of [...this.editor.docs.keys()]) this.editor.fechar(c);
+    this.editor.esvaziar();
+    this.abas.lista = [];
+    this.abas.ativa = null;
+    this.raizes.clear();
+    this.problemas = [];
+    this.estadoCompilacao = null;
+    this.editor.definirProblemas([]);
+    this.visor.limpar();
+    this.visor.posicoes = {};
+    this.projeto = { caminho: r.caminho, nome: r.nome, principal: r.principal };
+    $('#app').classList.remove('sem-projeto');
+    $('#titulo-projeto').textContent = r.nome;
+    rpc('janela', { acao: 'titulo', dados: `${r.nome} — Lousa` }).catch(() => {});
+    const s = r.sessao || {};
+    this.arvore.expandidas = new Set(s.expandidas || []);
+    this.arvore.marcas = new Map();
+    this.arvore.definir(r.arvore, r.principal);
+    this.layout = s.layout || this.layout;
+    this.painel = s.painel || 'arquivos';
+    this.painelAberto = s.painelAberto ?? true;
+    this.larguraPainel = s.larguraPainel || this.larguraPainel;
+    this.proporcao = s.proporcao || this.proporcao;
+    this._posicoes = s.posicoes || {};
+    for (const [raiz, pos] of Object.entries(s.pdf || {})) this.visor.restaurar(raiz, pos);
+    this.aplicarLayout();
+    this.mostrarPainel(this.painel, this.painelAberto);
+    paineis.desenharBoasVindas(this);
+    paineis.desenharProblemas(this);
+    this.atualizarSelo();
+    this.projetos = await rpc('projetos');
+    paineis.desenharProjetos(this);
+
+    const abas = (s.abas || []).filter((a) => this.arvore.existe(a.c));
+    for (const a of abas) this.abas.lista.push({ c: a.c, previa: false });
+    let ativa = arquivo && this.arvore.existe(arquivo) ? arquivo : (abas.some((a) => a.c === s.ativa) ? s.ativa : null);
+    if (!ativa && !abas.length && r.principal) ativa = r.principal;
+    if (ativa) await this.abrirArquivo(ativa, { previa: false, focar: true });
+    else if (abas.length) await this.ativarAba(abas[0].c);
+    else this.abas.render();
+    if (!this.raizAtiva || !ativa) await this.definirRaiz(s.raiz && this.arvore.existe(s.raiz) ? s.raiz : r.principal);
+    this.atualizarDadosCompletar();
+  }
+
+  async abrirPasta() {
+    const p = await rpc('escolher_pasta', { titulo: 'Abrir pasta do projeto' });
+    if (p) { await rpc('adicionar_projeto', { caminho: p }); await this.abrirProjeto(p); }
+  }
+
+  async adicionarVarios() {
+    const p = await rpc('escolher_pasta', { titulo: 'Pasta que contém vários projetos' });
+    if (!p) return;
+    const r = await rpc('adicionar_pasta', { caminho: p });
+    this.projetos = r.projetos;
+    paineis.desenharProjetos(this);
+    paineis.desenharBoasVindas(this);
+    avisar(r.adicionados ? `${r.adicionados} projeto${r.adicionados === 1 ? '' : 's'} adicionado${r.adicionados === 1 ? '' : 's'}.` : 'Não achei documentos LaTeX nas subpastas.', r.adicionados ? 'ok' : 'aviso');
+    if (!this.projeto) this.mostrarPainel('projetos');
+  }
+
+  novoProjeto() { return config.novoProjeto(this); }
+
+  async definirPrincipal(c) {
+    try {
+      const p = await rpc('principal', { c });
+      this.projeto.principal = p;
+      this.raizes.clear();
+      this.arvore.definir(this.arvore.dados, p);
+      this.abas.render();
+      avisar(`${nomeDe(p)} agora é o arquivo principal.`, 'ok');
+      await this.definirRaiz(await this._raizDe(this.abas.ativa));
+    } catch (e) { avisar(e.message, 'erro'); }
+  }
+
+  async atualizarDadosCompletar() {
+    if (!this.projeto) return;
+    try { definirDados(await rpc('completar')); } catch (e) { /* sem autocompletar do projeto */ }
+  }
+
+  // ------------------------------------------------------------------ arquivos e abas
+  async abrirArquivo(c, { previa = false, focar = true, linha = null, coluna = 0, selecao = null } = {}) {
+    if (!this.editor.tem(c)) {
+      let dados;
+      try { dados = await rpc('ler', { c }); } catch (e) { avisar(e.message, 'erro'); return false; }
+      if (dados.tipo === 'pdf' || dados.tipo === 'binario' || dados.tipo === 'grande') {
+        const ok = await confirmar(nomeDe(c), dados.tipo === 'grande' ? 'O arquivo é grande demais para o editor. Abrir com outro programa?' : 'Este arquivo não é de texto. Abrir com o programa padrão do sistema?', { sim: 'Abrir' });
+        if (ok) rpc('abrir_externo', { c });
+        return false;
+      }
+      this.editor.criar(c, dados);
+      this.editor.restaurarPosicao(c, this._posicoes?.[c]);
+    }
+    this.abas.abrir(c, { previa });
+    this._mostrar(c);
+    if (linha) this.editor.irPara(linha, coluna, { foco: focar });
+    else if (selecao) this.editor.selecionar(selecao.linha, selecao.de, selecao.ate);
+    else if (focar) this.editor.focar();
+    this.salvarSessaoDepois();
+    this._avisarAbertos();
+    return true;
+  }
+
+  async ativarAba(c) {
+    if (!this.editor.tem(c)) return this.abrirArquivo(c, { previa: false });
+    this.abas.ativa = c;
+    this.abas.render();
+    this._mostrar(c);
+    this.editor.focar();
+    this.salvarSessaoDepois();
+  }
+
+  _mostrar(c) {
+    this.editor.mostrar(c);
+    $('#vazio-editor').classList.add('oculto');
+    this.arvore.selecionado = c;
+    if (!c.startsWith('::')) this.arvore.revelar(c);
+    if (!c.startsWith('::')) this._raizDe(c).then((r) => { if (r && this.abas.ativa === c) this.definirRaiz(r); });
+  }
+
+  async fecharAba(c) {
+    const d = this.editor.doc(c);
+    if (d?.sujo) {
+      const r = await modal({
+        titulo: 'Salvar alterações?', corpo: `<p><b>${esc(nomeDe(c))}</b> tem alterações que não foram salvas.</p>`,
+        botoes: [{ texto: 'Cancelar', valor: 'c' }, { texto: 'Descartar', valor: 'd' }, { texto: 'Salvar', valor: 's', classe: 'primario' }],
+      });
+      if (r === 's') await this.salvar({ apenas: [c] });
+      else if (r !== 'd') return;
+    }
+    const proxima = this.abas.remover(c);
+    this.editor.fechar(c);
+    if (proxima) await this.ativarAba(proxima);
+    else { this.editor.esvaziar(); $('#vazio-editor').classList.toggle('oculto', !this.projeto); }
+    this.salvarSessaoDepois();
+    this._avisarAbertos();
+  }
+
+  async fecharVarias(lista) {
+    const sujos = lista.filter((c) => this.editor.doc(c)?.sujo);
+    if (sujos.length) {
+      const r = await modal({
+        titulo: 'Salvar alterações?', corpo: `<p>${sujos.length} arquivo${sujos.length > 1 ? 's têm' : ' tem'} alterações não salvas: ${sujos.map((c) => `<b>${esc(nomeDe(c))}</b>`).join(', ')}.</p>`,
+        botoes: [{ texto: 'Cancelar', valor: 'c' }, { texto: 'Descartar', valor: 'd' }, { texto: 'Salvar', valor: 's', classe: 'primario' }],
+      });
+      if (r === 's') await this.salvar({ apenas: sujos });
+      else if (r !== 'd') return;
+    }
+    for (const c of lista) { this.abas.remover(c); this.editor.fechar(c); }
+    if (this.abas.ativa) await this.ativarAba(this.abas.ativa);
+    else { this.editor.esvaziar(); $('#vazio-editor').classList.toggle('oculto', !this.projeto); }
+    this.salvarSessaoDepois();
+    this._avisarAbertos();
+  }
+
+  aoMudarSujo(c, sujo) {
+    if (sujo) this.abas.fixar(c);
+    this.abas.render();
+  }
+  aoEditar() { /* reservado: salvar automático numa versão futura */ }
+  aoMoverCursor() { this.salvarSessaoDepois(); }
+
+  aoMudarAbas() {
+    $('#vazio-editor').classList.toggle('oculto', !this.projeto || this.abas.lista.length > 0);
+    if (!this.abas.lista.length) $('#imagem-vista').classList.add('oculto');
+    this._regioes();
+  }
+
+  aoRenomear(de, para) {
+    for (const c of [...this.editor.docs.keys()]) {
+      if (c === de) this.editor.renomear(c, para);
+      else if (c.startsWith(de + '/')) this.editor.renomear(c, para + c.slice(de.length));
+    }
+    this.abas.renomear(de, para);
+    this.raizes.clear();
+    if (this.projeto.principal === de) this.projeto.principal = para;
+    this._avisarAbertos();
+    this.atualizarDadosCompletar();
+  }
+
+  async aoExcluir(c) {
+    const fechar = this.abas.lista.map((a) => a.c).filter((x) => x === c || x.startsWith(c + '/'));
+    for (const x of fechar) { this.abas.remover(x); this.editor.fechar(x); }
+    if (this.abas.ativa) await this.ativarAba(this.abas.ativa); else this.editor.esvaziar();
+    this._avisarAbertos();
+  }
+
+  _avisarAbertos() {
+    rpc('abertos', { lista: this.abas.lista.map((a) => a.c).filter((c) => !c.startsWith('::')) }).catch(() => {});
+  }
+
+  async _confirmarSujos(acao) {
+    const sujos = this.editor.sujos();
+    if (!sujos.length) return true;
+    const r = await modal({
+      titulo: 'Salvar alterações?', corpo: `<p>${sujos.map((d) => `<b>${esc(nomeDe(d.c))}</b>`).join(', ')} ${sujos.length > 1 ? 'têm' : 'tem'} alterações não salvas.</p>`,
+      botoes: [{ texto: 'Cancelar', valor: 'c' }, { texto: 'Descartar', valor: 'd' }, { texto: `Salvar e ${acao.toLowerCase()}`, valor: 's', classe: 'primario' }],
+    });
+    if (r === 's') { await this.salvar({ compilar: false }); return true; }
+    return r === 'd';
+  }
+
+  // ------------------------------------------------------------------ salvar e compilar
+  async salvar({ apenas = null, compilar = true } = {}) {
+    if (!this.projeto) return;
+    const docs = this.editor.sujos().filter((d) => d.tipo === 'texto' && (!apenas || apenas.includes(d.c)));
+    const arquivos = docs.map((d) => ({ c: d.c, texto: this.editor.texto(d.c), codificacao: d.codificacao, crlf: d.crlf }));
+    const ativo = this.abas.ativa && !this.abas.ativa.startsWith('::') && this.editor.doc(this.abas.ativa)?.tipo === 'texto' ? this.abas.ativa : (this.projeto.principal || null);
+    try {
+      const r = await rpc('salvar', { arquivos, compilar: compilar ? (ativo || '') : null });
+      for (const a of arquivos) this.editor.marcarSalvo(a.c, a.texto);
+      for (const a of arquivos) this.raizes.delete(a.c);
+      this.abas.render();
+      if (r.raiz) await this.definirRaiz(r.raiz, { carregar: false });
+      if (arquivos.length) this.atualizarDadosCompletar();
+    } catch (e) {
+      avisar('Não consegui salvar: ' + e.message, 'erro', { tempo: 8000 });
+    }
+  }
+
+  async compilar() {
+    if (!this.projeto) return;
+    try {
+      const ativo = this.abas.ativa && !this.abas.ativa.startsWith('::') ? this.abas.ativa : null;
+      const raiz = await rpc('compilar', { c: ativo });
+      await this.definirRaiz(raiz, { carregar: false });
+    } catch (e) { avisar(e.message, 'erro'); }
+  }
+
+  async _raizDe(c) {
+    if (!c || c.startsWith('::')) return this.raizAtiva || this.projeto?.principal;
+    if (!this.raizes.has(c)) this.raizes.set(c, await rpc('raiz', { c }).catch(() => null));
+    return this.raizes.get(c);
+  }
+
+  async definirRaiz(raiz, { carregar = true } = {}) {
+    if (!raiz) return;
+    const mudou = raiz !== this.raizAtiva;
+    this.raizAtiva = raiz;
+    if (mudou || carregar) {
+      const info = await rpc('pdf_info', { raiz }).catch(() => ({ existe: false }));
+      if (this.raizAtiva !== raiz) return;
+      if (info.existe) await this.visor.carregar(raiz, info.versao);
+      else if (mudou) { this.visor.limpar(raiz); }
+    }
+    this._pdfDesatualizado();
+  }
+
+  _pdfDesatualizado() {
+    const e = this.estadoCompilacao;
+    $('#pdf-desatualizado').classList.toggle('oculto', !(e && e.estado === 'erro' && e.raiz === this.raizAtiva && this.visor.doc && !this.cfg.pdf_com_erros));
+  }
+
+  atualizarSelo() {
+    const n = this.problemas.filter((p) => p.tipo === 'erro').length;
+    const a = this.problemas.filter((p) => p.tipo === 'aviso').length;
+    const selo = $('[data-painel=problemas] .selo');
+    selo.classList.toggle('oculto', !n && !a);
+    selo.classList.toggle('aviso', !n);
+    selo.textContent = n || a;
+  }
+
+  _aoCompilar(ev) {
+    this.estadoCompilacao = ev;
+    const bt = $('#bt-compilar');
+    const rodando = ev.estado === 'iniciada' || ev.estado === 'rodando';
+    bt.classList.toggle('rodando', rodando);
+    $('#pdf-progresso').classList.toggle('ativo', rodando);
+    if (rodando) {
+      bt.classList.remove('ok', 'erro');
+      bt.title = 'Compilando… (clique para parar)';
+      if (this.painel === 'problemas') paineis.desenharProblemas(this);
+      return;
+    }
+    bt.title = 'Compilar (Ctrl+S salva e compila)';
+    bt.classList.toggle('ok', ev.estado === 'ok');
+    bt.classList.toggle('erro', ev.estado === 'erro');
+    clearTimeout(this._tOk);
+    if (ev.estado === 'ok') this._tOk = setTimeout(() => bt.classList.remove('ok'), 2500);
+    if (ev.estado === 'cancelada') { paineis.desenharProblemas(this); return; }
+    this.problemas = ev.problemas || [];
+    this.editor.definirProblemas(this.problemas);
+    this.arvore.definirMarcas(this.problemas);
+    this.abas.render();
+    paineis.desenharProblemas(this);
+    this.atualizarSelo();
+    if (ev.pdf && ev.raiz === this.raizAtiva) this.visor.carregar(ev.raiz, `${ev.versao}-${Date.now()}`, { forcar: true }).then(() => this._pdfDesatualizado());
+    else if (ev.pdf && !this.visor.doc) this.definirRaiz(ev.raiz);
+    this._pdfDesatualizado();
+    if (ev.estado === 'erro') {
+      const n = this.problemas.filter((p) => p.tipo === 'erro').length;
+      const painelVisivel = this.painelAberto && this.painel === 'problemas';
+      if (ev.falta === 'latexmk') rpc('dependencias', { novamente: true }).then((d) => config.avisoDependencias(this, d));
+      else if (!painelVisivel) avisar(`A compilação tem ${n || 'alguns'} erro${n === 1 ? '' : 's'} — clique para ver`, 'erro', { tempo: 5000, clique: () => this.mostrarPainel('problemas') });
+    } else if (ev.estado === 'ok') {
+      this.atualizarDadosCompletar();
+    }
+  }
+
+  irParaProblema(p) {
+    if (!p.arquivo) return;
+    this.abrirArquivo(p.arquivo, { previa: true, focar: true, linha: p.linha || 1 });
+  }
+
+  async abrirRegistro() {
+    if (!this.projeto) return;
+    const texto = await rpc('saida', { raiz: this.raizAtiva }).catch(() => '');
+    if (this.editor.tem('::registro')) { this.abas.remover('::registro'); this.editor.fechar('::registro'); }
+    this.editor.criar('::registro', { tipo: 'registro', texto: texto || '(ainda não há registro: compile primeiro)' });
+    this.abas.abrir('::registro');
+    this._mostrar('::registro');
+    const linhas = this.editor.view.state.doc.lines;
+    this.editor.irPara(linhas, 0, { piscar: false, foco: false });
+  }
+
+  // ------------------------------------------------------------------ SyncTeX
+  async sincronizarParaCodigo(raiz, pagina, x, y) {
+    try {
+      const r = await rpc('synctex_editar', { raiz, pagina, x, y });
+      if (this.layout === 'pdf') this.definirLayout('lado');
+      await this.abrirArquivo(r.c, { previa: true, focar: true, linha: r.linha, coluna: r.coluna });
+    } catch (e) { avisar(e.message, 'aviso'); }
+  }
+
+  async sincronizarParaPdf() {
+    const cur = this.editor.cursor();
+    if (!cur || cur.c.startsWith('::') || !this.raizAtiva) return;
+    if (this.layout === 'codigo') this.definirLayout('lado');
+    try {
+      const caixas = await rpc('synctex_ver', { raiz: this.raizAtiva, c: cur.c, linha: cur.linha, coluna: cur.coluna });
+      this.visor.destacar(caixas);
+    } catch (e) { avisar(e.message, 'aviso'); }
+  }
+
+  // ------------------------------------------------------------------ layout e painéis
+  definirLayout(l) {
+    this.layout = l;
+    this.aplicarLayout();
+    this.salvarSessaoDepois();
+  }
+
+  aplicarLayout() {
+    const p = $('#principal');
+    p.classList.toggle('so-codigo', this.layout === 'codigo');
+    p.classList.toggle('so-pdf', this.layout === 'pdf');
+    $$('[data-layout]').forEach((b) => b.classList.toggle('ligado', b.dataset.layout === this.layout));
+    $('#lado-codigo').style.flex = `${this.proporcao} 1 0`;
+    $('#lado-pdf').style.flex = `${1 - this.proporcao} 1 0`;
+    $('#app').style.setProperty('--l-painel', this.painelAberto ? this.larguraPainel + 'px' : '0px');
+    $('#app').classList.toggle('painel-fechado', !this.painelAberto);
+    $('#bt-pdf-layout').classList.toggle('oculto', this.layout !== 'pdf');
+    this._regioes();
+  }
+
+  mostrarPainel(nome, aberto = true) {
+    this.painel = nome;
+    this.painelAberto = aberto;
+    $$('.vista').forEach((v) => v.classList.toggle('ativa', v.dataset.vista === nome));
+    $$('[data-painel]').forEach((b) => b.classList.toggle('ativo', aberto && b.dataset.painel === nome));
+    if (nome === 'problemas') paineis.desenharProblemas(this);
+    if (nome === 'projetos') paineis.desenharProjetos(this);
+    this.aplicarLayout();
+    this.salvarSessaoDepois();
+  }
+
+  alternarPainel(nome = this.painel) {
+    if (this.painelAberto && this.painel === nome) this.mostrarPainel(nome, false);
+    else this.mostrarPainel(nome, true);
+  }
+
+  // Áreas vazias que arrastam a janela (não há barra de título). Só regiões realmente visíveis.
+  atualizarRegioes() {
+    if (!this.janelaNativa || this.cfg.barra_sistema) return;
+    const bloqueado = modalAberto() || $('#paleta').classList.contains('aberta') || $('#menu-contexto').classList.contains('aberto');
+    const rects = [];
+    if (!bloqueado) {
+      for (const e of $$('[data-arrastar]')) {
+        const r = e.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) continue;
+        const topo = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (topo !== e && !e.contains(topo)) continue;
+        rects.push({ x: r.left, y: r.top, w: r.width, h: r.height });
+      }
+    }
+    const chave = JSON.stringify(rects);
+    if (chave === this._ultimasRegioes) return;
+    this._ultimasRegioes = chave;
+    rpc('janela', { acao: 'regioes', dados: rects }).catch(() => {});
+  }
+
+  // ------------------------------------------------------------------ sessão
+  async salvarSessao() {
+    if (!this.projeto) return;
+    const pdf = { ...this.visor.posicoes };
+    if (this.visor.raiz) pdf[this.visor.raiz] = this.visor.posicao();
+    const estado = {
+      abas: this.abas.lista.filter((a) => !a.c.startsWith('::')).map((a) => ({ c: a.c })),
+      ativa: this.abas.ativa, expandidas: [...this.arvore.expandidas], layout: this.layout, painel: this.painel,
+      painelAberto: this.painelAberto, larguraPainel: this.larguraPainel, proporcao: this.proporcao,
+      posicoes: { ...(this._posicoes || {}), ...this.editor.posicoes() }, pdf, raiz: this.raizAtiva,
+    };
+    await rpc('sessao', { estado }).catch(() => {});
+  }
+
+  // ------------------------------------------------------------------ menu do editor
+  menuEditor(e) {
+    e.preventDefault();
+    const v = this.editor.view;
+    const temSel = !v.state.selection.main.empty;
+    const cm = window.CM;
+    menu(e.clientX, e.clientY, [
+      { texto: 'Recortar', atalho: 'Ctrl+X', acao: () => { v.focus(); document.execCommand('cut'); } },
+      { texto: 'Copiar', icone: 'copiar', atalho: 'Ctrl+C', acao: () => { v.focus(); document.execCommand('copy'); } },
+      { texto: 'Colar', atalho: 'Ctrl+V', acao: async () => {
+        v.focus();
+        try { const t = await navigator.clipboard.readText(); v.dispatch(v.state.replaceSelection(t)); } catch { document.execCommand('paste'); }
+      } },
+      '-',
+      { texto: 'Ir para o PDF', icone: 'sincronizar', atalho: 'Ctrl+Alt+J', acao: () => this.sincronizarParaPdf() },
+      { texto: 'Comentar / descomentar', atalho: 'Ctrl+/', acao: () => cm.toggleComment(v) },
+      { texto: 'Buscar e substituir', icone: 'busca', atalho: 'Ctrl+F', acao: () => cm.openSearchPanel(v) },
+      temSel ? { texto: 'Buscar no projeto', icone: 'busca', atalho: 'Ctrl+Shift+F', acao: () => { this.mostrarPainel('busca'); this.busca.focar(v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to)); } } : null,
+      { texto: 'Selecionar tudo', atalho: 'Ctrl+A', acao: () => { v.dispatch({ selection: { anchor: 0, head: v.state.doc.length } }); v.focus(); } },
+    ]);
+  }
+
+  // ------------------------------------------------------------------ eventos da interface
+  _eventosInterface() {
+    $$('[data-painel]').forEach((b) => { b.onclick = () => this.alternarPainel(b.dataset.painel); });
+    $$('[data-layout]').forEach((b) => { b.onclick = () => this.definirLayout(b.dataset.layout); });
+    $('#bt-pdf-layout').onclick = () => this.definirLayout('lado');
+    $('#bt-config').onclick = () => config.abrirConfiguracoes(this);
+    $('#bt-compilar').onclick = () => {
+      if (!this.projeto) return;
+      const e = this.estadoCompilacao;
+      if (e && (e.estado === 'iniciada' || e.estado === 'rodando')) rpc('parar');
+      else this.salvar();
+    };
+    $('#bt-novo-arquivo').onclick = () => this.arvore.novo(this._pastaSelecionada(), false);
+    $('#bt-nova-pasta').onclick = () => this.arvore.novo(this._pastaSelecionada(), true);
+    $('#bt-recolher').onclick = () => this.arvore.recolherTudo();
+    $('#bt-proj-novo').onclick = () => this.novoProjeto();
+    $('#bt-proj-abrir').onclick = () => this.abrirPasta();
+    $('#bt-proj-varios').onclick = () => this.adicionarVarios();
+    $$('#janela-botoes button').forEach((b) => {
+      b.onclick = async () => {
+        const r = await rpc('janela', { acao: b.dataset.j }).catch(() => null);
+        if (r && b.dataset.j === 'maximizar') b.innerHTML = icone(r.maximizada ? 'restaurar' : 'maximizar');
+      };
+    });
+
+    // barra de ícones escondida: aparece ao encostar o mouse na borda
+    let tSai;
+    $('#borda-revelar').addEventListener('mouseenter', () => $('#app').classList.add('mostrar-trilho'));
+    $('#trilho').addEventListener('mouseenter', () => clearTimeout(tSai));
+    $('#trilho').addEventListener('mouseleave', () => { tSai = setTimeout(() => $('#app').classList.remove('mostrar-trilho'), 350); });
+
+    // divisores
+    this._divisor($('#divisor-pdf'), (x) => {
+      const r = $('#principal').getBoundingClientRect();
+      let p = (x - r.left) / r.width;
+      if (this.cfg.pdf_lado === 'esquerda') p = 1 - p;
+      this.proporcao = Math.max(0.18, Math.min(0.82, p));
+      this.aplicarLayout();
+    });
+    this._divisor($('#divisor-painel'), (x) => {
+      const base = $('#trilho').getBoundingClientRect().right;
+      this.larguraPainel = Math.max(180, Math.min(600, Math.round(x - base)));
+      this.aplicarLayout();
+    });
+
+    addEventListener('keydown', (e) => this._teclas(e), true);
+    addEventListener('resize', () => this._regioes());
+    new MutationObserver(() => this._regioes()).observe($('#camada-modal'), { attributes: true, attributeFilter: ['class'] });
+    new MutationObserver(() => this._regioes()).observe($('#paleta'), { attributes: true, attributeFilter: ['class'] });
+    new MutationObserver(() => this._regioes()).observe($('#menu-contexto'), { attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
+    document.addEventListener('dragover', (e) => e.preventDefault());
+    document.addEventListener('drop', (e) => e.preventDefault());
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.aplicarTema());
+  }
+
+  _pastaSelecionada() {
+    const s = this.arvore.selecionado;
+    if (!s) return '';
+    const no = document.querySelector(`.no[data-c="${CSS.escape(s)}"]`);
+    return no?.dataset.pasta === '1' ? s : (s.includes('/') ? s.slice(0, s.lastIndexOf('/')) : '');
+  }
+
+  _divisor(alca, mover) {
+    alca.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      alca.classList.add('ativo');
+      $('#app').classList.add('arrastando');
+      document.body.style.cursor = 'col-resize';
+      const mv = (ev) => mover(ev.clientX);
+      const up = () => {
+        alca.classList.remove('ativo');
+        $('#app').classList.remove('arrastando');
+        document.body.style.cursor = '';
+        removeEventListener('mousemove', mv);
+        removeEventListener('mouseup', up);
+        this.salvarSessaoDepois();
+      };
+      addEventListener('mousemove', mv);
+      addEventListener('mouseup', up);
+    });
+  }
+
+  _teclas(e) {
+    const ctrl = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (e.key === 'Escape' && modalAberto()) { fecharModal(); e.preventDefault(); return; }
+    if (modalAberto()) {
+      if (ctrl && k === ',') { e.preventDefault(); }
+      return;
+    }
+    const pare = () => { e.preventDefault(); e.stopPropagation(); };
+    if (e.key === 'F11') { pare(); rpc('janela', { acao: 'tela_cheia' }).catch(() => {}); return; }
+    if (!ctrl) return;
+    if (k === 's' && !e.shiftKey) { pare(); this.salvar(); }
+    else if (k === 'enter' && !this.editor.view.hasFocus) { pare(); this.compilar(); }
+    else if (k === 'p' && !e.shiftKey && this.projeto) { pare(); paineis.abrirRapido(this); }
+    else if (k === 'f' && e.shiftKey) {
+      pare();
+      const v = this.editor.view;
+      const sel = v.hasFocus ? v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to) : '';
+      this.mostrarPainel('busca');
+      this.busca.focar(sel && !sel.includes('\n') ? sel : '');
+    }
+    else if (k === 'e' && e.shiftKey) { pare(); this.mostrarPainel('arquivos'); $('#arvore').focus(); }
+    else if (k === 'm' && e.shiftKey) { pare(); this.mostrarPainel('problemas'); }
+    else if (k === 'o' && e.shiftKey) { pare(); this.mostrarPainel('projetos'); }
+    else if (k === 'b' && !e.shiftKey) { pare(); this.alternarPainel(); }
+    else if (k === 'w' && !e.shiftKey) { pare(); if (this.abas.ativa) this.fecharAba(this.abas.ativa); }
+    else if (k === 'tab' || k === 'pagedown' || k === 'pageup') {
+      pare();
+      const passo = (k === 'tab' && e.shiftKey) || k === 'pageup' ? -1 : 1;
+      const c = this.abas.vizinha(passo);
+      if (c) this.ativarAba(c);
+    }
+    else if (k === '1' || k === '2' || k === '3') { pare(); this.definirLayout({ 1: 'codigo', 2: 'lado', 3: 'pdf' }[k]); }
+    else if (k === ',') { pare(); config.abrirConfiguracoes(this); }
+    else if (k === 'q') { pare(); rpc('janela', { acao: 'fechar' }).catch(() => {}); }
+    else if (k === '=' || k === '+' || k === '-' || k === '0') {
+      pare();
+      const sobrePdf = $('#lado-pdf').matches(':hover');
+      if (sobrePdf) this.visor.definirZoom(k === '0' ? 'largura' : this.visor.escala * (k === '-' ? 1 / 1.15 : 1.15));
+      else this.mudarConfig({ tamanho_fonte: k === '0' ? 14 : Math.max(10, Math.min(28, this.cfg.tamanho_fonte + (k === '-' ? -1 : 1))) });
+    }
+    else if (k === 'j' && e.altKey) { pare(); this.sincronizarParaPdf(); }
+  }
+
+  // ------------------------------------------------------------------ eventos do núcleo
+  _eventosNucleo() {
+    ouvir('compilacao', (ev) => this._aoCompilar(ev));
+    ouvir('arvore', (ev) => {
+      this.arvore.definir(ev.arvore, ev.principal);
+      if (this.projeto && ev.principal) this.projeto.principal = ev.principal;
+      this.atualizarDadosCompletar();
+    });
+    ouvir('externo', (ev) => this._mudouFora(ev));
+    ouvir('abrir', (ev) => ev && this.abrirProjeto(ev.projeto, ev.arquivo));
+    ouvir('tema_sistema', (t) => { this.temaSistema = t; this.aplicarTema(); });
+    ouvir('dependencias', () => {});
+    ouvir('pedido_fechar', () => this._pedidoFechar());
+    window.lousa = this;
+    this.pinca = (x, y, f) => { const r = $('#lado-pdf').getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) this.visor.zoomEm(f, x, y); };
+  }
+
+  async _mudouFora({ c, existe }) {
+    const d = this.editor.doc(c);
+    if (!d) return;
+    if (!existe) { avisar(`${nomeDe(c)} foi apagado ou movido fora da Lousa.`, 'aviso', { tempo: 6000 }); return; }
+    if (d.tipo === 'imagem') { d.versao = Date.now(); if (this.abas.ativa === c) this.editor.mostrar(c); return; }
+    const dados = await rpc('ler', { c }).catch(() => null);
+    if (!dados || dados.tipo !== 'texto') return;
+    if (this.editor.texto(c) === dados.texto) { this.editor.marcarSalvo(c, dados.texto); return; }
+    if (!d.sujo) { this.editor.recarregar(c, dados.texto); this.abas.render(); avisar(`${nomeDe(c)} foi atualizado (mudou no disco).`, 'info', { tempo: 2500 }); return; }
+    const r = await modal({
+      titulo: 'O arquivo mudou no disco', corpo: `<p><b>${esc(c)}</b> foi alterado por outro programa, e você também tem alterações não salvas.</p>`,
+      botoes: [{ texto: 'Manter a minha versão', valor: 'm' }, { texto: 'Usar a do disco', valor: 'd', classe: 'primario' }],
+    });
+    if (r === 'd') { this.editor.recarregar(c, dados.texto); this.abas.render(); }
+  }
+
+  async _pedidoFechar() {
+    const sujos = this.editor.sujos();
+    if (!sujos.length) {
+      await this.salvarSessao();
+      rpc('janela', { acao: 'fechar_confirmado' });
+      return;
+    }
+    rpc('janela', { acao: 'fechar_aguarde' });
+    const r = await modal({
+      titulo: 'Sair da Lousa?', corpo: `<p>${sujos.map((d) => `<b>${esc(nomeDe(d.c))}</b>`).join(', ')} ${sujos.length > 1 ? 'têm' : 'tem'} alterações não salvas.</p>`,
+      botoes: [{ texto: 'Cancelar', valor: 'c' }, { texto: 'Sair sem salvar', valor: 'd' }, { texto: 'Salvar e sair', valor: 's', classe: 'primario' }],
+    });
+    if (r === 's') await this.salvar({ compilar: false });
+    if (r === 's' || r === 'd') { await this.salvarSessao(); rpc('janela', { acao: 'fechar_confirmado' }); }
+  }
+}
+
+const app = new App();
+app.iniciar().catch((e) => {
+  console.error(e);
+  document.body.insertAdjacentHTML('beforeend', `<div style="position:fixed;inset:auto 20px 20px 20px;padding:14px;border-radius:10px;background:#3a1416;color:#fff;font:13px monospace;z-index:999">Erro ao iniciar a Lousa: ${esc(e.message)}</div>`);
+});

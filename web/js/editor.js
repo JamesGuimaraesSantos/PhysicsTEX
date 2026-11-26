@@ -1,0 +1,310 @@
+// Editor de código: um EditorView do CodeMirror que troca de estado conforme a aba ativa.
+import { latex, dobrasLatex, fonteLatex } from './latex.js';
+import { $ } from './ui.js';
+
+const CM = window.CM;
+const { EditorView, EditorState, Compartment, Prec, keymap, StateEffect, StateField, Decoration } = CM;
+
+const piscarEfeito = StateEffect.define();
+const campoPiscar = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) if (e.is(piscarEfeito)) deco = e.value === null ? Decoration.none : Decoration.set([Decoration.line({ class: 'linha-piscando' }).range(e.value)]);
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+export class Editor {
+  constructor(app) {
+    this.app = app;
+    this.docs = new Map();
+    this.atual = null;
+    this.problemas = new Map();     // c -> [problema]
+    this.comp = { numeros: new Compartment(), quebra: new Compartment(), recuo: new Compartment(), completar: new Compartment(), leitura: new Compartment() };
+    this.view = new EditorView({ parent: $('#editor'), state: this._criarEstado('', false) });
+    this.view.dom.addEventListener('contextmenu', (e) => this.app.menuEditor(e));
+  }
+
+  get cfg() { return this.app.cfg; }
+
+  // ------------------------------------------------------------ extensões
+  _teclas() {
+    const indentar = (v) => {
+      if (!v.state.selection.ranges.every((r) => r.empty)) return CM.indentMore(v);
+      const unidade = ' '.repeat(this.cfg.recuo || 4);
+      v.dispatch(v.state.replaceSelection(unidade), { scrollIntoView: true, userEvent: 'input' });
+      return true;
+    };
+    return Prec.highest(keymap.of([
+      { key: 'Tab', run: (v) => CM.acceptCompletion(v) || CM.nextSnippetField(v) || indentar(v) },
+      { key: 'Shift-Tab', run: (v) => CM.prevSnippetField(v) || CM.indentLess(v) },
+      { key: 'Ctrl-Space', run: CM.startCompletion },
+      { key: 'Escape', run: (v) => CM.closeCompletion(v) || CM.clearSnippet(v) },
+      { key: 'ArrowDown', run: CM.moveCompletionSelection(true) },
+      { key: 'ArrowUp', run: CM.moveCompletionSelection(false) },
+      { key: 'PageDown', run: CM.moveCompletionSelection(true, 'page') },
+      { key: 'PageUp', run: CM.moveCompletionSelection(false, 'page') },
+      { key: 'Enter', run: (v) => (this.cfg.enter_aceita ? CM.acceptCompletion(v) : false) },
+      { key: 'Mod-/', run: CM.toggleComment },
+      { key: 'Mod-d', run: CM.selectNextOccurrence, preventDefault: true },
+      { key: 'Mod-Alt-j', run: () => { this.app.sincronizarParaPdf(); return true; } },
+      { key: 'Mod-Enter', run: () => { this.app.compilar(); return true; } },
+    ]));
+  }
+
+  _criarEstado(texto, somenteLeitura) {
+    const cfg = this.cfg || {};
+    return EditorState.create({
+      doc: texto,
+      extensions: [
+        this._teclas(),
+        this.comp.numeros.of(cfg.numeros_linha === false ? [] : CM.lineNumbers()),
+        CM.highlightActiveLineGutter(), CM.highlightSpecialChars(), CM.history(),
+        CM.foldGutter({ markerDOM: (aberto) => { const s = document.createElement('span'); s.textContent = aberto ? '⌄' : '›'; return s; } }),
+        CM.codeFolding({ placeholderText: '…' }), dobrasLatex,
+        CM.drawSelection(), CM.dropCursor(), EditorState.allowMultipleSelections.of(true),
+        CM.indentOnInput(), latex, CM.bracketMatching(), CM.closeBrackets(),
+        this.comp.completar.of(this._completar()),
+        CM.rectangularSelection(), CM.crosshairCursor(), CM.highlightActiveLine(), CM.highlightSelectionMatches(),
+        this.comp.quebra.of(cfg.quebra_linha === false ? [] : EditorView.lineWrapping),
+        this.comp.recuo.of(this._recuo()),
+        this.comp.leitura.of(EditorState.readOnly.of(!!somenteLeitura)),
+        CM.search({ top: true }),
+        CM.lintGutter(), campoPiscar,
+        keymap.of([...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap, ...CM.foldKeymap, ...CM.lintKeymap]),
+        EditorView.updateListener.of((u) => this._atualizou(u)),
+        EditorView.domEventHandlers({ scroll: () => { if (this.atual) this.docs.get(this.atual).rolagem = this.view.scrollDOM.scrollTop; } }),
+      ],
+    });
+  }
+
+  _completar() {
+    return CM.autocompletion({
+      override: [fonteLatex], activateOnTyping: this.cfg?.autocompletar !== false, defaultKeymap: false,
+      maxRenderedOptions: 60, icons: true, closeOnBlur: true, selectOnOpen: true,
+    });
+  }
+
+  _recuo() {
+    const n = this.cfg?.recuo || 4;
+    return [CM.indentUnit.of(' '.repeat(n)), EditorState.tabSize.of(n)];
+  }
+
+  aplicarConfig() {
+    const ef = [
+      this.comp.numeros.reconfigure(this.cfg.numeros_linha === false ? [] : CM.lineNumbers()),
+      this.comp.quebra.reconfigure(this.cfg.quebra_linha === false ? [] : EditorView.lineWrapping),
+      this.comp.recuo.reconfigure(this._recuo()),
+      this.comp.completar.reconfigure(this._completar()),
+    ];
+    for (const [c, d] of this.docs) {
+      if (d.tipo !== 'texto' && d.tipo !== 'registro') continue;
+      if (c === this.atual) this.view.dispatch({ effects: ef }); else d.estado = d.estado.update({ effects: ef }).state;
+    }
+    if (this.atual && this.docs.get(this.atual)) this.docs.get(this.atual).estado = this.view.state;
+    const r = document.documentElement.style;
+    r.setProperty('--fonte-editor', `'${this.cfg.fonte_editor || 'JetBrains Mono'}'`);
+    r.setProperty('--fonte-tamanho', (this.cfg.tamanho_fonte || 14) + 'px');
+    r.setProperty('--altura-linha', this.cfg.altura_linha || 1.6);
+    this.view.requestMeasure();
+  }
+
+  _atualizou(u) {
+    const d = this.docs.get(this.atual);
+    if (!d) return;
+    d.estado = u.state;
+    if (u.docChanged) {
+      const sujo = u.state.doc.length !== d.salvo.length || !u.state.doc.eq(d.salvo);
+      if (sujo !== d.sujo) { d.sujo = sujo; this.app.aoMudarSujo(this.atual, sujo); }
+      this.app.aoEditar(this.atual);
+    }
+    if (u.selectionSet || u.docChanged) this.app.aoMoverCursor();
+  }
+
+  // ------------------------------------------------------------ documentos
+  tem(c) { return this.docs.has(c); }
+  doc(c) { return this.docs.get(c); }
+
+  criar(c, dados) {
+    let d;
+    if (dados.tipo === 'texto' || dados.tipo === 'registro') {
+      const estado = this._criarEstado(dados.texto, dados.tipo === 'registro');
+      d = { c, tipo: dados.tipo, estado, salvo: estado.doc, sujo: false, codificacao: dados.codificacao || 'utf-8', crlf: !!dados.crlf, rolagem: 0 };
+      const probs = this.problemas.get(c);
+      if (probs) d.estado = d.estado.update(CM.setDiagnostics(d.estado, this._diags(d.estado, probs))).state;
+    } else {
+      d = { c, tipo: dados.tipo, versao: dados.mtime || Date.now() };
+    }
+    this.docs.set(c, d);
+    return d;
+  }
+
+  mostrar(c) {
+    const d = this.docs.get(c);
+    if (!d) return;
+    if (this.atual && this.atual !== c) {
+      const ant = this.docs.get(this.atual);
+      if (ant && ant.estado) { ant.estado = this.view.state; ant.rolagem = this.view.scrollDOM.scrollTop; }
+    }
+    this.atual = c;
+    const img = $('#imagem-vista');
+    if (d.tipo === 'imagem') {
+      $('#editor').classList.add('oculto-vista');
+      img.classList.remove('oculto');
+      img.innerHTML = `<img alt="" src="arquivo?c=${encodeURIComponent(c)}&v=${d.versao}">`;
+      return;
+    }
+    img.classList.add('oculto');
+    img.innerHTML = '';
+    $('#editor').classList.remove('oculto-vista');
+    if (this.view.state !== d.estado) this.view.setState(d.estado);
+    const rol = d.rolagem || 0;
+    cancelAnimationFrame(this._rafRolagem);
+    this._rafRolagem = requestAnimationFrame(() => { this.view.scrollDOM.scrollTop = rol; });
+  }
+
+  esvaziar() {
+    this.atual = null;
+    this.view.setState(this._criarEstado('', true));
+    $('#imagem-vista').classList.add('oculto');
+  }
+
+  focar() { if (this.atual && this.docs.get(this.atual)?.estado) this.view.focus(); }
+
+  fechar(c) {
+    this.docs.delete(c);
+    if (this.atual === c) this.atual = null;
+  }
+
+  renomear(de, para) {
+    const d = this.docs.get(de);
+    if (!d) return;
+    this.docs.delete(de);
+    d.c = para;
+    this.docs.set(para, d);
+    if (this.atual === de) this.atual = para;
+  }
+
+  texto(c) {
+    const d = this.docs.get(c);
+    if (!d || !d.estado) return null;
+    return (c === this.atual ? this.view.state : d.estado).doc.toString();
+  }
+
+  sujos() { return [...this.docs.values()].filter((d) => d.sujo); }
+
+  marcarSalvo(c, textoSalvo) {
+    const d = this.docs.get(c);
+    if (!d) return;
+    const atual = c === this.atual ? this.view.state : d.estado;
+    if (atual.doc.toString() === textoSalvo) { d.salvo = atual.doc; d.sujo = false; }
+    else { d.salvo = CM.Text.of(textoSalvo.split('\n')); d.sujo = true; }
+  }
+
+  recarregar(c, texto) {
+    const d = this.docs.get(c);
+    if (!d || !d.estado) return;
+    const estado = c === this.atual ? this.view.state : d.estado;
+    const sel = Math.min(estado.selection.main.head, texto.length);
+    const tr = { changes: { from: 0, to: estado.doc.length, insert: texto }, selection: { anchor: sel }, annotations: CM.Transaction.addToHistory.of(true) };
+    if (c === this.atual) this.view.dispatch(tr); else d.estado = estado.update(tr).state;
+    d.estado = c === this.atual ? this.view.state : d.estado;
+    d.salvo = d.estado.doc;
+    d.sujo = false;
+  }
+
+  // ------------------------------------------------------------ navegação
+  irPara(linha, coluna = 0, { piscar = true, foco = true } = {}) {
+    cancelAnimationFrame(this._rafRolagem);
+    const v = this.view;
+    const n = Math.max(1, Math.min(linha, v.state.doc.lines));
+    const l = v.state.doc.line(n);
+    const pos = l.from + Math.max(0, Math.min(coluna, l.length));
+    v.dispatch({
+      selection: { anchor: pos },
+      effects: [EditorView.scrollIntoView(pos, { y: 'center' }), ...(piscar ? [piscarEfeito.of(l.from)] : [])],
+    });
+    if (piscar) setTimeout(() => { if (v.state.field(campoPiscar, false)) v.dispatch({ effects: piscarEfeito.of(null) }); }, 1500);
+    if (foco) v.focus();
+  }
+
+  selecionar(linha, de, ate) {
+    cancelAnimationFrame(this._rafRolagem);
+    const v = this.view;
+    const l = v.state.doc.line(Math.max(1, Math.min(linha, v.state.doc.lines)));
+    v.dispatch({ selection: { anchor: l.from + de, head: l.from + ate }, effects: EditorView.scrollIntoView(l.from + de, { y: 'center' }) });
+    v.focus();
+  }
+
+  cursor() {
+    if (!this.atual) return null;
+    const d = this.docs.get(this.atual);
+    if (!d || !d.estado) return null;
+    const pos = this.view.state.selection.main.head;
+    const l = this.view.state.doc.lineAt(pos);
+    return { c: this.atual, linha: l.number, coluna: pos - l.from };
+  }
+
+  posicoes() {
+    const r = {};
+    for (const [c, d] of this.docs) {
+      if (d.tipo !== 'texto') continue;
+      const est = c === this.atual ? this.view.state : d.estado;
+      r[c] = { cursor: est.selection.main.head, rolagem: c === this.atual ? this.view.scrollDOM.scrollTop : d.rolagem };
+    }
+    return r;
+  }
+
+  restaurarPosicao(c, p) {
+    const d = this.docs.get(c);
+    if (!d || !d.estado || !p) return;
+    const pos = Math.min(p.cursor || 0, d.estado.doc.length);
+    d.estado = d.estado.update({ selection: { anchor: pos } }).state;
+    d.rolagem = p.rolagem || 0;
+  }
+
+  // ------------------------------------------------------------ problemas da compilação
+  _diags(estado, probs) {
+    const out = [];
+    for (const p of probs) {
+      if (!p.linha) continue;
+      const n = Math.min(Math.max(1, p.linha), estado.doc.lines);
+      const l = estado.doc.line(n);
+      let de = l.from + (l.text.length - l.text.trimStart().length), ate = l.to;
+      if (p.trecho && p.trecho.includes(' ⟨aqui⟩ ')) {
+        const antes = p.trecho.split(' ⟨aqui⟩ ')[0];
+        const cauda = antes.slice(-24);
+        const i = cauda ? l.text.indexOf(cauda) : -1;
+        if (i >= 0) {
+          const fim = i + cauda.length;
+          const cs = /\\[A-Za-z@]+\*?$|\S+$/.exec(l.text.slice(0, fim));
+          de = l.from + (cs ? cs.index : Math.max(0, fim - 1));
+          ate = l.from + fim;
+        }
+      }
+      if (ate <= de) ate = Math.min(l.to, de + 1);
+      out.push({
+        from: de, to: Math.max(ate, de), severity: p.tipo === 'erro' ? 'error' : p.tipo === 'aviso' ? 'warning' : 'info',
+        message: p.mensagem + (p.dica ? '\n' + p.dica : ''), source: p.origem || 'LaTeX',
+      });
+    }
+    return out;
+  }
+
+  definirProblemas(lista) {
+    this.problemas = new Map();
+    for (const p of lista) {
+      if (!p.arquivo || p.externo) continue;
+      if (!this.problemas.has(p.arquivo)) this.problemas.set(p.arquivo, []);
+      this.problemas.get(p.arquivo).push(p);
+    }
+    for (const [c, d] of this.docs) {
+      if (d.tipo !== 'texto') continue;
+      const est = c === this.atual ? this.view.state : d.estado;
+      const spec = CM.setDiagnostics(est, this._diags(est, this.problemas.get(c) || []));
+      if (c === this.atual) { this.view.dispatch(spec); d.estado = this.view.state; } else d.estado = est.update(spec).state;
+    }
+  }
+}

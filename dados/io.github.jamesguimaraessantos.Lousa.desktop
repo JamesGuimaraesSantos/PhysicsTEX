@@ -1,0 +1,15 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Lousa
+GenericName=Editor de LaTeX
+Comment=Escreva LaTeX com o PDF ao lado
+Exec="@LOUSA@" %f
+Icon=io.github.jamesguimaraessantos.Lousa
+Terminal=false
+Categories=Office;Publishing;
+Keywords=latex;tex;pdf;editor;overleaf;artigo;dissertação;
+MimeType=text/x-tex;text/x-bibtex;
+StartupNotify=true
+StartupWMClass=io.github.jamesguimaraessantos.Lousa
+SingleMainWindow=true

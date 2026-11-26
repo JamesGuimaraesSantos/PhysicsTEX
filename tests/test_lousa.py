@@ -1,0 +1,212 @@
+"""Testes do núcleo (sem janela). Rode com:  python3 -m unittest discover -s tests
+
+Usam pastas temporárias; nada toca em projetos reais. Os testes que compilam
+precisam de latexmk/pdflatex/synctex e são pulados se não estiverem instalados.
+"""
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(AQUI))
+TMP = tempfile.mkdtemp(prefix='lousa-testes-')
+os.environ['LOUSA_CONFIG'] = os.path.join(TMP, 'config')
+os.environ['LOUSA_CACHE'] = os.path.join(TMP, 'cache')
+
+from lousa import compilacao, modelos, registro, sincronia  # noqa: E402
+from lousa.eventos import Eventos  # noqa: E402
+from lousa.nucleo import Nucleo  # noqa: E402
+
+TEM_TEX = all(shutil.which(p) for p in ('latexmk', 'pdflatex', 'synctex'))
+
+
+def projeto(arquivos):
+    pasta = Path(tempfile.mkdtemp(dir=TMP))
+    for rel, texto in arquivos.items():
+        (pasta / rel).parent.mkdir(parents=True, exist_ok=True)
+        (pasta / rel).write_text(texto, encoding='utf-8')
+    return pasta
+
+
+class TesteRegistro(unittest.TestCase):
+    def test_erro_com_arquivo_e_linha(self):
+        base = projeto({'cap/a.tex': 'x\n'})
+        log = ('(./main.tex\n(./cap/a.tex\n./cap/a.tex:12: Undefined control sequence.\n'
+               'l.12 Texto \\foo\n             bar\n)\n)\n')
+        ps = registro.ler_log(log, base)
+        self.assertEqual(len(ps), 1)
+        p = ps[0]
+        self.assertEqual((p['tipo'], p['linha']), ('erro', 12))
+        self.assertTrue(p['arquivo'].endswith('cap/a.tex'))
+        self.assertIn('\\foo', p['mensagem'])
+        self.assertIn('Comando não definido', p['dica'])
+
+    def test_aviso_usa_pilha_de_arquivos(self):
+        base = projeto({'main.tex': '', 'cap 1.tex': ''})
+        log = ('(./main.tex (./cap 1.tex\nLaTeX Warning: Reference `eq:x\' on page 3 undefined on input line 57.\n) '
+               '\nLaTeX Warning: Citation `k\' on page 4 undefined on input line 9.\n)')
+        ps = registro.ler_log(log, base)
+        self.assertEqual([p['linha'] for p in ps], [57, 9])
+        self.assertTrue(ps[0]['arquivo'].endswith('cap 1.tex'))
+        self.assertTrue(ps[1]['arquivo'].endswith('main.tex'))
+
+    def test_aviso_de_pacote_em_varias_linhas(self):
+        base = projeto({'main.tex': ''})
+        log = ('(./main.tex\nPackage hyperref Warning: Token not allowed in a PDF string (Unicode):\n'
+               '(hyperref)                removing `\\gamma\' on input line 33.\n)')
+        ps = registro.ler_log(log, base)
+        self.assertEqual(ps[0]['linha'], 33)
+        self.assertIn('removing', ps[0]['mensagem'])
+
+    def test_caixas_so_quando_pedido(self):
+        base = projeto({'main.tex': ''})
+        log = '(./main.tex\nOverfull \\hbox (12.0pt too wide) in paragraph at lines 10--12\n[]\\T1/cmr/m/n/10 (texto\n\n)'
+        self.assertEqual(registro.ler_log(log, base), [])
+        ps = registro.ler_log(log, base, mostrar_caixas=True)
+        self.assertEqual((ps[0]['tipo'], ps[0]['linha']), ('caixa', 10))
+
+    def test_blg(self):
+        ps = registro.ler_blg('Warning--I didn\'t find a database entry for "abc"\n', '.', lambda k: ('x.tex', 4))
+        self.assertEqual(ps[0]['linha'], 4)
+        self.assertIn('abc', ps[0]['mensagem'])
+
+
+class TesteRaizEMotor(unittest.TestCase):
+    def test_raiz(self):
+        base = projeto({'main.tex': '\\documentclass{article}\n', 'cap/a.tex': '% !TeX root = ../main.tex\ntexto',
+                        'cap/b.tex': 'texto', 'solto.tex': '\\documentclass{article}\n'})
+        principal = base / 'main.tex'
+        self.assertEqual(compilacao.raiz_de(base / 'cap/a.tex', principal), principal.resolve())
+        self.assertEqual(compilacao.raiz_de(base / 'cap/b.tex', principal), principal)
+        self.assertEqual(compilacao.raiz_de(base / 'solto.tex', principal), base / 'solto.tex')
+
+    def test_motor(self):
+        base = projeto({'a.tex': '% !TEX program = lualatex\n', 'b.tex': '\\usepackage{fontspec}\n', 'c.tex': ''})
+        self.assertEqual(compilacao.motor_de(base / 'a.tex'), 'lualatex')
+        self.assertEqual(compilacao.motor_de(base / 'b.tex'), 'xelatex')
+        self.assertEqual(compilacao.motor_de(base / 'c.tex'), 'pdflatex')
+        self.assertEqual(compilacao.motor_de(base / 'c.tex', 'xelatex'), 'xelatex')
+
+
+class TesteEventos(unittest.TestCase):
+    def test_espera_e_entrega(self):
+        ev = Eventos()
+        recebido = threading.Event()
+        caixa = {}
+        ev.esperar(0, lambda p: (caixa.update(p), recebido.set()), tempo=5)
+        ev.emitir('x', {'a': 1})
+        self.assertTrue(recebido.wait(2))
+        self.assertEqual(caixa['eventos'][0]['nome'], 'x')
+
+    def test_expira_vazio(self):
+        ev = Eventos()
+        recebido = threading.Event()
+        caixa = {}
+        ev.esperar(0, lambda p: (caixa.update(p), recebido.set()), tempo=0.2)
+        self.assertTrue(recebido.wait(2))
+        self.assertEqual(caixa['eventos'], [])
+
+
+class TesteNucleo(unittest.TestCase):
+    def setUp(self):
+        self.base = projeto({'main.tex': '\\documentclass{article}\n\\begin{document}\nOi\n\\end{document}\n',
+                             'cap/a.tex': '\\section{A}\\label{sec:a}\n\\newcommand{\\vetor}[1]{\\mathbf{#1}}\n',
+                             'refs.bib': '@book{knuth84,\n  author = {Knuth, Donald},\n  title = {The TeXbook},\n  year = 1984\n}\n',
+                             'main.aux': '', '.git/HEAD': ''})
+        self.n = Nucleo()
+        self.n.cfg['compilar_ao_abrir'] = False
+        self.r = self.n.rpc_abrir_projeto(str(self.base))
+
+    def test_abrir_e_arvore(self):
+        nomes = [i['n'] for i in self.r['arvore']]
+        self.assertEqual(self.r['principal'], 'main.tex')
+        self.assertIn('cap', nomes)
+        self.assertNotIn('main.aux', nomes)     # auxiliares escondidos
+        self.assertNotIn('.git', nomes)
+
+    def test_nao_sai_do_projeto(self):
+        with self.assertRaises(PermissionError):
+            self.n.rpc_ler('../fora.tex')
+
+    def test_ler_salvar(self):
+        self.n.rpc_salvar([{'c': 'cap/a.tex', 'texto': 'novo ção\n'}])
+        self.assertEqual(self.n.rpc_ler('cap/a.tex')['texto'], 'novo ção\n')
+
+    def test_criar_renomear_excluir(self):
+        r = self.n.rpc_criar('cap/b.tex')
+        self.assertEqual(r['c'], 'cap/b.tex')
+        self.assertIn('TeX root = ../main.tex', (self.base / 'cap/b.tex').read_text())
+        self.n.rpc_renomear('cap/b.tex', 'cap/c.tex')
+        self.assertTrue((self.base / 'cap/c.tex').exists())
+        try:
+            self.n.rpc_excluir('cap/c.tex')          # na pasta temporária não costuma haver lixeira
+        except LookupError as erro:
+            self.assertIn('SEM_LIXEIRA', str(erro))
+            self.n.rpc_excluir('cap/c.tex', definitivo=True)
+        self.assertFalse((self.base / 'cap/c.tex').exists())
+
+    def test_completar(self):
+        d = self.n.rpc_completar()
+        self.assertEqual(d['rotulos'][0]['nome'], 'sec:a')
+        self.assertEqual(d['citacoes'][0]['chave'], 'knuth84')
+        self.assertEqual(d['citacoes'][0]['titulo'], 'The TeXbook')
+        self.assertEqual(d['comandos'][0], {'nome': '\\vetor', 'args': 1, 'c': 'cap/a.tex', 'linha': 2})
+
+    def test_busca(self):
+        achados = self.n.rpc_buscar('sec:a')
+        self.assertEqual(achados[0]['c'], 'cap/a.tex')
+
+    def test_modelos(self):
+        for m in modelos.MODELOS:
+            destino = Path(TMP) / ('modelo-' + m)
+            modelos.criar(destino, m, 'Título & 1', 'Eu')
+            self.assertIn('\\&', (destino / 'main.tex').read_text())
+
+
+@unittest.skipUnless(TEM_TEX, 'precisa de latexmk, pdflatex e synctex')
+class TesteCompilacao(unittest.TestCase):
+    def compilar(self, base, raiz):
+        eventos = []
+        pronto = threading.Event()
+
+        def emitir(nome, dados):
+            eventos.append(dados)
+            if dados.get('estado') in ('ok', 'erro'):
+                pronto.set()
+
+        compilacao.Compilador(emitir).compilar(base / raiz, base, {'pdf_na_pasta': True})
+        self.assertTrue(pronto.wait(120))
+        return eventos[-1]
+
+    def test_compila_e_sincroniza(self):
+        base = projeto({'main.tex': '\\documentclass{article}\n\\begin{document}\n\\input{cap/a}\n\\end{document}\n',
+                        'cap/a.tex': 'Primeira linha.\n\nUma frase bem no meio.\n'})
+        fim = self.compilar(base, 'main.tex')
+        self.assertEqual(fim['estado'], 'ok')
+        self.assertTrue((base / 'main.pdf').is_file())
+        self.assertFalse((base / 'main.aux').exists())     # temporários fora do projeto
+        caixas = sincronia.ver(base / 'main.tex', str(base / 'cap/a.tex'), 3)
+        c = caixas[0]
+        volta = sincronia.editar(base / 'main.tex', c['pagina'], c['x'] + 5, c['y'] + c['h'] / 2)
+        self.assertTrue(volta['arquivo'].endswith('cap/a.tex'))
+        self.assertEqual(volta['linha'], 3)
+
+    def test_erro_mantem_pdf_anterior(self):
+        base = projeto({'main.tex': '\\documentclass{article}\n\\begin{document}\nOi\n\\end{document}\n'})
+        self.assertEqual(self.compilar(base, 'main.tex')['estado'], 'ok')
+        antes = (base / 'main.pdf').stat().st_mtime_ns
+        time.sleep(0.05)
+        (base / 'main.tex').write_text('\\documentclass{article}\n\\begin{document}\n\\naoexiste\n\\end{document}\n')
+        fim = self.compilar(base, 'main.tex')
+        self.assertEqual(fim['estado'], 'erro')
+        self.assertEqual(fim['problemas'][0]['linha'], 3)
+        self.assertEqual((base / 'main.pdf').stat().st_mtime_ns, antes)
+
+
+if __name__ == '__main__':
+    unittest.main()

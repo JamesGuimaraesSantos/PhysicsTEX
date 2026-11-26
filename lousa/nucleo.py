@@ -1,0 +1,758 @@
+"""Núcleo da Lousa: projetos, arquivos, compilação e configurações.
+
+Todo método `rpc_*` pode ser chamado pela página (POST /rpc). Os eventos
+(compilação, mudanças no disco, instalação) vão para a página por /eventos.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from . import VERSAO, compilacao, dependencias, locais, modelos, sincronia
+from .eventos import Eventos
+
+PADRAO = {
+    'tema_modo': 'escuro',            # escuro | claro | sistema
+    'tema_escuro': 'grafite',
+    'tema_claro': 'papel',
+    'fonte_editor': 'JetBrains Mono',
+    'tamanho_fonte': 14,
+    'altura_linha': 1.6,
+    'quebra_linha': True,
+    'numeros_linha': True,
+    'recuo': 4,
+    'autocompletar': True,
+    'enter_aceita': False,
+    'compilar_ao_salvar': True,
+    'compilar_ao_abrir': True,
+    'motor': 'auto',
+    'pdf_na_pasta': True,
+    'pdf_com_erros': False,
+    'mostrar_avisos': True,
+    'mostrar_caixas': False,
+    'clique_pdf': 'simples',          # simples | duplo | ctrl
+    'pdf_escuro': False,
+    'pdf_lado': 'direita',
+    'barra_auto': False,
+    'barra_sistema': False,
+    'mostrar_ocultos': False,
+    'autor': '',
+    'projetos': [],
+    'ultimo_projeto': None,
+}
+
+OCULTAR_PASTAS = {'.git', '__pycache__', 'node_modules', '.vscode', '.idea', '.lousa'}
+AUXILIARES = ('.aux', '.log', '.fls', '.fdb_latexmk', '.synctex.gz', '.synctex', '.synctex(busy)', '.out', '.toc',
+              '.lof', '.lot', '.bbl', '.blg', '.bcf', '.run.xml', '.nav', '.snm', '.vrb', '.xdv', '.dvi', '.idx',
+              '.ilg', '.ind', '.glo', '.gls', '.glg', '.acn', '.acr', '.alg', '.ist', '.loa', '.thm', '.lousa-tmp')
+TEXTO = ('.tex', '.bib', '.sty', '.cls', '.bst', '.bbx', '.cbx', '.txt', '.md', '.tikz', '.pgf', '.py', '.sh', '.json',
+         '.yaml', '.yml', '.cfg', '.csv', '.dat', '.lua', '.ltx', '.dtx', '.ins', '.gitignore', '.latexmkrc', '.log', '.def')
+IMAGENS = ('.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp')
+LIMITE_LEITURA = 8 * 1024 * 1024
+LIMITE_ARVORE = 20000
+
+
+def _natural(nome):
+    return [int(t) if t.isdigit() else t.casefold() for t in re.split(r'(\d+)', nome)]
+
+
+def _sem_comentario(linha):
+    return re.split(r'(?<!\\)%', linha, maxsplit=1)[0]
+
+
+class Nucleo:
+    def __init__(self, abrir=None):
+        self.eventos = Eventos()
+        self.emitir = self.eventos.emitir
+        self._cfg_arquivo = locais.pasta_config() / 'config.json'
+        self.cfg = self._carregar_cfg()
+        self.lock = threading.RLock()
+        self.projeto = None
+        self.abertos = []
+        self.mtimes = {}
+        self.compilador = compilacao.Compilador(self.emitir)
+        self.ui = None                 # janela GTK: escolher_pasta(), acao_janela()
+        self.abrir_inicial = self._alvo(abrir) if abrir else None
+        self._assinatura = None
+        self._pacotes = None
+        self._depend = None
+        threading.Thread(target=self._vigiar, daemon=True, name='lousa-vigia').start()
+
+    # ------------------------------------------------------------------ config
+    def _carregar_cfg(self):
+        cfg = dict(PADRAO)
+        try:
+            cfg.update(json.loads(self._cfg_arquivo.read_text(encoding='utf-8')))
+        except (OSError, ValueError):
+            pass
+        if not cfg.get('autor'):
+            try:
+                cfg['autor'] = subprocess.run(['git', 'config', '--global', 'user.name'], capture_output=True,
+                                              text=True, timeout=5).stdout.strip()
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return cfg
+
+    def _salvar_cfg(self):
+        tmp = self._cfg_arquivo.with_suffix('.tmp')
+        tmp.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+        os.replace(tmp, self._cfg_arquivo)
+
+    def _dados_projeto(self, caminho):
+        arq = locais.pasta_config() / 'projetos' / (locais.chave(caminho) + '.json')
+        try:
+            return json.loads(arq.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+
+    def _gravar_projeto(self, caminho, dados):
+        pasta = locais.pasta_config() / 'projetos'
+        pasta.mkdir(parents=True, exist_ok=True)
+        atual = self._dados_projeto(caminho)
+        atual.update(dados)
+        atual['caminho'] = str(caminho)
+        (pasta / (locais.chave(caminho) + '.json')).write_text(json.dumps(atual, ensure_ascii=False), encoding='utf-8')
+
+    # ------------------------------------------------------------------ caminhos
+    def _p(self, rel, existir=False):
+        """Caminho absoluto de `rel` dentro do projeto aberto (recusa sair dele)."""
+        if not self.projeto:
+            raise LookupError('Nenhum projeto aberto.')
+        rel = (rel or '').replace('\\', '/').strip('/')
+        alvo = Path(os.path.normpath(os.path.join(str(self.projeto), rel)))
+        if alvo != self.projeto and self.projeto not in alvo.parents:
+            raise PermissionError('Caminho fora do projeto: %s' % rel)
+        if existir and not alvo.exists():
+            raise FileNotFoundError('Não existe: %s' % rel)
+        return alvo
+
+    def _rel(self, caminho):
+        return os.path.relpath(str(caminho), str(self.projeto)).replace(os.sep, '/')
+
+    @staticmethod
+    def _alvo(caminho):
+        """Projeto (e arquivo) para um caminho vindo da linha de comando."""
+        p = Path(caminho).expanduser().resolve()
+        if p.is_dir():
+            return {'projeto': str(p), 'arquivo': None}
+        if p.is_file():
+            pasta = p.parent
+            for candidato in [p.parent] + list(p.parent.parents)[:4]:
+                if (candidato / 'main.tex').is_file() or (candidato / '.git').exists():
+                    pasta = candidato
+                    break
+            return {'projeto': str(pasta), 'arquivo': os.path.relpath(p, pasta)}
+        return None
+
+    def _principal(self, projeto=None):
+        projeto = Path(projeto or self.projeto)
+        escolhido = self._dados_projeto(projeto).get('principal')
+        if escolhido and (projeto / escolhido).is_file():
+            return escolhido
+        if (projeto / 'main.tex').is_file():
+            return 'main.tex'
+        candidatos = sorted(projeto.glob('*.tex'), key=lambda p: _natural(p.name))
+        for c in candidatos:
+            if compilacao.RE_DOCCLASS.search(compilacao.cabecalho(c, 100000)):
+                return c.name
+        return candidatos[0].name if candidatos else None
+
+    # ------------------------------------------------------------------ início
+    def rpc_iniciar(self):
+        abrir = self.abrir_inicial
+        if not abrir and self.cfg.get('ultimo_projeto') and Path(self.cfg['ultimo_projeto']).is_dir():
+            abrir = {'projeto': self.cfg['ultimo_projeto'], 'arquivo': None}
+        self.abrir_inicial = None
+        return {
+            'versao': VERSAO, 'cfg': self.cfg, 'projetos': self.rpc_projetos(), 'seq': self.eventos.seq,
+            'abrir': abrir, 'modelos': modelos.listar(), 'janela_nativa': self.ui is not None,
+            'tema_sistema': self.ui.tema_sistema() if self.ui else None,
+            'dependencias': self.rpc_dependencias(),
+        }
+
+    def rpc_config(self, valores):
+        proibidas = {'projetos', 'ultimo_projeto'}
+        with self.lock:
+            for k, v in (valores or {}).items():
+                if k in PADRAO and k not in proibidas:
+                    self.cfg[k] = v
+            self._salvar_cfg()
+        if self.ui and 'barra_sistema' in (valores or {}):
+            self.ui.decoracao(bool(self.cfg['barra_sistema']))
+        return self.cfg
+
+    # ------------------------------------------------------------------ projetos
+    def rpc_projetos(self):
+        lista = []
+        for item in self.cfg.get('projetos', []):
+            p = Path(item['caminho'])
+            principal = self._principal(p) if p.is_dir() else None
+            pdf = (p / principal).with_suffix('.pdf') if principal else None
+            lista.append({
+                'caminho': str(p), 'nome': p.name, 'existe': p.is_dir(), 'principal': principal,
+                'aberto_em': item.get('aberto_em'), 'tem_pdf': bool(pdf and pdf.is_file()),
+                'pdf_mtime': int(pdf.stat().st_mtime) if pdf and pdf.is_file() else 0,
+            })
+        lista.sort(key=lambda x: -(x['aberto_em'] or 0))
+        return lista
+
+    def _registrar(self, caminho):
+        caminho = str(Path(caminho).resolve())
+        with self.lock:
+            lista = [i for i in self.cfg.get('projetos', []) if i['caminho'] != caminho]
+            antigo = next((i for i in self.cfg.get('projetos', []) if i['caminho'] == caminho), {})
+            lista.append({'caminho': caminho, 'aberto_em': antigo.get('aberto_em')})
+            self.cfg['projetos'] = lista
+            self._salvar_cfg()
+
+    def rpc_abrir_projeto(self, caminho):
+        p = Path(caminho).expanduser().resolve()
+        if not p.is_dir():
+            raise FileNotFoundError('A pasta não existe mais: %s' % caminho)
+        with self.lock:
+            self.projeto = p
+            self.abertos = []
+            self._assinatura = None
+            lista = [i for i in self.cfg.get('projetos', []) if i['caminho'] != str(p)]
+            lista.append({'caminho': str(p), 'aberto_em': time.time()})
+            self.cfg['projetos'] = lista
+            self.cfg['ultimo_projeto'] = str(p)
+            self._salvar_cfg()
+        dados = self._dados_projeto(p)
+        principal = self._principal(p)
+        if self.cfg.get('compilar_ao_abrir') and principal:
+            raiz = p / principal
+            if not (compilacao.pasta_de(raiz) / 'visor.synctex.gz').is_file():
+                self.compilador.compilar(raiz, p, self._opcoes(dados))
+        return {
+            'caminho': str(p), 'nome': p.name, 'principal': principal, 'arvore': self.rpc_arvore(),
+            'sessao': dados.get('sessao') or {}, 'motor': dados.get('motor', 'auto'),
+        }
+
+    def rpc_fechar_projeto(self):
+        with self.lock:
+            self.projeto = None
+            self.abertos = []
+            self.cfg['ultimo_projeto'] = None
+            self._salvar_cfg()
+        return True
+
+    @staticmethod
+    def _parece_projeto(pasta):
+        for f in sorted(Path(pasta).glob('*.tex'))[:30]:
+            if compilacao.RE_DOCCLASS.search(compilacao.cabecalho(f, 60000)):
+                return True
+        return False
+
+    def rpc_adicionar_projeto(self, caminho):
+        p = Path(caminho).expanduser().resolve()
+        if not p.is_dir():
+            raise FileNotFoundError('Pasta não encontrada.')
+        self._registrar(p)
+        return self.rpc_projetos()
+
+    def rpc_adicionar_pasta(self, caminho):
+        """Adiciona cada subpasta que tem um documento LaTeX (ou a própria pasta)."""
+        p = Path(caminho).expanduser().resolve()
+        if not p.is_dir():
+            raise FileNotFoundError('Pasta não encontrada.')
+        achados = [d for d in sorted(p.iterdir(), key=lambda d: _natural(d.name))
+                   if d.is_dir() and not d.name.startswith('.') and self._parece_projeto(d)]
+        if not achados and self._parece_projeto(p):
+            achados = [p]
+        for d in achados:
+            self._registrar(d)
+        return {'adicionados': len(achados), 'projetos': self.rpc_projetos()}
+
+    def rpc_remover_projeto(self, caminho):
+        with self.lock:
+            self.cfg['projetos'] = [i for i in self.cfg.get('projetos', []) if i['caminho'] != caminho]
+            if self.cfg.get('ultimo_projeto') == caminho:
+                self.cfg['ultimo_projeto'] = None
+            self._salvar_cfg()
+        return self.rpc_projetos()
+
+    def rpc_criar_projeto(self, pasta, nome, modelo='notas', titulo='', autor='', git=False):
+        nome = (nome or '').strip()
+        if not nome or '/' in nome or nome in ('.', '..'):
+            raise ValueError('Dê um nome válido à pasta do projeto.')
+        destino = Path(pasta).expanduser().resolve() / nome
+        modelos.criar(destino, modelo, titulo or nome, autor, git)
+        if autor and autor != self.cfg.get('autor'):
+            self.cfg['autor'] = autor
+            self._salvar_cfg()
+        self._registrar(destino)
+        return {'caminho': str(destino)}
+
+    def rpc_escolher_pasta(self, titulo='Escolha uma pasta', inicial=None):
+        if self.ui:
+            return self.ui.escolher_pasta(titulo, inicial)
+        return os.environ.get('LOUSA_TESTE_PASTA') or None
+
+    def rpc_pasta_padrao(self):
+        """Pasta sugerida para projetos novos: a pasta-mãe do projeto mais recente."""
+        projetos = self.rpc_projetos()
+        if projetos:
+            return str(Path(projetos[0]['caminho']).parent)
+        for nome in ('Documentos', 'Documents'):
+            if (Path.home() / nome).is_dir():
+                return str(Path.home() / nome)
+        return str(Path.home())
+
+    # ------------------------------------------------------------------ árvore
+    def _listar(self, pasta, ocultos, contador):
+        itens = []
+        try:
+            entradas = list(os.scandir(pasta))
+        except OSError:
+            return itens
+        for e in entradas:
+            if contador[0] > LIMITE_ARVORE:
+                break
+            nome = e.name
+            if not ocultos and (nome.startswith('.') or nome in OCULTAR_PASTAS):
+                continue
+            if nome in ('.git',) or nome.endswith('.lousa-tmp'):
+                continue
+            contador[0] += 1
+            try:
+                pasta_ = e.is_dir()
+            except OSError:
+                continue
+            if pasta_:
+                itens.append({'n': nome, 'd': True, 'f': self._listar(e.path, ocultos, contador)})
+            elif ocultos or not nome.lower().endswith(AUXILIARES):
+                itens.append({'n': nome, 'd': False})
+        itens.sort(key=lambda i: (not i['d'], _natural(i['n'])))
+        return itens
+
+    def rpc_arvore(self):
+        if not self.projeto:
+            return []
+        return self._listar(str(self.projeto), bool(self.cfg.get('mostrar_ocultos')), [0])
+
+    def _assinar(self):
+        if not self.projeto:
+            return None
+        partes, n = [], 0
+        ocultos = bool(self.cfg.get('mostrar_ocultos'))
+        for base, pastas, arquivos in os.walk(self.projeto):
+            pastas[:] = sorted(p for p in pastas if p != '.git' and (ocultos or not (p.startswith('.') or p in OCULTAR_PASTAS)))
+            partes.append(base + '|' + '|'.join(sorted(arquivos)) + '|' + '/'.join(pastas))
+            n += len(arquivos)
+            if n > LIMITE_ARVORE:
+                break
+        return hash('\n'.join(partes))
+
+    # ------------------------------------------------------------------ vigia
+    def _vigiar(self):
+        while True:
+            time.sleep(1.5)
+            try:
+                if not self.projeto:
+                    continue
+                projeto = self.projeto
+                assinatura = self._assinar()
+                if projeto is not self.projeto:
+                    continue
+                if self._assinatura is None:
+                    self._assinatura = assinatura
+                elif assinatura != self._assinatura:
+                    self._assinatura = assinatura
+                    self.emitir('arvore', {'arvore': self.rpc_arvore(), 'principal': self._principal()})
+                for rel in list(self.abertos):
+                    try:
+                        p = self._p(rel)
+                        m = p.stat().st_mtime_ns if p.exists() else None
+                    except (OSError, LookupError, PermissionError):
+                        continue
+                    if rel in self.mtimes and self.mtimes[rel] != m:
+                        self.mtimes[rel] = m
+                        self.emitir('externo', {'c': rel, 'existe': m is not None})
+            except Exception as erro:   # a vigia nunca pode morrer
+                print('vigia:', erro)
+
+    def rpc_abertos(self, lista):
+        self.abertos = [c for c in (lista or []) if isinstance(c, str)]
+        return True
+
+    # ------------------------------------------------------------------ arquivos
+    def rpc_ler(self, c):
+        p = self._p(c, existir=True)
+        if p.is_dir():
+            raise IsADirectoryError('É uma pasta.')
+        ext = p.suffix.lower()
+        if ext in IMAGENS:
+            self.mtimes[c] = p.stat().st_mtime_ns
+            return {'tipo': 'imagem', 'mtime': p.stat().st_mtime_ns}
+        if ext == '.pdf':
+            return {'tipo': 'pdf'}
+        if p.stat().st_size > LIMITE_LEITURA:
+            return {'tipo': 'grande', 'tamanho': p.stat().st_size}
+        dados = p.read_bytes()
+        if b'\x00' in dados[:8192]:
+            return {'tipo': 'binario'}
+        try:
+            texto, codificacao = dados.decode('utf-8'), 'utf-8'
+        except UnicodeDecodeError:
+            texto, codificacao = dados.decode('latin-1'), 'latin-1'
+        self.mtimes[c] = p.stat().st_mtime_ns
+        return {'tipo': 'texto', 'texto': texto, 'codificacao': codificacao, 'crlf': '\r\n' in texto[:20000],
+                'mtime': self.mtimes[c]}
+
+    def _gravar(self, c, texto, codificacao='utf-8', crlf=False):
+        p = self._p(c)
+        if crlf:
+            texto = texto.replace('\r\n', '\n').replace('\n', '\r\n')
+        dados = texto.encode(codificacao or 'utf-8', errors='replace')
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name('.' + p.name + '.lousa-tmp')
+        tmp.write_bytes(dados)
+        if p.exists():
+            shutil.copymode(p, tmp)
+        os.replace(tmp, p)
+        self.mtimes[c] = p.stat().st_mtime_ns
+        return self.mtimes[c]
+
+    def rpc_salvar(self, arquivos, compilar=None):
+        """Grava os arquivos [{c, texto, codificacao, crlf}] e, se pedido, compila a raiz de `compilar`."""
+        mtimes = {}
+        for a in arquivos or []:
+            mtimes[a['c']] = self._gravar(a['c'], a['texto'], a.get('codificacao', 'utf-8'), a.get('crlf', False))
+        raiz = None
+        if compilar is not None and self.cfg.get('compilar_ao_salvar', True):
+            raiz = self.rpc_compilar(compilar)
+        return {'mtimes': mtimes, 'raiz': raiz}
+
+    def rpc_criar(self, c, pasta=False):
+        p = self._p(c)
+        if p.exists():
+            raise FileExistsError('Já existe um item com esse nome.')
+        if pasta:
+            p.mkdir(parents=True)
+        else:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            conteudo = ''
+            if p.suffix == '.tex' and p.parent != self.projeto and self._principal():
+                raiz = os.path.relpath(self.projeto / self._principal(), p.parent).replace(os.sep, '/')
+                conteudo = '%% !TeX root = %s\n' % raiz
+            p.write_text(conteudo, encoding='utf-8')
+        self._assinatura = None
+        return {'c': self._rel(p), 'arvore': self.rpc_arvore()}
+
+    def rpc_renomear(self, de, para):
+        a, b = self._p(de, existir=True), self._p(para)
+        if b.exists():
+            raise FileExistsError('Já existe um item com esse nome.')
+        b.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(a, b)
+        self._assinatura = None
+        return {'c': self._rel(b), 'arvore': self.rpc_arvore()}
+
+    def rpc_excluir(self, c, definitivo=False):
+        """Manda para a lixeira. Onde não há lixeira (ex.: /tmp), só apaga de vez se `definitivo`."""
+        p = self._p(c, existir=True)
+        if p == self.projeto:
+            raise PermissionError('Não dá para excluir a pasta do projeto daqui.')
+        if definitivo:
+            shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
+        else:
+            try:
+                from gi.repository import Gio
+                Gio.File.new_for_path(str(p)).trash(None)
+            except ImportError:
+                r = subprocess.run(['gio', 'trash', str(p)], capture_output=True, text=True)
+                if r.returncode != 0:
+                    raise LookupError('SEM_LIXEIRA: ' + r.stderr.strip())
+            except Exception as erro:
+                raise LookupError('SEM_LIXEIRA: %s' % getattr(erro, 'message', erro))
+        self._assinatura = None
+        return {'arvore': self.rpc_arvore()}
+
+    def rpc_principal(self, c):
+        p = self._p(c, existir=True)
+        self._gravar_projeto(self.projeto, {'principal': self._rel(p)})
+        return self._principal()
+
+    def rpc_motor(self, motor):
+        if motor not in ('auto',) + tuple(compilacao.MOTORES):
+            raise ValueError('Motor desconhecido.')
+        self._gravar_projeto(self.projeto, {'motor': motor})
+        return motor
+
+    def rpc_sessao(self, estado):
+        if self.projeto:
+            self._gravar_projeto(self.projeto, {'sessao': estado})
+        return True
+
+    def caminho_arquivo(self, c):
+        return self._p(c, existir=True)
+
+    # ------------------------------------------------------------------ compilação
+    def _opcoes(self, dados=None):
+        dados = dados if dados is not None else (self._dados_projeto(self.projeto) if self.projeto else {})
+        motor = dados.get('motor') or 'auto'
+        return {'motor': motor if motor != 'auto' else self.cfg.get('motor', 'auto'),
+                'pdf_na_pasta': self.cfg.get('pdf_na_pasta', True), 'pdf_com_erros': self.cfg.get('pdf_com_erros'),
+                'mostrar_caixas': self.cfg.get('mostrar_caixas'), 'mostrar_avisos': self.cfg.get('mostrar_avisos', True)}
+
+    def _raiz(self, c=None):
+        principal = self._principal()
+        alvo = compilacao.raiz_de(self._p(c), self.projeto / principal if principal else None) if c else \
+            (self.projeto / principal if principal else None)
+        if not alvo:
+            raise LookupError('Este projeto não tem um arquivo .tex principal.')
+        return Path(alvo)
+
+    def rpc_raiz(self, c=None):
+        try:
+            return self._rel(self._raiz(c))
+        except LookupError:
+            return None
+
+    def rpc_compilar(self, c=None):
+        raiz = self._raiz(c)
+        self.compilador.compilar(raiz, self.projeto, self._opcoes())
+        return self._rel(raiz)
+
+    def rpc_parar(self):
+        self.compilador.parar()
+        return True
+
+    def rpc_limpar(self, raiz=None):
+        compilacao.limpar(self._raiz(raiz))
+        return True
+
+    def rpc_saida(self, raiz=None):
+        """Log completo da última compilação."""
+        r = self._raiz(raiz)
+        log = compilacao.pasta_de(r) / (r.stem + '.log')
+        return log.read_text(encoding='utf-8', errors='replace') if log.is_file() else ''
+
+    def rpc_pdf_info(self, raiz):
+        r = self._raiz(raiz)
+        pasta = compilacao.pasta_de(r)
+        visor = pasta / 'visor.pdf'
+        if visor.is_file():
+            return {'existe': True, 'sincronizado': (pasta / 'visor.synctex.gz').is_file(),
+                    'versao': visor.stat().st_mtime_ns}
+        local = r.with_suffix('.pdf')
+        if local.is_file():
+            return {'existe': True, 'sincronizado': False, 'versao': local.stat().st_mtime_ns}
+        return {'existe': False}
+
+    def caminho_pdf(self, raiz):
+        r = self._raiz(raiz)
+        visor = compilacao.pasta_de(r) / 'visor.pdf'
+        return visor if visor.is_file() else r.with_suffix('.pdf')
+
+    def rpc_synctex_editar(self, raiz, pagina, x, y):
+        r = sincronia.editar(self._raiz(raiz), pagina, x, y)
+        try:
+            rel = os.path.relpath(r['arquivo'], str(self.projeto))
+        except ValueError:
+            rel = '..'
+        if rel.startswith('..'):
+            raise LookupError('O trecho vem de um arquivo fora do projeto: %s' % r['arquivo'])
+        return {'c': rel.replace(os.sep, '/'), 'linha': r['linha'], 'coluna': r['coluna']}
+
+    def rpc_synctex_ver(self, raiz, c, linha, coluna=0):
+        return sincronia.ver(self._raiz(raiz), str(self._p(c)), linha, coluna)
+
+    # ------------------------------------------------------------------ autocompletar
+    def rpc_completar(self):
+        """Rótulos, citações, comandos e arquivos do projeto, para o autocompletar."""
+        if not self.projeto:
+            return {}
+        rotulos, comandos, ambientes, chaves, arquivos, imagens = [], {}, set(), [], [], []
+        rx_label = re.compile(r'\\label\{([^}]+)\}')
+        rx_cmd = re.compile(r'\\(?:re)?(?:newcommand|providecommand|DeclareMathOperator|DeclareRobustCommand)\*?\s*\{?\s*(\\[A-Za-z@]+)\s*\}?\s*(?:\[(\d)\])?')
+        rx_def = re.compile(r'\\def\s*(\\[A-Za-z@]+)((?:#\d)*)')
+        rx_ndc = re.compile(r'\\(?:New|Renew|Provide|Declare)DocumentCommand\s*\{?\s*(\\[A-Za-z@]+)\s*\}?\s*\{([^}]*)\}')
+        rx_env = re.compile(r'\\(?:re)?newenvironment\*?\s*\{([^}]+)\}|\\newtheorem\*?\s*\{([^}]+)\}|\\(?:New|Renew)DocumentEnvironment\s*\{([^}]+)\}|\\declaretheorem(?:\[[^\]]*\])?\{([^}]+)\}')
+        rx_bib = re.compile(r'@(\w+)\s*\{\s*([^,\s]+)\s*,')
+        rx_titulo = re.compile(r'\btitle\s*=\s*[{"](.+?)[}"]\s*,?\s*$', re.I | re.M)
+        rx_autor = re.compile(r'\bauthor\s*=\s*[{"](.+?)[}"]\s*,?\s*$', re.I | re.M)
+        rx_ano = re.compile(r'\byear\s*=\s*[{"]?(\d{4})', re.I)
+        rx_moldura = re.compile(r'\\(?:begin|end)\{[^}]*\}(?:\[[^\]]*\])?|\\label\{[^}]*\}|\\centering|\\nonumber')
+        rx_secao = re.compile(r'\\(?:part|chapter|section|subsection|subsubsection|paragraph)\*?\s*(?:\[[^\]]*\])?\{(.+)\}')
+        contador = 0
+        for base, pastas, nomes in os.walk(self.projeto):
+            pastas[:] = sorted(p for p in pastas if not p.startswith('.') and p not in OCULTAR_PASTAS)
+            for nome in sorted(nomes, key=_natural):
+                contador += 1
+                if contador > LIMITE_ARVORE:
+                    break
+                caminho = Path(base) / nome
+                rel = self._rel(caminho)
+                ext = caminho.suffix.lower()
+                if ext in IMAGENS + ('.pdf', '.eps'):
+                    imagens.append(rel)
+                    continue
+                if ext not in ('.tex', '.sty', '.cls', '.bib') or caminho.stat().st_size > LIMITE_LEITURA:
+                    continue
+                texto = caminho.read_text(encoding='utf-8', errors='replace')
+                if ext == '.bib':
+                    entradas = list(rx_bib.finditer(texto))
+                    for k, m in enumerate(entradas):
+                        if m.group(1).lower() in ('comment', 'string', 'preamble'):
+                            continue
+                        fim = entradas[k + 1].start() if k + 1 < len(entradas) else len(texto)
+                        corpo = texto[m.end():fim]
+                        t, a, y = rx_titulo.search(corpo), rx_autor.search(corpo), rx_ano.search(corpo)
+                        chaves.append({'chave': m.group(2), 'tipo': m.group(1).lower(),
+                                       'titulo': re.sub(r'[{}]', '', t.group(1)) if t else '',
+                                       'autor': re.sub(r'[{}]', '', a.group(1)) if a else '',
+                                       'ano': y.group(1) if y else '', 'c': rel,
+                                       'linha': texto.count('\n', 0, m.start()) + 1})
+                    continue
+                if ext == '.tex':
+                    arquivos.append(rel)
+                secao_atual = ''
+                linhas = texto.split('\n')
+                for n, linha_bruta in enumerate(linhas, 1):
+                    linha = _sem_comentario(linha_bruta)
+                    if '\\' not in linha:
+                        continue
+                    ms = rx_secao.search(linha)
+                    if ms:
+                        secao_atual = ms.group(1)
+                    for m in rx_label.finditer(linha):
+                        contexto = rx_moldura.sub('', linha.replace(m.group(0), '')).strip()
+                        if len(contexto) < 4:
+                            # rótulo sozinho (ou logo após \begin{...}): mostra a fórmula de baixo ou o texto de cima
+                            perto = [j for j in range(n, min(len(linhas), n + 3))] + list(range(n - 2, max(-1, n - 5), -1))
+                            for j in perto:
+                                t = rx_moldura.sub('', _sem_comentario(linhas[j])).strip()
+                                if len(t) >= 4:
+                                    contexto = t
+                                    break
+                        rotulos.append({'nome': m.group(1), 'c': rel, 'linha': n, 'contexto': contexto[:90],
+                                        'secao': secao_atual[:60]})
+                    for m in rx_cmd.finditer(linha):
+                        comandos[m.group(1)] = {'nome': m.group(1), 'args': int(m.group(2) or 0), 'c': rel, 'linha': n}
+                    for m in rx_def.finditer(linha):
+                        comandos.setdefault(m.group(1), {'nome': m.group(1), 'args': len(m.group(2)) // 2, 'c': rel, 'linha': n})
+                    for m in rx_ndc.finditer(linha):
+                        args = len(re.findall(r'[mo]', m.group(2)))
+                        comandos[m.group(1)] = {'nome': m.group(1), 'args': args, 'c': rel, 'linha': n}
+                    for m in rx_env.finditer(linha):
+                        ambientes.add(next(g for g in m.groups() if g))
+        return {'rotulos': rotulos, 'comandos': list(comandos.values()), 'ambientes': sorted(ambientes),
+                'citacoes': chaves, 'arquivos': arquivos, 'imagens': imagens}
+
+    def rpc_pacotes(self):
+        """Nomes de todos os pacotes (.sty) da instalação TeX, para \\usepackage{...}."""
+        if self._pacotes is None:
+            nomes = set()
+            try:
+                raizes = subprocess.run(['kpsewhich', '-var-value=TEXMFDIST'], capture_output=True, text=True,
+                                        timeout=10).stdout.strip().split(':')
+                for raiz in raizes:
+                    lsr = Path(raiz.strip('!')) / 'ls-R'
+                    if lsr.is_file():
+                        for linha in lsr.read_text(errors='replace').splitlines():
+                            if linha.endswith('.sty'):
+                                nomes.add(linha[:-4])
+            except (OSError, subprocess.SubprocessError):
+                pass
+            self._pacotes = sorted(nomes)
+        return self._pacotes
+
+    # ------------------------------------------------------------------ busca
+    def rpc_buscar(self, texto, maiusculas=False, regex=False, limite=2000):
+        if not self.projeto or not texto:
+            return []
+        try:
+            rx = re.compile(texto if regex else re.escape(texto), 0 if maiusculas else re.I)
+        except re.error as erro:
+            raise ValueError('Expressão inválida: %s' % erro)
+        achados = []
+        for base, pastas, nomes in os.walk(self.projeto):
+            pastas[:] = sorted(p for p in pastas if not p.startswith('.') and p not in OCULTAR_PASTAS)
+            for nome in sorted(nomes, key=_natural):
+                if not nome.lower().endswith(TEXTO) or nome.lower().endswith(AUXILIARES):
+                    continue
+                caminho = Path(base) / nome
+                try:
+                    if caminho.stat().st_size > LIMITE_LEITURA:
+                        continue
+                    linhas = caminho.read_text(encoding='utf-8', errors='replace').split('\n')
+                except OSError:
+                    continue
+                for n, linha in enumerate(linhas, 1):
+                    for m in rx.finditer(linha):
+                        achados.append({'c': self._rel(caminho), 'linha': n, 'col': m.start(), 'fim': m.end(),
+                                        'texto': linha[:300]})
+                        if len(achados) >= limite:
+                            return achados
+                        break
+        return achados
+
+    # ------------------------------------------------------------------ sistema
+    def rpc_dependencias(self, novamente=False):
+        if self._depend is None or novamente:
+            self._depend = dependencias.verificar()
+        return self._depend
+
+    def rpc_instalar(self, ids):
+        def trabalho():
+            dependencias.instalar(ids, self.emitir)
+            self._depend = dependencias.verificar()
+            self.emitir('dependencias', self._depend)
+        threading.Thread(target=trabalho, daemon=True).start()
+        return True
+
+    def rpc_abrir_externo(self, c):
+        p = self._p(c, existir=True)
+        subprocess.Popen(['xdg-open', str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        return True
+
+    def rpc_mostrar_na_pasta(self, c=''):
+        p = self._p(c, existir=True) if self.projeto else Path(c)
+        uri = p.as_uri()
+        r = subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.FileManager1',
+                            '--object-path', '/org/freedesktop/FileManager1',
+                            '--method', 'org.freedesktop.FileManager1.ShowItems', "['%s']" % uri, ''],
+                           capture_output=True, timeout=10) if shutil.which('gdbus') else None
+        if not r or r.returncode != 0:
+            subprocess.Popen(['xdg-open', str(p if p.is_dir() else p.parent)], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+
+    def rpc_abrir_link(self, url):
+        if not re.match(r'^(https?|mailto):', url or ''):
+            raise ValueError('Link não permitido.')
+        subprocess.Popen(['xdg-open', url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+
+    def rpc_janela(self, acao, dados=None):
+        if self.ui:
+            return self.ui.acao_janela(acao, dados)
+        return False
+
+    def miniatura(self, caminho):
+        """PNG da primeira página do PDF do projeto (gerado uma vez por versão do PDF)."""
+        p = Path(caminho)
+        principal = self._principal(p)
+        if not principal:
+            return None
+        raiz = p / principal
+        visor = compilacao.pasta_de(raiz) / 'visor.pdf'
+        pdf = raiz.with_suffix('.pdf') if raiz.with_suffix('.pdf').is_file() else visor
+        if not pdf.is_file() or not shutil.which('pdftoppm'):
+            return None
+        pasta = locais.pasta_cache() / 'miniaturas'
+        pasta.mkdir(parents=True, exist_ok=True)
+        alvo = pasta / ('%s-%d.png' % (locais.chave(p), pdf.stat().st_mtime_ns))
+        if not alvo.is_file():
+            for velho in pasta.glob(locais.chave(p) + '-*.png'):
+                velho.unlink(missing_ok=True)
+            subprocess.run(['pdftoppm', '-png', '-f', '1', '-l', '1', '-scale-to', '420', '-singlefile', str(pdf),
+                            str(alvo)[:-4]], capture_output=True, timeout=30)
+        return alvo if alvo.is_file() else None

@@ -1,0 +1,23 @@
+{
+  "name": "lousa-editor-bundle",
+  "private": true,
+  "description": "Empacota o CodeMirror 6 e o pdf.js usados pela Lousa (só para quem for atualizar web/vendor).",
+  "scripts": {
+    "construir": "node construir.mjs"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6",
+    "@codemirror/commands": "^6",
+    "@codemirror/language": "^6",
+    "@codemirror/legacy-modes": "^6",
+    "@codemirror/lint": "^6",
+    "@codemirror/search": "^6",
+    "@codemirror/state": "^6",
+    "@codemirror/view": "^6",
+    "@lezer/highlight": "^1",
+    "@fontsource/jetbrains-mono": "^5",
+    "@fontsource-variable/inter": "^5",
+    "pdfjs-dist": "^6",
+    "esbuild": "^0.28"
+  }
+}

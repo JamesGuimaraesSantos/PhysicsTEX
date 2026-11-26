@@ -1,0 +1,129 @@
+// Peças de interface reutilizáveis: diálogos, menu de contexto, avisos (toasts) e utilidades.
+import { icone } from './icones.js';
+
+export const $ = (s, el = document) => el.querySelector(s);
+export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+export const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function el(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild;
+}
+
+export function debounce(fn, ms) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}
+
+// ---------------------------------------------------------------- avisos
+export function avisar(texto, tipo = 'info', { tempo = 3500, clique = null } = {}) {
+  const ic = { erro: 'erro', ok: 'ok', info: 'info', aviso: 'aviso' }[tipo] || 'info';
+  const t = el(`<div class="toast ${tipo}${clique ? ' clicavel' : ''}">${icone(ic)}<span>${esc(texto)}</span></div>`);
+  $('#avisos').append(t);
+  const sair = () => { t.classList.add('saindo'); setTimeout(() => t.remove(), 220); };
+  if (clique) t.addEventListener('click', () => { clique(); sair(); });
+  if (tempo) setTimeout(sair, tempo);
+  return sair;
+}
+
+// ---------------------------------------------------------------- modal
+let modalAtual = null;
+export function modal({ titulo = '', corpo = '', botoes = [], classe = '', aoAbrir = null, fecharFora = true }) {
+  return new Promise((resolver) => {
+    fecharModal();
+    const camada = $('#camada-modal');
+    const m = el(`<div class="modal ${classe}">
+      ${titulo ? `<div class="modal-cabeca"><h2>${esc(titulo)}</h2></div>` : ''}
+      <div class="modal-corpo"></div>
+      ${botoes.length ? '<div class="modal-pe"></div>' : ''}
+    </div>`);
+    const c = $('.modal-corpo', m);
+    if (typeof corpo === 'string') c.innerHTML = corpo; else if (corpo) c.append(corpo);
+    if (!titulo && !botoes.length) { m.innerHTML = ''; m.append(...c.childNodes); }
+    const pe = $('.modal-pe', m);
+    const fim = (valor) => { if (modalAtual !== m) return; fecharModal(); resolver(valor); };
+    for (const b of botoes) {
+      const bt = el(`<button class="botao ${b.classe || ''}">${b.icone ? icone(b.icone) : ''}${esc(b.texto)}</button>`);
+      bt.addEventListener('click', async () => {
+        if (b.acao) { const r = await b.acao(m); if (r === false) return; }
+        fim(b.valor);
+      });
+      pe.append(bt);
+    }
+    camada.innerHTML = '';
+    camada.append(m);
+    camada.classList.add('aberta');
+    modalAtual = m;
+    m._fim = fim;
+    camada.onmousedown = (e) => { if (e.target === camada && fecharFora) fim(undefined); };
+    if (aoAbrir) aoAbrir(m, fim);
+    setTimeout(() => { const foco = $('[autofocus]', m) || $('.botao.primario', m); foco && foco.focus(); }, 30);
+  });
+}
+
+export function fecharModal() {
+  const camada = $('#camada-modal');
+  camada.classList.remove('aberta');
+  camada.innerHTML = '';
+  modalAtual = null;
+}
+export const modalAberto = () => !!modalAtual;
+export const fimModal = (v) => modalAtual && modalAtual._fim(v);
+
+export function confirmar(titulo, texto, { sim = 'Confirmar', nao = 'Cancelar', perigo = false } = {}) {
+  return modal({
+    titulo, corpo: `<p>${texto}</p>`,
+    botoes: [{ texto: nao, valor: false }, { texto: sim, valor: true, classe: perigo ? 'perigo' : 'primario' }],
+  });
+}
+
+export async function perguntar(titulo, rotulo, valor = '', { selecionar = null, botao = 'OK' } = {}) {
+  const v = await modal({
+    titulo,
+    corpo: `<div class="campo"><label>${esc(rotulo)}</label><input type="text" autofocus value="${esc(valor)}"></div>`,
+    botoes: [{ texto: 'Cancelar', valor: null }, {
+      texto: botao, classe: 'primario', acao: (m) => { m._fim($('input', m).value); return false; },
+    }],
+    aoAbrir: (m, fim) => {
+      const inp = $('input', m);
+      setTimeout(() => { inp.focus(); if (selecionar) inp.setSelectionRange(...selecionar(valor)); else inp.select(); }, 40);
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fim(inp.value); } });
+    },
+  });
+  return typeof v === 'string' ? v : null;
+}
+
+// ---------------------------------------------------------------- menu de contexto
+export function menu(x, y, itens) {
+  const m = $('#menu-contexto');
+  m.innerHTML = '';
+  for (const it of itens) {
+    if (!it) continue;
+    if (it === '-') { m.append(el('<div class="sep-menu"></div>')); continue; }
+    const b = el(`<button class="item-menu ${it.perigo ? 'perigo' : ''}">${it.icone ? icone(it.icone) : '<span style="width:15px"></span>'}<span>${esc(it.texto)}</span>${it.atalho ? `<span class="atalho">${esc(it.atalho)}</span>` : ''}</button>`);
+    b.addEventListener('click', () => { fecharMenu(); it.acao && it.acao(); });
+    m.append(b);
+  }
+  m.classList.add('aberto');
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.min(x, innerWidth - r.width - 8) + 'px';
+  m.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
+}
+export function fecharMenu() { $('#menu-contexto').classList.remove('aberto'); }
+addEventListener('mousedown', (e) => { if (!e.target.closest('#menu-contexto')) fecharMenu(); }, true);
+addEventListener('blur', fecharMenu);
+
+// ---------------------------------------------------------------- tempo relativo
+export function haQuanto(segundos) {
+  if (!segundos) return 'nunca aberto';
+  const d = Date.now() / 1000 - segundos;
+  if (d < 60) return 'agora mesmo';
+  if (d < 3600) return `há ${Math.round(d / 60)} min`;
+  if (d < 86400) return `há ${Math.round(d / 3600)} h`;
+  if (d < 86400 * 30) { const n = Math.round(d / 86400); return n === 1 ? 'ontem' : `há ${n} dias`; }
+  return new Date(segundos * 1000).toLocaleDateString('pt-BR');
+}
+
+export const nomeDe = (c) => c.split('/').pop();
+export const pastaDe = (c) => c.includes('/') ? c.slice(0, c.lastIndexOf('/')) : '';
