@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Verifica e instala (com permissão) o que a Lousa precisa no sistema.
-#   --perguntar   modo gráfico (zenity) quando não há terminal; usado pelo lousa.py
+# Verifica e instala (com permissão) o que o PhysicsTEX precisa no sistema.
+#   --perguntar   modo gráfico (zenity) quando não há terminal; usado pelo physicstex.py
 #   --tex         também verifica o TeX Live (latexmk, pdflatex, synctex)
 # Sem permissão do usuário, nada é instalado.
 set -uo pipefail
@@ -47,18 +47,18 @@ if [ "$TEX" = 1 ] && ! tem_tex; then FALTA+=("${TEXP[@]}"); O_QUE="${O_QUE:+$O_Q
 
 if [ -z "$PM" ]; then
   MSG="Faltam: $O_QUE. Não reconheci o gerenciador de pacotes; instale pelo gerenciador da sua distribuição."
-  if [ "$GRAFICO" = 1 ] && command -v zenity >/dev/null; then zenity --error --title=Lousa --text="$MSG"; else echo "$MSG" >&2; fi
+  if [ "$GRAFICO" = 1 ] && command -v zenity >/dev/null; then zenity --error --title=PhysicsTEX --text="$MSG"; else echo "$MSG" >&2; fi
   exit 1
 fi
 
-MSG="A Lousa precisa de: $O_QUE.
+MSG="O PhysicsTEX precisa de: $O_QUE.
 
 Pacotes ($PM): ${FALTA[*]}
 
 Instalar agora? O sistema vai pedir sua senha."
 if [ "$GRAFICO" = 1 ]; then
   command -v zenity >/dev/null || { echo "$MSG" >&2; exit 1; }
-  zenity --question --title="Lousa — instalar dependências" --width=460 --text="$MSG" --ok-label=Instalar --cancel-label="Agora não" || exit 1
+  zenity --question --title="PhysicsTEX — instalar dependências" --width=460 --text="$MSG" --ok-label=Instalar --cancel-label="Agora não" || exit 1
   pkexec "${INST[@]}" "${FALTA[@]}"
 else
   echo "$MSG"

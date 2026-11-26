@@ -2,7 +2,7 @@
 import subprocess
 from pathlib import Path
 
-GITIGNORE = """# Arquivos auxiliares do LaTeX (a Lousa compila fora da pasta, mas outros editores não)
+GITIGNORE = """# Arquivos auxiliares do LaTeX (o PhysicsTEX compila fora da pasta, mas outros editores não)
 *.aux
 *.log
 *.fls

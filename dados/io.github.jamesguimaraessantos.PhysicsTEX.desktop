@@ -1,15 +1,15 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Lousa
+Name=PhysicsTEX
 GenericName=Editor de LaTeX
 Comment=Escreva LaTeX com o PDF ao lado
 Exec="@LOUSA@" %f
-Icon=io.github.jamesguimaraessantos.Lousa
+Icon=io.github.jamesguimaraessantos.PhysicsTEX
 Terminal=false
 Categories=Office;Publishing;
 Keywords=latex;tex;pdf;editor;overleaf;artigo;dissertação;
 MimeType=text/x-tex;text/x-bibtex;
 StartupNotify=true
-StartupWMClass=io.github.jamesguimaraessantos.Lousa
+StartupWMClass=io.github.jamesguimaraessantos.PhysicsTEX
 SingleMainWindow=true

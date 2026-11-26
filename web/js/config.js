@@ -7,9 +7,24 @@ export const TEMAS = {
   grafite: { nome: 'Grafite', escuro: true, cores: ['#121418', '#17191e', '#1b1d23', '#82aaff', '#c792ea', '#f0b86e', '#121317'] },
   lousa: { nome: 'Lousa', escuro: true, cores: ['#151e1a', '#1a2420', '#1e2925', '#f2d388', '#f4a6a6', '#9fd3f2', '#131b18'] },
   'meia-noite': { nome: 'Meia-noite', escuro: true, cores: ['#0c0e1a', '#111322', '#141627', '#7fb4ff', '#d38cff', '#ffcf7a', '#0b0c17'] },
+  nord: { nome: 'Nord', escuro: true, cores: ['#242933', '#2a2f3a', '#2e3440', '#81a1c1', '#8fbcbb', '#ebcb8b', '#222730'] },
+  dracula: { nome: 'Dracula', escuro: true, cores: ['#191a21', '#21222c', '#282a36', '#ff79c6', '#8be9fd', '#f1fa8c', '#1b1c24'] },
+  gruvbox: { nome: 'Gruvbox', escuro: true, cores: ['#1d2021', '#232323', '#282828', '#83a598', '#d3869b', '#fabd2f', '#1b1b1b'] },
+  catppuccin: { nome: 'Catppuccin', escuro: true, cores: ['#11111b', '#181825', '#1e1e2e', '#89b4fa', '#cba6f7', '#fab387', '#13131d'] },
+  tokyo: { nome: 'Tokyo Night', escuro: true, cores: ['#111118', '#16161e', '#1a1b26', '#7aa2f7', '#bb9af7', '#e0af68', '#13131b'] },
+  solarized: { nome: 'Solarized', escuro: true, cores: ['#001f27', '#00252f', '#002b36', '#268bd2', '#6c71c4', '#b58900', '#001d25'] },
+  'rose-pine': { nome: 'Rosé Pine', escuro: true, cores: ['#12101a', '#16141f', '#191724', '#9ccfd8', '#c4a7e7', '#f6c177', '#110f19'] },
   claro: { nome: 'Claro', escuro: false, cores: ['#eceef2', '#f6f7f9', '#ffffff', '#0550ae', '#8250df', '#a6560f', '#e4e7ec'] },
   papel: { nome: 'Papel', escuro: false, cores: ['#ebe4d4', '#f3eee2', '#fbf8f1', '#1f5f8b', '#8a3f8f', '#a1601b', '#e3dccb'] },
+  'catppuccin-latte': { nome: 'Catppuccin Latte', escuro: false, cores: ['#dce0e8', '#e6e9ef', '#eff1f5', '#1e66f5', '#8839ef', '#fe640b', '#d5d9e2'] },
+  'gruvbox-claro': { nome: 'Gruvbox Claro', escuro: false, cores: ['#ebdbb2', '#f2e5bc', '#fbf1c7', '#076678', '#8f3f71', '#b57614', '#e0d0a6'] },
+  'solarized-claro': { nome: 'Solarized Claro', escuro: false, cores: ['#eee8d5', '#f5efdc', '#fdf6e3', '#268bd2', '#6c71c4', '#b58900', '#e4ddc8'] },
 };
+
+export const DESTAQUES = [
+  ['Tema', ''], ['Azul', '#4c8dff'], ['Ciano', '#22b8cf'], ['Verde', '#3fb950'], ['Amarelo', '#e3b341'],
+  ['Laranja', '#f0883e'], ['Vermelho', '#f85149'], ['Rosa', '#db61a2'], ['Roxo', '#a371f7'], ['Giz', '#c9d1d9'],
+];
 
 export const ATALHOS = [
   ['Salvar e compilar', 'Ctrl+S'], ['Compilar sem salvar', 'Ctrl+Enter'], ['Abrir arquivo do projeto', 'Ctrl+P'],
@@ -17,7 +32,8 @@ export const ATALHOS = [
   ['Arquivos · Problemas · Projetos', 'Ctrl+Shift+E · M · O'], ['Só código · lado a lado · só PDF', 'Ctrl+1 · 2 · 3'],
   ['Ir do código para o PDF', 'Ctrl+Alt+J'], ['Ir do PDF para o código', 'clique no PDF'], ['Fechar aba', 'Ctrl+W'],
   ['Próxima / anterior aba', 'Ctrl+Tab / Ctrl+Shift+Tab'], ['Aceitar sugestão', 'Tab'], ['Pedir sugestões', 'Ctrl+Espaço'],
-  ['Comentar linhas', 'Ctrl+/'], ['Próxima ocorrência (vários cursores)', 'Ctrl+D'], ['Ir para a linha', 'Ctrl+Alt+G'],
+  ['Tela inicial', 'Ctrl+Shift+H'], ['Rolar o PDF (clique nele antes)', '↑ ↓ PageUp PageDown'], ['Página anterior / próxima do PDF', '← →'],
+  ['Tamanho dos arquivos (barra lateral em foco)', 'Ctrl+= / Ctrl+-'], ['Comentar linhas', 'Ctrl+/'], ['Próxima ocorrência (vários cursores)', 'Ctrl+D'], ['Ir para a linha', 'Ctrl+Alt+G'],
   ['Zoom do PDF', 'Ctrl+roda do mouse'], ['Tamanho da letra do editor', 'Ctrl+= / Ctrl+-'], ['Configurações', 'Ctrl+,'], ['Tela cheia', 'F11'],
 ];
 
@@ -39,7 +55,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
   ];
   const raiz = el(`<div class="config">
     <nav class="config-nav"><h2>Configurações</h2>${secoes.map(([id, nome, ic]) => `<button data-s="${id}">${icone(ic)}${nome}</button>`).join('')}
-    <div class="versao">Lousa ${esc(app.versao)}</div></nav>
+    <div class="versao">PhysicsTEX ${esc(app.versao)}</div></nav>
     <div class="config-corpo"></div></div>`);
   const corpo = $('.config-corpo', raiz);
 
@@ -83,19 +99,39 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
     const h = (t) => corpo.append(el(`<h3>${t}</h3>`));
     if (s === 'aparencia') {
       h('Modo');
-      corpo.append(escolha('tema_modo', 'Claro ou escuro', 'Em "Sistema" a Lousa acompanha o tema do computador.', [['escuro', 'Escuro'], ['claro', 'Claro'], ['sistema', 'Sistema']]));
+      corpo.append(escolha('tema_modo', 'Claro ou escuro', 'Em "Sistema" o PhysicsTEX acompanha o tema do computador.', [['escuro', 'Escuro'], ['claro', 'Claro'], ['sistema', 'Sistema']]));
       h('Tema escuro');
       corpo.append(temas(true, 'tema_escuro'));
       h('Tema claro');
       corpo.append(temas(false, 'tema_claro'));
+      h('Cor de destaque');
+      const cores = el(`<div class="opcao"><div class="txt"><b>Destaque</b><span>Cursor, aba ativa, botões e seleção. "Tema" usa a cor do tema escolhido.</span></div><div class="cores-destaque"></div></div>`);
+      for (const [nome, cor] of DESTAQUES) {
+        const b = el(`<button class="cor-destaque${cor ? '' : ' tema'}${(app.cfg.cor_destaque || '') === cor ? ' escolhida' : ''}" title="${nome}" style="${cor ? 'background:' + cor : ''}"></button>`);
+        b.onclick = () => salvar({ cor_destaque: cor });
+        $('.cores-destaque', cores).append(b);
+      }
+      corpo.append(cores);
+      h('Tamanhos');
+      corpo.append(lista('escala_interface', 'Tamanho da interface', 'Aumenta ou diminui tudo (barras, painéis, editor e PDF).', [[0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.1, '110%'], [1.2, '120%'], [1.35, '135%'], [1.5, '150%']]));
+      corpo.append(lista('tamanho_arvore', 'Tamanho dos arquivos na barra lateral', '"Automático" cresce junto com a largura do painel. Com a barra lateral em foco, Ctrl+= e Ctrl+- também mudam.', [['auto', 'Automático'], [12, 'Pequeno'], [13, 'Normal'], [15, 'Médio'], [17, 'Grande'], [20, 'Enorme']]));
+      h('Movimento');
+      corpo.append(chave('animacoes', 'Animações', 'Transições suaves ao abrir painéis, menus e diálogos.'));
     } else if (s === 'editor') {
       h('Texto');
-      corpo.append(lista('fonte_editor', 'Fonte', 'A JetBrains Mono vem junto com a Lousa.', [['JetBrains Mono', 'JetBrains Mono'], ['DejaVu Sans Mono', 'DejaVu Sans Mono'], ['Adwaita Mono', 'Adwaita Mono'], ['Liberation Mono', 'Liberation Mono'], ['monospace', 'Monoespaçada do sistema']]));
+      corpo.append(lista('fonte_editor', 'Fonte', 'A JetBrains Mono vem junto com o PhysicsTEX.', [['JetBrains Mono', 'JetBrains Mono'], ['DejaVu Sans Mono', 'DejaVu Sans Mono'], ['Adwaita Mono', 'Adwaita Mono'], ['Liberation Mono', 'Liberation Mono'], ['monospace', 'Monoespaçada do sistema']]));
       corpo.append(numero('tamanho_fonte', 'Tamanho da letra', 'Também com Ctrl+= e Ctrl+-.', 10, 28));
       corpo.append(numero('altura_linha', 'Altura da linha', '', 1.2, 2.4, 0.1));
       corpo.append(chave('quebra_linha', 'Quebrar linhas longas', 'Parágrafos inteiros ficam visíveis sem rolar para o lado.'));
+      corpo.append(lista('largura_texto', 'Largura máxima do texto', 'Limita o comprimento das linhas, bom para ler parágrafos longos.', [[0, 'Sem limite'], [70, '70 colunas'], [80, '80 colunas'], [100, '100 colunas'], [120, '120 colunas']]));
       corpo.append(chave('numeros_linha', 'Números de linha'));
+      corpo.append(chave('linha_atual', 'Realçar a linha do cursor'));
+      corpo.append(chave('chaves_coloridas', 'Chaves coloridas', 'Cada nível de { } e [ ] ganha uma cor: fica fácil achar a chave que falta.'));
+      corpo.append(chave('mostrar_dobras', 'Setas para dobrar ambientes e seções', 'Aparecem ao lado dos números de linha quando o mouse passa.'));
       corpo.append(escolha('recuo', 'Recuo', 'Espaços inseridos pelo Tab.', [[2, '2'], [4, '4'], [8, '8']]));
+      h('Cursor');
+      corpo.append(escolha('cursor', 'Formato', '', [['linha', 'Linha'], ['bloco', 'Bloco'], ['sublinhado', 'Sublinhado']]));
+      corpo.append(chave('cursor_pisca', 'Cursor piscando'));
       h('Sugestões');
       corpo.append(chave('autocompletar', 'Sugerir enquanto digito', 'Comandos depois de \\, rótulos em \\ref{, citações em \\cite{… Com isto desligado, use Ctrl+Espaço.'));
       corpo.append(chave('enter_aceita', 'Enter também aceita a sugestão', 'Desligado: só o Tab aceita, e o Enter sempre quebra a linha.'));
@@ -105,7 +141,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
       corpo.append(chave('compilar_ao_abrir', 'Compilar ao abrir um projeto', 'Só quando ainda não há compilação guardada (liga o clique no PDF ao código).'));
       h('Como compilar');
       corpo.append(lista('motor', 'Motor padrão', 'Em "Automático", um comentário % !TEX program = xelatex no arquivo principal decide; fontspec/unicode-math escolhem XeLaTeX.', [['auto', 'Automático'], ['pdflatex', 'pdfLaTeX'], ['xelatex', 'XeLaTeX'], ['lualatex', 'LuaLaTeX']]));
-      corpo.append(chave('pdf_na_pasta', 'Guardar o PDF na pasta do projeto', 'Os arquivos temporários ficam fora do projeto (em ~/.cache/lousa); só o PDF vai para a pasta.'));
+      corpo.append(chave('pdf_na_pasta', 'Guardar o PDF na pasta do projeto', 'Os arquivos temporários ficam fora do projeto (em ~/.cache/physicstex); só o PDF vai para a pasta.'));
       corpo.append(chave('pdf_com_erros', 'Mostrar o PDF mesmo com erros', 'Desligado: com erro, continua aparecendo o último PDF bom.'));
       h('Problemas');
       corpo.append(chave('mostrar_avisos', 'Mostrar avisos', 'Referências indefinidas, pacotes etc.'));
@@ -117,14 +153,17 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
       h('Ir do PDF para o código');
       corpo.append(escolha('clique_pdf', 'Como ir', 'Ao clicar num trecho do PDF, o cursor vai para a linha correspondente no .tex.', [['simples', 'Um clique'], ['duplo', 'Duplo clique'], ['ctrl', 'Ctrl+clique']]));
       h('Leitura');
-      corpo.append(chave('pdf_escuro', 'PDF escuro', 'Inverte as cores das páginas (bom à noite). Não muda o arquivo.'));
+      corpo.append(escolha('pdf_cor', 'Cores das páginas', 'Só muda a tela, nunca o arquivo. Também no botão da lua na barra do PDF.', [['normal', 'Normal'], ['escuro', 'Escuro'], ['sepia', 'Sépia']]));
+      corpo.append(escolha('pdf_zoom', 'Zoom ao abrir', '', [['largura', 'Largura da página'], ['pagina', 'Página inteira']]));
+      corpo.append(escolha('pdf_barra', 'Barra de zoom do PDF', 'Clique no PDF e use as setas, PageUp/PageDown, Home/End; as setas para os lados pulam de página.', [['mouse', 'Ao passar o mouse'], ['sempre', 'Sempre'], ['nunca', 'Nunca']]));
       corpo.append(escolha('pdf_lado', 'Lado do PDF', '', [['direita', 'Direita'], ['esquerda', 'Esquerda']]));
     } else if (s === 'interface') {
       h('Barras');
       corpo.append(chave('barra_auto', 'Esconder a barra de ícones', 'Ela aparece quando o mouse encosta na borda esquerda.'));
-      corpo.append(chave('barra_sistema', 'Usar a barra de título do sistema', 'Para quem prefere mover a janela pela barra de cima.'));
+      corpo.append(chave('barra_sistema', 'Usar a barra de título do sistema', 'Desligado: uma barra fina na cor do tema (arraste para mover, duplo clique para maximizar).'));
       corpo.append(chave('mostrar_ocultos', 'Mostrar arquivos ocultos e auxiliares', '.git, .vscode, .aux, .log…'));
       h('Projetos');
+      corpo.append(escolha('ao_abrir', 'Ao abrir o PhysicsTEX', '', [['ultimo', 'Último projeto'], ['inicio', 'Tela inicial']]));
       const autor = el(`<div class="opcao"><div class="txt"><b>Seu nome</b><span>Usado como autor nos projetos novos.</span></div><input class="entrada" style="width:240px" value="${esc(app.cfg.autor || '')}"></div>`);
       $('input', autor).onchange = (e) => salvar({ autor: e.target.value });
       corpo.append(autor);
@@ -135,8 +174,16 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
       h('Teclado');
       corpo.append(el(`<div class="lista-atalhos">${ATALHOS.map(([a, k]) => `<span>${a}</span><span>${k.split(' ').map((p) => /^[·/]$/.test(p) ? p : `<kbd>${esc(p)}</kbd>`).join(' ')}</span>`).join('')}</div>`));
     } else if (s === 'sobre') {
-      corpo.append(el(`<div style="display:flex;gap:18px;align-items:center;margin:10px 0 20px">${LOGO.replace('class="logo"', 'class="logo" style="width:72px;height:72px"')}<div><div style="font-size:22px;font-weight:650">Lousa ${esc(app.versao)}</div><div style="color:var(--texto-2)">Editor de LaTeX com o PDF ao lado, feito para Linux.</div></div></div>`));
-      corpo.append(el(`<p style="color:var(--texto-2);line-height:1.7">Compila com <b>latexmk</b>, mostra o PDF com <b>pdf.js</b>, liga PDF e código com <b>SyncTeX</b> e edita com <b>CodeMirror</b>. As fontes JetBrains Mono e Inter vêm junto. Licença MIT.</p>`));
+      corpo.append(el(`<div style="display:flex;gap:20px;align-items:center;margin:10px 0 18px">${LOGO.replace('class="logo"', 'class="logo" style="width:88px;height:88px"')}<div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">PhysicsTEX ${esc(app.versao)}</div><div style="color:var(--texto-2)">Editor de LaTeX com o PDF ao lado, feito para Linux.</div></div></div>`));
+      corpo.append(el(`<div class="sobre-texto">
+        <p>Criado por <b>James Guimaraes Santos</b>.</p>
+        <div class="sobre-selo">✦ Projeto 100% criado utilizando o Claude, da Anthropic.</div>
+        <p>A intenção do PhysicsTEX é ser <b>minimalista</b>. A ideia do criador era deixar na tela somente o que importa,
+        o <b>código .tex</b> e o <b>PDF</b>, e todo o resto a um atalho de distância. Por isso o programa incentiva o uso
+        dos atalhos de teclado: Ctrl+S para compilar, Ctrl+P para abrir arquivos, Ctrl+B para a barra lateral, Ctrl+1/2/3
+        para escolher o que fica na tela (a lista completa está em <b>Atalhos</b>).</p>
+        <p>Por dentro: compila com <b>latexmk</b>, desenha o PDF com <b>pdf.js</b>, liga PDF e código com <b>SyncTeX</b> e edita
+        com <b>CodeMirror</b>. O ícone é o gato de Schrödinger: metade vivo, metade fantasma, dentro da caixa |ψ⟩. Licença MIT.</p></div>`));
     }
   };
   $$('.config-nav button', raiz).forEach((b) => { b.onclick = () => desenhar(b.dataset.s); });
@@ -194,7 +241,7 @@ export async function instalar(app, ids, d) {
 }
 
 export async function avisoDependencias(app, d) {
-  const corpo = el(`<div><p>Para compilar, a Lousa precisa de alguns programas que não estão instalados neste computador.
+  const corpo = el(`<div><p>Para compilar, o PhysicsTEX precisa de alguns programas que não estão instalados neste computador.
   Posso instalar agora, com a sua permissão.</p></div>`);
   corpo.append(listaDependencias(app, d, false));
   const cmd = d.comando_obrigatorios;
@@ -244,4 +291,4 @@ export async function novoProjeto(app) {
   if (r) await app.abrirProjeto(r);
 }
 
-ouvir('instalacao', (ev) => { const app = window.lousa; if (app?._ouvinteInstalacao) app._ouvinteInstalacao(ev); });
+ouvir('instalacao', (ev) => { const app = window.ptex; if (app?._ouvinteInstalacao) app._ouvinteInstalacao(ev); });

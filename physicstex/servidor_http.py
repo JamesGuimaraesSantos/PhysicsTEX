@@ -1,6 +1,6 @@
-"""Servidor HTTP local (só 127.0.0.1) com as mesmas rotas do esquema lousa://.
+"""Servidor HTTP local (só 127.0.0.1) com as mesmas rotas do esquema physicstex://.
 
-Usado nos testes automáticos e no modo `lousa.py --navegador` (para depurar a
+Usado nos testes automáticos e no modo `physicstex.py --navegador` (para depurar a
 interface num navegador comum). O app normal não abre porta nenhuma.
 """
 import secrets
@@ -16,7 +16,7 @@ class _Tratador(BaseHTTPRequestHandler):
 
     def _atender(self, metodo):
         token = self.server.token
-        if token and f'lousa_token={token}' not in (self.headers.get('Cookie') or '') and f't={token}' not in self.path:
+        if token and f'ptex_token={token}' not in (self.headers.get('Cookie') or '') and f't={token}' not in self.path:
             self.send_error(403)
             return
         tamanho = int(self.headers.get('Content-Length') or 0)
@@ -36,7 +36,7 @@ class _Tratador(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(resposta['dados'])))
         self.send_header('Cache-Control', 'no-store')
         if token:
-            self.send_header('Set-Cookie', f'lousa_token={token}; SameSite=Strict; Path=/')
+            self.send_header('Set-Cookie', f'ptex_token={token}; SameSite=Strict; Path=/')
         self.end_headers()
         try:
             self.wfile.write(resposta['dados'])

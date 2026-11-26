@@ -1,5 +1,5 @@
 // Gera web/vendor/ a partir do node_modules: rode `npm install && npm run construir` aqui.
-// O resultado fica no repositório, então quem só usa a Lousa não precisa de Node.
+// O resultado fica no repositório, então quem só usa o PhysicsTEX não precisa de Node.
 import { build } from 'esbuild';
 import { cpSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

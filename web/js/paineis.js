@@ -23,7 +23,7 @@ export function desenharProjetos(app) {
       if (!p.existe) { avisar('A pasta não existe mais: ' + p.caminho, 'erro'); return; }
       app.abrirProjeto(p.caminho);
     });
-    $('.remover', item).addEventListener('click', async () => { app.projetos = await rpc('remover_projeto', { caminho: p.caminho }); desenharProjetos(app); desenharBoasVindas(app); });
+    $('.remover', item).addEventListener('click', async () => { app.projetos = await rpc('remover_projeto', { caminho: p.caminho }); desenharProjetos(app); desenharInicio(app); });
     item.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       menu(e.clientX, e.clientY, [
@@ -31,37 +31,100 @@ export function desenharProjetos(app) {
         { texto: 'Mostrar na pasta', icone: 'externo', acao: () => rpc('mostrar_na_pasta', { c: p.caminho }) },
         { texto: 'Copiar caminho', icone: 'copiar', acao: () => navigator.clipboard?.writeText(p.caminho) },
         '-',
-        { texto: 'Tirar da lista', icone: 'fechar', acao: async () => { app.projetos = await rpc('remover_projeto', { caminho: p.caminho }); desenharProjetos(app); desenharBoasVindas(app); } },
+        { texto: 'Tirar da lista', icone: 'fechar', acao: async () => { app.projetos = await rpc('remover_projeto', { caminho: p.caminho }); desenharProjetos(app); desenharInicio(app); } },
       ]);
     });
     lista.append(item);
   }
 }
 
-export function desenharBoasVindas(app) {
-  const bv = $('#boas-vindas');
-  bv.classList.toggle('oculto', !!app.projeto);
-  if (app.projeto) return;
-  bv.innerHTML = `<div class="bv-conteudo">
-    <div class="bv-topo">${LOGO}<div><h1>Lousa</h1><p>Escreva LaTeX com o PDF ao lado. Salve e veja o resultado.</p></div></div>
-    <div class="bv-acoes">
-      <button class="botao primario" data-a="abrir">${icone('pastaAbrir')}Abrir pasta</button>
-      <button class="botao" data-a="novo">${icone('mais')}Novo projeto</button>
-      <button class="botao" data-a="varios">${icone('projetos')}Adicionar pasta com vários projetos</button>
+const EQUACOES = [
+  ['iℏ ∂ψ/∂t = Ĥψ', 6, 8, -4], ['∇·E = ρ/ε₀', 74, 6, 3], ['G_{μν} + Λg_{μν} = 8πG T_{μν}', 52, 30, -2], ['[x̂, p̂] = iℏ', 10, 44, 2],
+  ['Z = ∫ Dφ e^{iS[φ]/ℏ}', 70, 58, -3], ['∂_μ F^{μν} = j^ν', 18, 78, 3], ['ds² = −dt² + a(t)² dx²', 60, 88, -2],
+  ['S = ∫ d⁴x √−g R', 82, 24, 4], ['E² = p²c² + m²c⁴', 34, 18, 1], ['⟨ψ|φ⟩', 44, 66, -5], ['β(g) = μ dg/dμ', 4, 96, 2],
+];
+
+function saudacao(app) {
+  const h = new Date().getHours();
+  const parte = h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  const nome = (app.cfg.autor || '').trim().split(/\s+/)[0];
+  return nome ? `${parte}, ${esc(nome)}.` : `${parte}.`;
+}
+
+function capa(p) {
+  return p.tem_pdf ? `<img loading="lazy" alt="" draggable="false" src="miniatura?p=${encodeURIComponent(p.caminho)}&v=${p.pdf_mtime}">` : iconePasta(p.nome, false);
+}
+
+function menuProjeto(app, p, e) {
+  e.preventDefault();
+  menu(e.clientX, e.clientY, [
+    { texto: 'Abrir', icone: 'pastaAbrir', acao: () => app.abrirProjeto(p.caminho) },
+    { texto: 'Mostrar na pasta', icone: 'externo', acao: () => rpc('mostrar_na_pasta', { c: p.caminho }) },
+    { texto: 'Copiar caminho', icone: 'copiar', acao: () => navigator.clipboard?.writeText(p.caminho) },
+    '-',
+    { texto: 'Tirar da lista (não apaga nada)', icone: 'fechar', acao: async () => { app.projetos = await rpc('remover_projeto', { caminho: p.caminho }); desenharProjetos(app); desenharInicio(app); } },
+  ]);
+}
+
+export function desenharInicio(app) {
+  const ini = $('#inicio');
+  const atual = app.projeto?.caminho;
+  const projetos = app.projetos.filter((p) => p.existe);
+  const destaque = projetos.find((p) => p.aberto_em) || null;
+  ini.innerHTML = `<div class="ini-fundo">${EQUACOES.map(([t, x, y, r]) => `<span style="left:${x}%;top:${y}%;transform:rotate(${r}deg)">${esc(t)}</span>`).join('')}</div>
+  <div class="ini-conteudo">
+    <div class="ini-topo">${LOGO}<div><h1>Physics<b>TEX</b></h1><p class="saudacao">${saudacao(app)}</p><p class="lema">Só o código e o PDF — o resto fica a um atalho de distância.</p></div>
+      <div class="acoes">
+        ${app.projeto ? `<button class="botao" data-a="voltar">${icone('pdfVoltar')}Voltar ao projeto</button>` : ''}
+        <button class="botao" data-a="abrir">${icone('pastaAbrir')}Abrir pasta</button>
+        <button class="botao primario" data-a="novo">${icone('mais')}Novo projeto</button>
+      </div>
     </div>
-    ${app.projetos.length ? '<h3 class="bv-titulo">Projetos</h3><div class="grade-projetos"></div>' : ''}
+    ${destaque ? `<div class="ini-secao"><h3>Continuar</h3><span class="linha"></span></div>
+    <button class="continuar" data-c="${esc(destaque.caminho)}"><div class="capa">${capa(destaque)}</div>
+      <div class="info"><span class="rotulo">${destaque.caminho === atual ? 'Aberto agora' : 'Último projeto'}</span><span class="nome">${esc(destaque.nome)}</span>
+      <span class="caminho">${esc(casa(destaque.caminho))}</span><span class="quando">Aberto ${haQuanto(destaque.aberto_em)}${destaque.principal ? ' · ' + esc(destaque.principal) : ''}</span>
+      <span class="botao primario">${icone('compilar')}${destaque.caminho === atual ? 'Voltar a escrever' : 'Abrir'}</span></div></button>` : ''}
+    <div class="ini-secao"><h3>Projetos${projetos.length ? ` (${projetos.length})` : ''}</h3><span class="linha"></span>
+      ${projetos.length > 4 ? '<input class="ini-busca" placeholder="Buscar projeto…" spellcheck="false">' : ''}
+      <button class="botao" data-a="varios">${icone('projetos')}Adicionar vários</button></div>
+    <div class="grade-projetos"></div>
+    <div class="ini-secao"><h3>Atalhos</h3><span class="linha"></span></div>
+    <div class="ini-atalhos">
+      <span><kbd>Ctrl</kbd><kbd>S</kbd> salvar e compilar</span><span><kbd>Ctrl</kbd><kbd>P</kbd> abrir arquivo</span>
+      <span><kbd>Ctrl</kbd><kbd>B</kbd> barra lateral</span><span><kbd>Ctrl</kbd><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> código · lado a lado · PDF</span>
+      <span><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>J</kbd> código → PDF</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>H</kbd> tela inicial</span>
+      <span><kbd>Ctrl</kbd><kbd>,</kbd> configurações</span>
+    </div>
+    <div class="ini-rodape">PhysicsTEX ${esc(app.versao || '')}</div>
   </div>`;
-  $('[data-a=abrir]', bv).onclick = () => app.abrirPasta();
-  $('[data-a=novo]', bv).onclick = () => app.novoProjeto();
-  $('[data-a=varios]', bv).onclick = () => app.adicionarVarios();
-  const grade = $('.grade-projetos', bv);
-  for (const p of app.projetos) {
-    const c = el(`<button class="cartao-projeto" title="${esc(p.caminho)}">
-      <div class="capa">${p.tem_pdf ? `<img loading="lazy" alt="" src="miniatura?p=${encodeURIComponent(p.caminho)}&v=${p.pdf_mtime}">` : iconePasta(p.nome, false)}</div>
-      <div class="info"><div class="nome">${esc(p.nome)}</div><div class="quando">${p.existe ? haQuanto(p.aberto_em) : 'pasta não encontrada'}</div></div>
-    </button>`);
-    c.onclick = () => p.existe ? app.abrirProjeto(p.caminho) : avisar('A pasta não existe mais.', 'erro');
-    grade.append(c);
+  const grade = $('.grade-projetos', ini);
+  const desenharGrade = (filtro = '') => {
+    grade.innerHTML = '';
+    const f = filtro.toLowerCase();
+    for (const p of projetos.filter((x) => !f || x.nome.toLowerCase().includes(f) || x.caminho.toLowerCase().includes(f))) {
+      const c = el(`<button class="cartao-projeto" title="${esc(p.caminho)}">${p.caminho === atual ? '<span class="selo-atual">aberto</span>' : ''}
+        <div class="capa">${capa(p)}</div><div class="info"><div class="nome">${esc(p.nome)}</div><div class="quando">${haQuanto(p.aberto_em)}</div></div></button>`);
+      c.onclick = () => app.abrirProjeto(p.caminho);
+      c.oncontextmenu = (e) => menuProjeto(app, p, e);
+      grade.append(c);
+    }
+    if (!f) {
+      const novo = el(`<button class="cartao-novo">${icone('mais')}<span>Novo projeto</span></button>`);
+      novo.onclick = () => app.novoProjeto();
+      grade.append(novo);
+    }
+  };
+  desenharGrade();
+  $('.ini-busca', ini)?.addEventListener('input', (e) => desenharGrade(e.target.value));
+  $('[data-a=abrir]', ini).onclick = () => app.abrirPasta();
+  $('[data-a=novo]', ini).onclick = () => app.novoProjeto();
+  $('[data-a=varios]', ini).onclick = () => app.adicionarVarios();
+  if ($('[data-a=voltar]', ini)) $('[data-a=voltar]', ini).onclick = () => app.mostrarInicio(false);
+  const cont = $('.continuar', ini);
+  if (cont) {
+    cont.onclick = () => app.abrirProjeto(destaque.caminho);
+    cont.oncontextmenu = (e) => menuProjeto(app, destaque, e);
   }
 }
 

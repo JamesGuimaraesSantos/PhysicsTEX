@@ -1,6 +1,6 @@
 """Rotas da página: arquivos estáticos, /rpc, /eventos, /pdf e /arquivo.
 
-O mesmo roteador atende o esquema lousa:// dentro do WebKitGTK (janela.py) e um
+O mesmo roteador atende o esquema physicstex:// dentro do WebKitGTK (janela.py) e um
 servidor HTTP local usado nos testes (servidor_http.py). A página não sabe a diferença.
 """
 import json
@@ -28,7 +28,7 @@ class Roteador:
     def __init__(self, nucleo, pasta_web):
         self.nucleo = nucleo
         self.web = Path(pasta_web).resolve()
-        self.pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix='lousa-rpc')
+        self.pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix='ptex-rpc')
 
     def tratar(self, metodo, uri, corpo, responder):
         """Atende uma requisição. responder(status, tipo, bytes) pode vir de outra thread."""

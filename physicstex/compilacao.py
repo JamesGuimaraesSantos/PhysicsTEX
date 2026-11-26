@@ -1,6 +1,6 @@
 """Compilação com latexmk numa pasta de cache (o projeto fica limpo: só o PDF).
 
-Cada documento raiz tem sua pasta em ~/.cache/lousa/compilacoes/. Quando a
+Cada documento raiz tem sua pasta em ~/.cache/physicstex/compilacoes/. Quando a
 compilação dá certo, o PDF é copiado para o lado do .tex e para `visor.pdf`
 (com o `visor.synctex.gz`), que é o que o leitor mostra e o SyncTeX consulta.
 Assim o PDF da tela e o SyncTeX sempre correspondem à última versão boa.
@@ -104,7 +104,7 @@ class Compilador:
             geracao = self._geracao
             anterior = self._proc
         threading.Thread(target=self._rodar, args=(Path(raiz), Path(projeto), dict(opcoes), geracao, anterior),
-                         daemon=True, name='lousa-compilacao').start()
+                         daemon=True, name='ptex-compilacao').start()
 
     def _rodar(self, raiz, projeto, opcoes, geracao, anterior):
         self._matar(anterior)
@@ -190,7 +190,7 @@ class Compilador:
 
     @staticmethod
     def _copiar(de, para):
-        tmp = Path(str(para) + '.lousa-tmp')
+        tmp = Path(str(para) + '.ptex-tmp')
         shutil.copyfile(de, tmp)
         os.replace(tmp, para)
 

@@ -1,4 +1,4 @@
-// Lousa — orquestra a interface: projeto, abas, editor, PDF, compilação e painéis.
+// PhysicsTEX — orquestra a interface: projeto, abas, editor, PDF, compilação e painéis.
 import { rpc, ouvir, escutar } from './ponte.js';
 import { icone, LOGO } from './icones.js';
 import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, nomeDe, modalAberto, fecharModal } from './ui.js';
@@ -26,8 +26,8 @@ class App {
     this.proporcao = 0.5;
     this.janelaNativa = false;
     this.temaSistema = null;
+    this.inicioVisivel = false;
     this.salvarSessaoDepois = debounce(() => this.salvarSessao(), 900);
-    this._regioes = debounce(() => this.atualizarRegioes(), 120);
   }
 
   // ------------------------------------------------------------------ início
@@ -53,25 +53,23 @@ class App {
     paineis.desenharProjetos(this);
     paineis.desenharProblemas(this);
     if (ini.abrir) await this.abrirProjeto(ini.abrir.projeto, ini.abrir.arquivo, { silencioso: true });
-    if (!this.projeto) { paineis.desenharBoasVindas(this); this.mostrarPainel('projetos', false); }
+    if (!this.projeto) { this.mostrarPainel('arquivos', false); this.mostrarInicio(true); }
     document.body.classList.add('pronto');
     if (ini.dependencias?.falta_obrigatorio) setTimeout(() => config.avisoDependencias(this, ini.dependencias), 400);
     rpc('pacotes').then(definirPacotes).catch(() => {});
-    this._regioes();
-    window.dispatchEvent(new Event('lousa-pronta'));
+    window.dispatchEvent(new Event('ptex-pronta'));
   }
 
   _icones() {
     const pares = {
-      '[data-painel=arquivos]': 'arquivos', '[data-painel=busca]': 'busca', '[data-painel=problemas]': 'problemas',
+      '#bt-inicio': 'inicio', '[data-painel=arquivos]': 'arquivos', '[data-painel=busca]': 'busca', '[data-painel=problemas]': 'problemas',
       '[data-painel=projetos]': 'projetos', '#bt-compilar': 'compilar', '#bt-config': 'config',
       '#bt-novo-arquivo': 'novoArquivo', '#bt-nova-pasta': 'novaPasta', '#bt-recolher': 'recolher',
       '#busca-maiusculas': 'maiusculas', '#busca-regex': 'regex',
       '[data-layout=codigo]': 'soCodigo', '[data-layout=lado]': 'lado', '[data-layout=pdf]': 'soPdf',
       '#bt-zoom-menos': 'menos', '#bt-zoom-mais': 'mais', '#bt-zoom-largura': 'largura', '#bt-zoom-pagina': 'pagina',
       '#bt-pdf-escuro': 'lua', '#bt-pdf-layout': 'soCodigo',
-      '[data-j=minimizar]': 'minimizar', '[data-j=maximizar]': 'maximizar', '[data-j=fechar]': 'fechar',
-    };
+          };
     for (const [s, n] of Object.entries(pares)) for (const b of $$(s)) b.insertAdjacentHTML('afterbegin', icone(n));
     $('#bt-proj-novo').innerHTML = icone('mais') + 'Novo projeto';
     $('#bt-proj-abrir').innerHTML = icone('pastaAbrir') + 'Abrir pasta';
@@ -99,7 +97,24 @@ class App {
     const modo = this.cfg.tema_modo || 'escuro';
     const sistema = this.temaSistema || (matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro');
     const escuro = modo === 'escuro' || (modo === 'sistema' && sistema === 'escuro');
-    document.documentElement.dataset.tema = escuro ? (this.cfg.tema_escuro || 'grafite') : (this.cfg.tema_claro || 'papel');
+    const raiz = document.documentElement;
+    raiz.dataset.tema = escuro ? (this.cfg.tema_escuro || 'grafite') : (this.cfg.tema_claro || 'papel');
+    // cor de destaque escolhida pelo usuário (vazia = a do tema)
+    const c = this.cfg.cor_destaque;
+    for (const k of ['--destaque', '--destaque-suave', '--selecao', '--destaque-texto']) raiz.style.removeProperty(k);
+    if (c) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      raiz.style.setProperty('--destaque', c);
+      raiz.style.setProperty('--destaque-suave', `color-mix(in srgb, ${c} 15%, transparent)`);
+      raiz.style.setProperty('--selecao', `color-mix(in srgb, ${c} 26%, transparent)`);
+      raiz.style.setProperty('--destaque-texto', lum > 0.55 ? '#10131a' : '#ffffff');
+    }
+    if (this.janelaNativa) {
+      const v = getComputedStyle(raiz);
+      const cor = (k) => v.getPropertyValue(k).trim();
+      rpc('janela', { acao: 'cores', dados: { fundo: cor('--fundo-3'), borda: cor('--borda'), texto: cor('--texto-2'), escuro } }).catch(() => {});
+    }
   }
 
   aplicarConfig() {
@@ -108,12 +123,25 @@ class App {
     this.visor.aplicarConfig();
     $('#app').classList.toggle('barra-auto', !!this.cfg.barra_auto);
     $('#principal').classList.toggle('pdf-esquerda', this.cfg.pdf_lado === 'esquerda');
-    $('#janela-botoes').classList.toggle('oculto', !this.janelaNativa || !!this.cfg.barra_sistema);
-    this._regioes();
+    document.body.classList.toggle('sem-animacoes', this.cfg.animacoes === false);
+    this.arvore.definirTamanho(this.cfg.tamanho_arvore, this.larguraPainel);
+    if (this.inicioVisivel) paineis.desenharInicio(this);
+  }
+
+  // ------------------------------------------------------------------ tela inicial
+  mostrarInicio(ver = true) {
+    if (!this.projeto) ver = true;              // sem projeto, a tela inicial é a única tela
+    this.inicioVisivel = ver;
+    $('#inicio').classList.toggle('oculto', !ver);
+    $('#app').classList.toggle('no-inicio', ver);
+    $('#bt-inicio').classList.toggle('ativo', ver);
+    if (ver) { paineis.desenharInicio(this); rpc('projetos').then((p) => { this.projetos = p; if (this.inicioVisivel) paineis.desenharInicio(this); }).catch(() => {}); }
+    else this.editor.focar();
   }
 
   // ------------------------------------------------------------------ projetos
   async abrirProjeto(caminho, arquivo = null, { silencioso = false } = {}) {
+    if (this.projeto && this.projeto.caminho === caminho && !arquivo) { this.mostrarInicio(false); return; }
     if (this.projeto && this.projeto.caminho !== caminho) {
       if (!(await this._confirmarSujos('Trocar de projeto'))) return;
       await this.salvarSessao();
@@ -136,7 +164,7 @@ class App {
     this.projeto = { caminho: r.caminho, nome: r.nome, principal: r.principal };
     $('#app').classList.remove('sem-projeto');
     $('#titulo-projeto').textContent = r.nome;
-    rpc('janela', { acao: 'titulo', dados: `${r.nome} — Lousa` }).catch(() => {});
+    rpc('janela', { acao: 'titulo', dados: `${r.nome} — PhysicsTEX` }).catch(() => {});
     const s = r.sessao || {};
     this.arvore.expandidas = new Set(s.expandidas || []);
     this.arvore.marcas = new Map();
@@ -150,7 +178,7 @@ class App {
     for (const [raiz, pos] of Object.entries(s.pdf || {})) this.visor.restaurar(raiz, pos);
     this.aplicarLayout();
     this.mostrarPainel(this.painel, this.painelAberto);
-    paineis.desenharBoasVindas(this);
+    this.mostrarInicio(false);
     paineis.desenharProblemas(this);
     this.atualizarSelo();
     this.projetos = await rpc('projetos');
@@ -178,9 +206,9 @@ class App {
     const r = await rpc('adicionar_pasta', { caminho: p });
     this.projetos = r.projetos;
     paineis.desenharProjetos(this);
-    paineis.desenharBoasVindas(this);
+    if (this.inicioVisivel) paineis.desenharInicio(this);
     avisar(r.adicionados ? `${r.adicionados} projeto${r.adicionados === 1 ? '' : 's'} adicionado${r.adicionados === 1 ? '' : 's'}.` : 'Não achei documentos LaTeX nas subpastas.', r.adicionados ? 'ok' : 'aviso');
-    if (!this.projeto) this.mostrarPainel('projetos');
+    if (!this.projeto && !this.inicioVisivel) this.mostrarPainel('projetos');
   }
 
   novoProjeto() { return config.novoProjeto(this); }
@@ -287,7 +315,6 @@ class App {
   aoMudarAbas() {
     $('#vazio-editor').classList.toggle('oculto', !this.projeto || this.abas.lista.length > 0);
     if (!this.abas.lista.length) $('#imagem-vista').classList.add('oculto');
-    this._regioes();
   }
 
   aoRenomear(de, para) {
@@ -442,7 +469,9 @@ class App {
     try {
       const r = await rpc('synctex_editar', { raiz, pagina, x, y });
       if (this.layout === 'pdf') this.definirLayout('lado');
-      await this.abrirArquivo(r.c, { previa: true, focar: true, linha: r.linha, coluna: r.coluna });
+      // o código vai para a linha, mas o foco fica no PDF (as setas continuam rolando o PDF)
+      await this.abrirArquivo(r.c, { previa: true, focar: false, linha: r.linha, coluna: r.coluna });
+      this.visor.focar();
     } catch (e) { avisar(e.message, 'aviso'); }
   }
 
@@ -450,9 +479,26 @@ class App {
     const cur = this.editor.cursor();
     if (!cur || cur.c.startsWith('::') || !this.raizAtiva) return;
     if (this.layout === 'codigo') this.definirLayout('lado');
+    // Linhas que de fato viram algo no PDF: \begin{...}, \end{...} e \label sozinhos não contam
+    // (o SyncTeX os associa ao parágrafo de cima). Com seleção, usa as linhas selecionadas.
+    const est = this.editor.view.state, doc = est.doc, sel = est.selection.main;
+    const estrutural = (t) => /^\s*((\\(begin|end)\{[^}]*\}(\[[^\]]*\])?|\\label\{[^}]*\}|\\centering|\\nonumber)\s*)*(%.*)?$/.test(t);
+    const l1 = doc.lineAt(sel.from).number, l2 = doc.lineAt(sel.to).number;
+    let linhas = [];
+    for (let n = l1; n <= l2 && linhas.length < 200; n++) if (!estrutural(doc.line(n).text)) linhas.push(n);
+    if (!linhas.length) {
+      const t = doc.line(l1).text;
+      const passo = /\\end\{/.test(t) && !/\\begin\{/.test(t) ? -1 : 1;
+      for (let n = l1 + passo, k = 0; n >= 1 && n <= doc.lines && k < 40; n += passo, k++) if (!estrutural(doc.line(n).text)) { linhas = [n]; break; }
+      if (!linhas.length) linhas = [l1];
+    }
+    const escolha = linhas.length <= 3 ? linhas : [linhas[0], linhas[Math.floor(linhas.length / 2)], linhas[linhas.length - 1]];
     try {
-      const caixas = await rpc('synctex_ver', { raiz: this.raizAtiva, c: cur.c, linha: cur.linha, coluna: cur.coluna });
-      this.visor.destacar(caixas);
+      const resultados = await Promise.all(escolha.map((linha) => rpc('synctex_ver', { raiz: this.raizAtiva, c: cur.c, linha, coluna: 0 }).catch(() => [])));
+      const caixas = resultados.flat();
+      if (!caixas.length) throw new Error('Esta linha não aparece no PDF.');
+      const pagina = caixas[0].pagina;
+      this.visor.destacar(caixas.filter((c) => c.pagina === pagina));
     } catch (e) { avisar(e.message, 'aviso'); }
   }
 
@@ -464,6 +510,7 @@ class App {
   }
 
   aplicarLayout() {
+    this.arvore?.definirTamanho(this.cfg.tamanho_arvore, this.larguraPainel);
     const p = $('#principal');
     p.classList.toggle('so-codigo', this.layout === 'codigo');
     p.classList.toggle('so-pdf', this.layout === 'pdf');
@@ -473,7 +520,6 @@ class App {
     $('#app').style.setProperty('--l-painel', this.painelAberto ? this.larguraPainel + 'px' : '0px');
     $('#app').classList.toggle('painel-fechado', !this.painelAberto);
     $('#bt-pdf-layout').classList.toggle('oculto', this.layout !== 'pdf');
-    this._regioes();
   }
 
   mostrarPainel(nome, aberto = true) {
@@ -490,26 +536,6 @@ class App {
   alternarPainel(nome = this.painel) {
     if (this.painelAberto && this.painel === nome) this.mostrarPainel(nome, false);
     else this.mostrarPainel(nome, true);
-  }
-
-  // Áreas vazias que arrastam a janela (não há barra de título). Só regiões realmente visíveis.
-  atualizarRegioes() {
-    if (!this.janelaNativa || this.cfg.barra_sistema) return;
-    const bloqueado = modalAberto() || $('#paleta').classList.contains('aberta') || $('#menu-contexto').classList.contains('aberto');
-    const rects = [];
-    if (!bloqueado) {
-      for (const e of $$('[data-arrastar]')) {
-        const r = e.getBoundingClientRect();
-        if (r.width < 4 || r.height < 4) continue;
-        const topo = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        if (topo !== e && !e.contains(topo)) continue;
-        rects.push({ x: r.left, y: r.top, w: r.width, h: r.height });
-      }
-    }
-    const chave = JSON.stringify(rects);
-    if (chave === this._ultimasRegioes) return;
-    this._ultimasRegioes = chave;
-    rpc('janela', { acao: 'regioes', dados: rects }).catch(() => {});
   }
 
   // ------------------------------------------------------------------ sessão
@@ -554,6 +580,7 @@ class App {
     $$('[data-layout]').forEach((b) => { b.onclick = () => this.definirLayout(b.dataset.layout); });
     $('#bt-pdf-layout').onclick = () => this.definirLayout('lado');
     $('#bt-config').onclick = () => config.abrirConfiguracoes(this);
+    $('#bt-inicio').onclick = () => this.mostrarInicio(!this.inicioVisivel);
     $('#bt-compilar').onclick = () => {
       if (!this.projeto) return;
       const e = this.estadoCompilacao;
@@ -566,13 +593,6 @@ class App {
     $('#bt-proj-novo').onclick = () => this.novoProjeto();
     $('#bt-proj-abrir').onclick = () => this.abrirPasta();
     $('#bt-proj-varios').onclick = () => this.adicionarVarios();
-    $$('#janela-botoes button').forEach((b) => {
-      b.onclick = async () => {
-        const r = await rpc('janela', { acao: b.dataset.j }).catch(() => null);
-        if (r && b.dataset.j === 'maximizar') b.innerHTML = icone(r.maximizada ? 'restaurar' : 'maximizar');
-      };
-    });
-
     // barra de ícones escondida: aparece ao encostar o mouse na borda
     let tSai;
     $('#borda-revelar').addEventListener('mouseenter', () => $('#app').classList.add('mostrar-trilho'));
@@ -594,10 +614,6 @@ class App {
     });
 
     addEventListener('keydown', (e) => this._teclas(e), true);
-    addEventListener('resize', () => this._regioes());
-    new MutationObserver(() => this._regioes()).observe($('#camada-modal'), { attributes: true, attributeFilter: ['class'] });
-    new MutationObserver(() => this._regioes()).observe($('#paleta'), { attributes: true, attributeFilter: ['class'] });
-    new MutationObserver(() => this._regioes()).observe($('#menu-contexto'), { attributes: true, attributeFilter: ['class'] });
     document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
     document.addEventListener('dragover', (e) => e.preventDefault());
     document.addEventListener('drop', (e) => e.preventDefault());
@@ -635,6 +651,7 @@ class App {
     const ctrl = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (e.key === 'Escape' && modalAberto()) { fecharModal(); e.preventDefault(); return; }
+    if (e.key === 'Escape' && this.inicioVisivel && this.projeto && !$('#paleta').classList.contains('aberta')) { this.mostrarInicio(false); e.preventDefault(); return; }
     if (modalAberto()) {
       if (ctrl && k === ',') { e.preventDefault(); }
       return;
@@ -666,9 +683,15 @@ class App {
     else if (k === '1' || k === '2' || k === '3') { pare(); this.definirLayout({ 1: 'codigo', 2: 'lado', 3: 'pdf' }[k]); }
     else if (k === ',') { pare(); config.abrirConfiguracoes(this); }
     else if (k === 'q') { pare(); rpc('janela', { acao: 'fechar' }).catch(() => {}); }
+    else if (k === 'h' && e.shiftKey) { pare(); this.mostrarInicio(!this.inicioVisivel); }
+    else if ((k === '=' || k === '+' || k === '-' || k === '0') && $('#painel').contains(document.activeElement)) {
+      pare();
+      const atual = this.arvore.fonte;
+      this.mudarConfig({ tamanho_arvore: k === '0' ? 'auto' : Math.max(11, Math.min(24, atual + (k === '-' ? -1 : 1))) });
+    }
     else if (k === '=' || k === '+' || k === '-' || k === '0') {
       pare();
-      const sobrePdf = $('#lado-pdf').matches(':hover');
+      const sobrePdf = $('#lado-pdf').matches(':hover') || $('#lado-pdf').contains(document.activeElement);
       if (sobrePdf) this.visor.definirZoom(k === '0' ? 'largura' : this.visor.escala * (k === '-' ? 1 / 1.15 : 1.15));
       else this.mudarConfig({ tamanho_fonte: k === '0' ? 14 : Math.max(10, Math.min(28, this.cfg.tamanho_fonte + (k === '-' ? -1 : 1))) });
     }
@@ -688,14 +711,14 @@ class App {
     ouvir('tema_sistema', (t) => { this.temaSistema = t; this.aplicarTema(); });
     ouvir('dependencias', () => {});
     ouvir('pedido_fechar', () => this._pedidoFechar());
-    window.lousa = this;
+    window.ptex = this;
     this.pinca = (x, y, f) => { const r = $('#lado-pdf').getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) this.visor.zoomEm(f, x, y); };
   }
 
   async _mudouFora({ c, existe }) {
     const d = this.editor.doc(c);
     if (!d) return;
-    if (!existe) { avisar(`${nomeDe(c)} foi apagado ou movido fora da Lousa.`, 'aviso', { tempo: 6000 }); return; }
+    if (!existe) { avisar(`${nomeDe(c)} foi apagado ou movido fora do PhysicsTEX.`, 'aviso', { tempo: 6000 }); return; }
     if (d.tipo === 'imagem') { d.versao = Date.now(); if (this.abas.ativa === c) this.editor.mostrar(c); return; }
     const dados = await rpc('ler', { c }).catch(() => null);
     if (!dados || dados.tipo !== 'texto') return;
@@ -717,7 +740,7 @@ class App {
     }
     rpc('janela', { acao: 'fechar_aguarde' });
     const r = await modal({
-      titulo: 'Sair da Lousa?', corpo: `<p>${sujos.map((d) => `<b>${esc(nomeDe(d.c))}</b>`).join(', ')} ${sujos.length > 1 ? 'têm' : 'tem'} alterações não salvas.</p>`,
+      titulo: 'Sair do PhysicsTEX?', corpo: `<p>${sujos.map((d) => `<b>${esc(nomeDe(d.c))}</b>`).join(', ')} ${sujos.length > 1 ? 'têm' : 'tem'} alterações não salvas.</p>`,
       botoes: [{ texto: 'Cancelar', valor: 'c' }, { texto: 'Sair sem salvar', valor: 'd' }, { texto: 'Salvar e sair', valor: 's', classe: 'primario' }],
     });
     if (r === 's') await this.salvar({ compilar: false });
@@ -728,5 +751,5 @@ class App {
 const app = new App();
 app.iniciar().catch((e) => {
   console.error(e);
-  document.body.insertAdjacentHTML('beforeend', `<div style="position:fixed;inset:auto 20px 20px 20px;padding:14px;border-radius:10px;background:#3a1416;color:#fff;font:13px monospace;z-index:999">Erro ao iniciar a Lousa: ${esc(e.message)}</div>`);
+  document.body.insertAdjacentHTML('beforeend', `<div style="position:fixed;inset:auto 20px 20px 20px;padding:14px;border-radius:10px;background:#3a1416;color:#fff;font:13px monospace;z-index:999">Erro ao iniciar o PhysicsTEX: ${esc(e.message)}</div>`);
 });

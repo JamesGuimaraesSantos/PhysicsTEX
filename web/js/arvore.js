@@ -12,6 +12,7 @@ export class Arvore {
     this.selecionado = null;
     this.principal = null;
     this.marcas = new Map();          // c -> 'erro' | 'aviso'
+    this.fonte = 13;
     this.raiz.tabIndex = 0;
     this.raiz.addEventListener('click', (e) => this._clique(e));
     this.raiz.addEventListener('dblclick', (e) => this._duploClique(e));
@@ -19,6 +20,19 @@ export class Arvore {
     this.raiz.addEventListener('keydown', (e) => this._tecla(e));
     this._arrastar();
   }
+
+  // Tamanho da letra/ícones: fixo ou 'auto' (cresce junto com a largura do painel).
+  definirTamanho(tamanho, larguraPainel) {
+    const f = tamanho === 'auto' || !tamanho
+      ? Math.round(Math.max(13, Math.min(20, 13 + (larguraPainel - 260) / 38)) * 2) / 2
+      : +tamanho;
+    if (f === this.fonte) return;
+    this.fonte = f;
+    document.getElementById('painel').style.setProperty('--arvore-fonte', f + 'px');
+    this.render();
+  }
+
+  get _recuo() { return Math.round(this.fonte * 1.08); }
 
   definir(dados, principal) {
     this.dados = dados || [];
@@ -34,13 +48,13 @@ export class Arvore {
         const c = base ? base + '/' + it.n : it.n;
         const aberta = it.d && this.expandidas.has(c);
         const marca = this.marcas.get(c) || (it.d ? this._marcaPasta(c) : null);
-        const no = el(`<div class="no ${it.d ? 'pasta' : 'arquivo'}${aberta ? ' expandido' : ''}${c === this.selecionado ? ' selecionado' : ''}${c === this.app.abas?.ativa ? ' aberto-agora' : ''}${marca ? ' ' + marca : ''}" data-c="${esc(c)}" data-pasta="${it.d ? 1 : 0}" draggable="true" style="padding-left:${8 + nivel * 14}px" title="${esc(c)}">
+        const no = el(`<div class="no ${it.d ? 'pasta' : 'arquivo'}${aberta ? ' expandido' : ''}${c === this.selecionado ? ' selecionado' : ''}${c === this.app.abas?.ativa ? ' aberto-agora' : ''}${marca ? ' ' + marca : ''}" data-c="${esc(c)}" data-pasta="${it.d ? 1 : 0}" draggable="true" style="padding-left:${8 + nivel * this._recuo}px" title="${esc(c)}">
           ${it.d ? `<span class="seta">${icone('setaDir')}</span>` : '<span class="seta"></span>'}
           ${it.d ? iconePasta(it.n, aberta) : iconeArquivo(it.n, c === this.principal)}
           <span class="nome">${esc(it.n)}</span>
           ${marca && !it.d ? '<span class="ponto"></span>' : ''}
         </div>`);
-        for (let k = 0; k < nivel; k++) no.append(el(`<span class="guia" style="left:${16 + k * 14}px"></span>`));
+        for (let k = 0; k < nivel; k++) no.append(el(`<span class="guia" style="left:${8 + Math.round(this.fonte * 0.58) + k * this._recuo}px"></span>`));
         frag.append(no);
         if (aberta) visitar(it.f || [], c, nivel + 1);
       }
@@ -174,7 +188,7 @@ export class Arvore {
 
   // ------------------------------------------------------------ edição inline
   _entradaInline(noRef, valor, nivel, aoConfirmar) {
-    const no = el(`<div class="no" style="padding-left:${8 + nivel * 14}px"><span class="seta"></span>${iconeArquivo(valor || 'novo.tex')}<input class="renomear" spellcheck="false"></div>`);
+    const no = el(`<div class="no" style="padding-left:${8 + nivel * this._recuo}px"><span class="seta"></span>${iconeArquivo(valor || 'novo.tex')}<input class="renomear" spellcheck="false"></div>`);
     const inp = $('input', no);
     inp.value = valor;
     if (noRef) noRef.replaceWith(no); else this.raiz.prepend(no);

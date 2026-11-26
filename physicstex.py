@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Lousa — editor de LaTeX com o PDF ao lado.
+"""PhysicsTEX — editor de LaTeX com o PDF ao lado.
 
 Uso:
-    lousa.py [pasta-ou-arquivo.tex]     abre a janela
-    lousa.py --navegador [porta]        serve a interface num navegador (depuração)
+    physicstex.py [pasta-ou-arquivo.tex]     abre a janela
+    physicstex.py --navegador [porta]        serve a interface num navegador (depuração)
 """
 import os
 import subprocess
@@ -26,12 +26,12 @@ def faltam_bibliotecas():
 
 
 def navegador(porta):
-    from lousa.nucleo import Nucleo
-    from lousa.roteador import Roteador
-    from lousa.servidor_http import servir
-    nucleo = Nucleo(abrir=os.environ.get('LOUSA_ABRIR'))
+    from physicstex.nucleo import Nucleo
+    from physicstex.roteador import Roteador
+    from physicstex.servidor_http import servir
+    nucleo = Nucleo(abrir=os.environ.get('PHYSICSTEX_ABRIR'))
     srv = servir(Roteador(nucleo, AQUI / 'web'), porta)
-    print('Lousa em http://127.0.0.1:%d/index.html?t=%s' % (srv.server_address[1], srv.token), flush=True)
+    print('PhysicsTEX em http://127.0.0.1:%d/index.html?t=%s' % (srv.server_address[1], srv.token), flush=True)
     try:
         import threading
         threading.Event().wait()
@@ -48,10 +48,10 @@ def main():
         script = AQUI / 'ferramentas' / 'dependencias-sistema.sh'
         r = subprocess.run(['bash', str(script), '--perguntar'])
         if r.returncode != 0 or faltam_bibliotecas():
-            print('A Lousa precisa de GTK 4, WebKitGTK 6 e PyGObject. Rode ./instalar.sh num terminal.', file=sys.stderr)
+            print('O PhysicsTEX precisa de GTK 4, WebKitGTK 6 e PyGObject. Rode ./instalar.sh num terminal.', file=sys.stderr)
             return 1
         os.execv(sys.executable, [sys.executable] + sys.argv)
-    from lousa.janela import principal
+    from physicstex.janela import principal
     return principal(sys.argv)
 
 

@@ -3,7 +3,41 @@ import { latex, dobrasLatex, fonteLatex } from './latex.js';
 import { $ } from './ui.js';
 
 const CM = window.CM;
-const { EditorView, EditorState, Compartment, Prec, keymap, StateEffect, StateField, Decoration } = CM;
+const { EditorView, EditorState, Compartment, Prec, keymap, StateEffect, StateField, Decoration, ViewPlugin, RangeSetBuilder } = CM;
+
+// Chaves coloridas: { } e [ ] ganham uma cor por nível (ajuda a achar a chave que falta).
+const CORES_CHAVES = Array.from({ length: 6 }, (_, i) => Decoration.mark({ class: 'cm-chave-' + i }));
+const chavesColoridas = ViewPlugin.fromClass(class {
+  constructor(v) { this.decorations = this.calcular(v); }
+  update(u) { if (u.docChanged || u.viewportChanged) this.decorations = this.calcular(u.view); }
+  calcular(v) {
+    const b = new RangeSetBuilder();
+    const doc = v.state.doc;
+    let ultimo = -1;
+    for (const { from, to } of v.visibleRanges) {
+      let n0 = doc.lineAt(from).number;
+      // a profundidade começa a contar no início do parágrafo (chaves raramente atravessam linhas em branco)
+      for (let k = 0; k < 400 && n0 > 1 && doc.line(n0 - 1).text.trim() !== ''; k++) n0--;
+      let prof = 0;
+      const nFim = doc.lineAt(to).number;
+      for (let n = n0; n <= nFim; n++) {
+        const l = doc.line(n), t = l.text;
+        for (let i = 0; i < t.length; i++) {
+          const c = t[i];
+          if (c === '\\') { i++; continue; }
+          if (c === '%') break;
+          const abre = c === '{' || c === '[', fecha = c === '}' || c === ']';
+          if (!abre && !fecha) continue;
+          if (fecha) prof = Math.max(0, prof - 1);
+          const pos = l.from + i;
+          if (pos >= from && pos < to && pos > ultimo) { b.add(pos, pos + 1, CORES_CHAVES[prof % 6]); ultimo = pos; }
+          if (abre) prof++;
+        }
+      }
+    }
+    return b.finish();
+  }
+}, { decorations: (p) => p.decorations });
 
 const piscarEfeito = StateEffect.define();
 const campoPiscar = StateField.define({
@@ -22,7 +56,8 @@ export class Editor {
     this.docs = new Map();
     this.atual = null;
     this.problemas = new Map();     // c -> [problema]
-    this.comp = { numeros: new Compartment(), quebra: new Compartment(), recuo: new Compartment(), completar: new Compartment(), leitura: new Compartment() };
+    this.comp = { numeros: new Compartment(), quebra: new Compartment(), recuo: new Compartment(), completar: new Compartment(), leitura: new Compartment(),
+      linha: new Compartment(), dobras: new Compartment(), chaves: new Compartment() };
     this.view = new EditorView({ parent: $('#editor'), state: this._criarEstado('', false) });
     this.view.dom.addEventListener('contextmenu', (e) => this.app.menuEditor(e));
   }
@@ -62,12 +97,13 @@ export class Editor {
         this._teclas(),
         this.comp.numeros.of(cfg.numeros_linha === false ? [] : CM.lineNumbers()),
         CM.highlightActiveLineGutter(), CM.highlightSpecialChars(), CM.history(),
-        CM.foldGutter({ markerDOM: (aberto) => { const s = document.createElement('span'); s.textContent = aberto ? '⌄' : '›'; return s; } }),
+        this.comp.dobras.of(this._dobras()),
         CM.codeFolding({ placeholderText: '…' }), dobrasLatex,
         CM.drawSelection(), CM.dropCursor(), EditorState.allowMultipleSelections.of(true),
         CM.indentOnInput(), latex, CM.bracketMatching(), CM.closeBrackets(),
         this.comp.completar.of(this._completar()),
-        CM.rectangularSelection(), CM.crosshairCursor(), CM.highlightActiveLine(), CM.highlightSelectionMatches(),
+        CM.rectangularSelection(), CM.crosshairCursor(), this.comp.linha.of(cfg.linha_atual === false ? [] : CM.highlightActiveLine()),
+        CM.highlightSelectionMatches(), this.comp.chaves.of(cfg.chaves_coloridas === false ? [] : chavesColoridas),
         this.comp.quebra.of(cfg.quebra_linha === false ? [] : EditorView.lineWrapping),
         this.comp.recuo.of(this._recuo()),
         this.comp.leitura.of(EditorState.readOnly.of(!!somenteLeitura)),
@@ -78,6 +114,11 @@ export class Editor {
         EditorView.domEventHandlers({ scroll: () => { if (this.atual) this.docs.get(this.atual).rolagem = this.view.scrollDOM.scrollTop; } }),
       ],
     });
+  }
+
+  _dobras() {
+    if (this.cfg?.mostrar_dobras === false) return [];
+    return CM.foldGutter({ markerDOM: (aberto) => { const s = document.createElement('span'); s.textContent = aberto ? '⌄' : '›'; return s; } });
   }
 
   _completar() {
@@ -98,6 +139,9 @@ export class Editor {
       this.comp.quebra.reconfigure(this.cfg.quebra_linha === false ? [] : EditorView.lineWrapping),
       this.comp.recuo.reconfigure(this._recuo()),
       this.comp.completar.reconfigure(this._completar()),
+      this.comp.linha.reconfigure(this.cfg.linha_atual === false ? [] : CM.highlightActiveLine()),
+      this.comp.dobras.reconfigure(this._dobras()),
+      this.comp.chaves.reconfigure(this.cfg.chaves_coloridas === false ? [] : chavesColoridas),
     ];
     for (const [c, d] of this.docs) {
       if (d.tipo !== 'texto' && d.tipo !== 'registro') continue;
@@ -108,6 +152,12 @@ export class Editor {
     r.setProperty('--fonte-editor', `'${this.cfg.fonte_editor || 'JetBrains Mono'}'`);
     r.setProperty('--fonte-tamanho', (this.cfg.tamanho_fonte || 14) + 'px');
     r.setProperty('--altura-linha', this.cfg.altura_linha || 1.6);
+    r.setProperty('--largura-texto', (this.cfg.largura_texto || 0) + 'ch');
+    const b = document.body.classList;
+    b.toggle('largura-limitada', (this.cfg.largura_texto || 0) > 0);
+    b.toggle('cursor-bloco', this.cfg.cursor === 'bloco');
+    b.toggle('cursor-sublinhado', this.cfg.cursor === 'sublinhado');
+    b.toggle('cursor-fixo', this.cfg.cursor_pisca === false);
     this.view.requestMeasure();
   }
 

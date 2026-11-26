@@ -1,7 +1,7 @@
 {
-  "name": "lousa-editor-bundle",
+  "name": "physicstex-editor-bundle",
   "private": true,
-  "description": "Empacota o CodeMirror 6 e o pdf.js usados pela Lousa (só para quem for atualizar web/vendor).",
+  "description": "Empacota o CodeMirror 6 e o pdf.js usados pelo PhysicsTEX (só para quem for atualizar web/vendor).",
   "scripts": {
     "construir": "node construir.mjs"
   },

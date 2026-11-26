@@ -29,6 +29,9 @@ export class Visor {
     this.posicoes = {};     // raiz -> {topo, zoom}
     this.rolagem.tabIndex = 0;
     this.rolagem.addEventListener('scroll', () => this._aoRolar(), { passive: true });
+    // clicar no PDF dá o foco a ele: as setas passam a rolar o PDF (e não o código)
+    this.rolagem.addEventListener('mousedown', () => this.rolagem.focus({ preventScroll: true }));
+    this.rolagem.addEventListener('keydown', (e) => this._teclado(e));
     this.rolagem.addEventListener('wheel', (e) => this._roda(e), { passive: false });
     new ResizeObserver(() => { cancelAnimationFrame(this._rafRedim); this._rafRedim = requestAnimationFrame(() => this._aoRedimensionar()); }).observe(this.rolagem);
     this._cliques();
@@ -83,7 +86,7 @@ export class Visor {
     });
     if (outraRaiz) {
       const pos = this.posicoes[raiz];
-      this.zoom = pos?.zoom ?? this.zoom;
+      this.zoom = pos?.zoom ?? (this.cfg.pdf_zoom || this.zoom);
       this._layout();
       this.rolagem.scrollTop = pos ? pos.topo : 0;
     } else {
@@ -229,6 +232,25 @@ export class Visor {
     }
   }
 
+  _teclado(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || !this.paginas.length) return;
+    const r = this.rolagem, h = r.clientHeight;
+    const passo = { ArrowDown: 70, ArrowUp: -70, PageDown: h * 0.9, PageUp: -h * 0.9, ' ': e.shiftKey ? -h * 0.9 : h * 0.9 }[e.key];
+    if (passo !== undefined) { r.scrollBy({ top: passo, behavior: Math.abs(passo) > 100 ? 'smooth' : 'auto' }); e.preventDefault(); return; }
+    if (e.key === 'Home') { r.scrollTo({ top: 0 }); e.preventDefault(); }
+    else if (e.key === 'End') { r.scrollTo({ top: r.scrollHeight }); e.preventDefault(); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      const atual = this.paginaAtual(), p = this.paginas[atual];
+      const inicioDela = p ? p.div.offsetTop - MARGEM : 0;
+      let alvo = e.key === 'ArrowRight' ? atual + 2 : (r.scrollTop > inicioDela + 8 ? atual + 1 : atual);
+      this.irParaPagina(Math.max(1, Math.min(this.paginas.length, alvo)));
+      e.preventDefault();
+    } else if (e.key === '+' || e.key === '=') { this.definirZoom(this.escala * 1.15); e.preventDefault(); }
+    else if (e.key === '-') { this.definirZoom(this.escala / 1.15); e.preventDefault(); }
+  }
+
+  focar() { this.rolagem.focus({ preventScroll: true }); }
+
   // ------------------------------------------------------------ zoom
   definirZoom(z, ancora = null) {
     if (!this.paginas.length) { this.zoom = z; return; }
@@ -309,9 +331,15 @@ export class Visor {
   restaurar(raiz, pos) { if (raiz && pos) this.posicoes[raiz] = pos; }
 
   aplicarConfig() {
-    this.lado.classList.toggle('escuro', !!this.cfg.pdf_escuro);
+    const cor = this.cfg.pdf_cor || 'normal';
+    this.lado.classList.toggle('pdf-escuro', cor === 'escuro');
+    this.lado.classList.toggle('pdf-sepia', cor === 'sepia');
     this.lado.classList.toggle('clique-ativo', (this.cfg.clique_pdf || 'simples') === 'simples');
-    $('#bt-pdf-escuro').classList.toggle('ligado', !!this.cfg.pdf_escuro);
+    this.lado.classList.toggle('barra-sempre', this.cfg.pdf_barra === 'sempre');
+    this.lado.classList.toggle('barra-nunca', this.cfg.pdf_barra === 'nunca');
+    $('#bt-pdf-escuro').classList.toggle('ligado', cor !== 'normal');
+    $('#bt-pdf-escuro').title = { normal: 'PDF: cores normais (clique para escuro)', escuro: 'PDF: escuro (clique para sépia)', sepia: 'PDF: sépia (clique para normal)' }[cor];
+    if (!this.doc && this.cfg.pdf_zoom) this.zoom = this.cfg.pdf_zoom;
   }
 
   // ------------------------------------------------------------ barra flutuante
@@ -329,7 +357,10 @@ export class Visor {
     $('#pdf-zoom-valor').onclick = () => this.definirZoom(Math.abs(this.escala - 1) < 0.01 ? 'largura' : 1);
     $('#bt-zoom-largura').onclick = () => this.definirZoom('largura');
     $('#bt-zoom-pagina').onclick = () => this.definirZoom('pagina');
-    $('#bt-pdf-escuro').onclick = () => this.app.mudarConfig({ pdf_escuro: !this.cfg.pdf_escuro });
+    $('#bt-pdf-escuro').onclick = () => {
+      const prox = { normal: 'escuro', escuro: 'sepia', sepia: 'normal' }[this.cfg.pdf_cor || 'normal'];
+      this.app.mudarConfig({ pdf_cor: prox });
+    };
     $('#pdf-paginacao').onclick = async () => {
       const { perguntar } = await import('./ui.js');
       const n = await perguntar('Ir para a página', `Página (1–${this.paginas.length})`, String(this.paginaAtual() + 1));

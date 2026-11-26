@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lousa</title>
+<title>PhysicsTEX</title>
 <link rel="icon" href="img/icone.svg">
-<link rel="stylesheet" href="css/lousa.css">
+<link rel="stylesheet" href="css/physicstex.css">
 <script src="vendor/codemirror.js"></script>
 </head>
 <body>
@@ -13,12 +13,13 @@
   <div id="borda-revelar"></div>
   <nav id="trilho">
     <div class="trilho-grupo">
+      <button class="bt-trilho" id="bt-inicio" title="Tela inicial (Ctrl+Shift+H)"></button>
       <button class="bt-trilho" data-painel="arquivos" title="Arquivos (Ctrl+Shift+E)"></button>
       <button class="bt-trilho" data-painel="busca" title="Buscar no projeto (Ctrl+Shift+F)"></button>
       <button class="bt-trilho" data-painel="problemas" title="Problemas (Ctrl+Shift+M)"><span class="selo oculto"></span></button>
       <button class="bt-trilho" data-painel="projetos" title="Projetos (Ctrl+Shift+O)"></button>
     </div>
-    <div class="trilho-espaco" data-arrastar></div>
+    <div class="trilho-espaco"></div>
     <div class="trilho-grupo">
       <button class="bt-trilho" id="bt-compilar" title="Compilar (Ctrl+S salva e compila)"></button>
       <button class="bt-trilho" id="bt-config" title="Configurações (Ctrl+,)"></button>
@@ -64,7 +65,7 @@
     <section id="lado-codigo">
       <div id="abas">
         <div class="lista-abas"></div>
-        <div class="abas-espaco" data-arrastar></div>
+        <div class="abas-espaco"></div>
         <div class="abas-acoes">
           <button class="bt-mini" data-layout="codigo" title="Só o código (Ctrl+1)"></button>
           <button class="bt-mini" data-layout="lado" title="Código e PDF lado a lado (Ctrl+2)"></button>
@@ -97,14 +98,9 @@
         <button class="bt-mini" id="bt-pdf-layout" title="Mostrar o código (Ctrl+2)"></button>
       </div>
     </section>
-    <div id="boas-vindas" class="oculto"></div>
   </main>
   <div id="divisor-painel"></div>
-  <div id="janela-botoes" class="oculto">
-    <button data-j="minimizar" title="Minimizar"></button>
-    <button data-j="maximizar" title="Maximizar"></button>
-    <button data-j="fechar" class="fechar" title="Fechar (Ctrl+Q)"></button>
-  </div>
+  <div id="inicio" class="oculto"></div>
 </div>
 <div id="camada-modal"></div>
 <div id="menu-contexto"></div>

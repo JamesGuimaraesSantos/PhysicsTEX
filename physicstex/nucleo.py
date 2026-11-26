@@ -1,4 +1,4 @@
-"""Núcleo da Lousa: projetos, arquivos, compilação e configurações.
+"""Núcleo do PhysicsTEX: projetos, arquivos, compilação e configurações.
 
 Todo método `rpc_*` pode ser chamado pela página (POST /rpc). Os eventos
 (compilação, mudanças no disco, instalação) vão para a página por /eventos.
@@ -40,15 +40,29 @@ PADRAO = {
     'barra_auto': False,
     'barra_sistema': False,
     'mostrar_ocultos': False,
+    'cor_destaque': '',               # '' = a do tema
+    'escala_interface': 1.0,
+    'tamanho_arvore': 'auto',         # 'auto' (acompanha a largura do painel) ou px
+    'animacoes': True,
+    'linha_atual': True,
+    'chaves_coloridas': True,
+    'cursor': 'linha',                # linha | bloco | sublinhado
+    'cursor_pisca': True,
+    'mostrar_dobras': True,
+    'largura_texto': 0,               # 0 = sem limite; senão, colunas
+    'pdf_cor': 'normal',              # normal | escuro | sepia
+    'pdf_barra': 'mouse',             # mouse | sempre | nunca
+    'pdf_zoom': 'largura',            # largura | pagina
+    'ao_abrir': 'ultimo',             # ultimo | inicio
     'autor': '',
     'projetos': [],
     'ultimo_projeto': None,
 }
 
-OCULTAR_PASTAS = {'.git', '__pycache__', 'node_modules', '.vscode', '.idea', '.lousa'}
+OCULTAR_PASTAS = {'.git', '__pycache__', 'node_modules', '.vscode', '.idea', '.physicstex'}
 AUXILIARES = ('.aux', '.log', '.fls', '.fdb_latexmk', '.synctex.gz', '.synctex', '.synctex(busy)', '.out', '.toc',
               '.lof', '.lot', '.bbl', '.blg', '.bcf', '.run.xml', '.nav', '.snm', '.vrb', '.xdv', '.dvi', '.idx',
-              '.ilg', '.ind', '.glo', '.gls', '.glg', '.acn', '.acr', '.alg', '.ist', '.loa', '.thm', '.lousa-tmp')
+              '.ilg', '.ind', '.glo', '.gls', '.glg', '.acn', '.acr', '.alg', '.ist', '.loa', '.thm', '.ptex-tmp')
 TEXTO = ('.tex', '.bib', '.sty', '.cls', '.bst', '.bbx', '.cbx', '.txt', '.md', '.tikz', '.pgf', '.py', '.sh', '.json',
          '.yaml', '.yml', '.cfg', '.csv', '.dat', '.lua', '.ltx', '.dtx', '.ins', '.gitignore', '.latexmkrc', '.log', '.def')
 IMAGENS = ('.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp')
@@ -80,7 +94,7 @@ class Nucleo:
         self._assinatura = None
         self._pacotes = None
         self._depend = None
-        threading.Thread(target=self._vigiar, daemon=True, name='lousa-vigia').start()
+        threading.Thread(target=self._vigiar, daemon=True, name='ptex-vigia').start()
 
     # ------------------------------------------------------------------ config
     def _carregar_cfg(self):
@@ -89,6 +103,9 @@ class Nucleo:
             cfg.update(json.loads(self._cfg_arquivo.read_text(encoding='utf-8')))
         except (OSError, ValueError):
             pass
+        if cfg.get('pdf_escuro') and cfg.get('pdf_cor', 'normal') == 'normal':   # opção da 1.0
+            cfg['pdf_cor'] = 'escuro'
+            cfg['pdf_escuro'] = False
         if not cfg.get('autor'):
             try:
                 cfg['autor'] = subprocess.run(['git', 'config', '--global', 'user.name'], capture_output=True,
@@ -164,7 +181,7 @@ class Nucleo:
     # ------------------------------------------------------------------ início
     def rpc_iniciar(self):
         abrir = self.abrir_inicial
-        if not abrir and self.cfg.get('ultimo_projeto') and Path(self.cfg['ultimo_projeto']).is_dir():
+        if not abrir and self.cfg.get('ao_abrir') != 'inicio' and self.cfg.get('ultimo_projeto') and Path(self.cfg['ultimo_projeto']).is_dir():
             abrir = {'projeto': self.cfg['ultimo_projeto'], 'arquivo': None}
         self.abrir_inicial = None
         return {
@@ -183,6 +200,8 @@ class Nucleo:
             self._salvar_cfg()
         if self.ui and 'barra_sistema' in (valores or {}):
             self.ui.decoracao(bool(self.cfg['barra_sistema']))
+        if self.ui and 'escala_interface' in (valores or {}):
+            self.ui.acao_janela('zoom', self.cfg['escala_interface'])
         return self.cfg
 
     # ------------------------------------------------------------------ projetos
@@ -291,7 +310,7 @@ class Nucleo:
     def rpc_escolher_pasta(self, titulo='Escolha uma pasta', inicial=None):
         if self.ui:
             return self.ui.escolher_pasta(titulo, inicial)
-        return os.environ.get('LOUSA_TESTE_PASTA') or None
+        return os.environ.get('PHYSICSTEX_TESTE_PASTA') or None
 
     def rpc_pasta_padrao(self):
         """Pasta sugerida para projetos novos: a pasta-mãe do projeto mais recente."""
@@ -316,7 +335,7 @@ class Nucleo:
             nome = e.name
             if not ocultos and (nome.startswith('.') or nome in OCULTAR_PASTAS):
                 continue
-            if nome in ('.git',) or nome.endswith('.lousa-tmp'):
+            if nome in ('.git',) or nome.endswith('.ptex-tmp'):
                 continue
             contador[0] += 1
             try:
@@ -410,7 +429,7 @@ class Nucleo:
             texto = texto.replace('\r\n', '\n').replace('\n', '\r\n')
         dados = texto.encode(codificacao or 'utf-8', errors='replace')
         p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_name('.' + p.name + '.lousa-tmp')
+        tmp = p.with_name('.' + p.name + '.ptex-tmp')
         tmp.write_bytes(dados)
         if p.exists():
             shutil.copymode(p, tmp)

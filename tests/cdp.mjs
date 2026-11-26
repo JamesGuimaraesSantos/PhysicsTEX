@@ -1,4 +1,4 @@
-// Pilota o Chrome headless pelo DevTools Protocol: roda um roteiro de passos sobre a interface da Lousa.
+// Pilota o Chrome headless pelo DevTools Protocol: roda um roteiro de passos sobre a interface do PhysicsTEX.
 // Uso: node tests/cdp.mjs roteiro.json   (veja tests/rodar.sh)
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const roteiro = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const largura = roteiro.largura || 1480, altura = roteiro.altura || 920;
-const perfil = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'lousa-chrome-'));
+const perfil = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'ptex-chrome-'));
 const porta = 9300 + Math.floor(Math.random() * 500);
 const chrome = spawn('google-chrome-stable', ['--headless=new', `--remote-debugging-port=${porta}`, `--user-data-dir=${perfil}`,
   `--window-size=${largura},${altura}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars=false', 'about:blank'],

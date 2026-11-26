@@ -14,13 +14,13 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AQUI))
-TMP = tempfile.mkdtemp(prefix='lousa-testes-')
-os.environ['LOUSA_CONFIG'] = os.path.join(TMP, 'config')
-os.environ['LOUSA_CACHE'] = os.path.join(TMP, 'cache')
+TMP = tempfile.mkdtemp(prefix='ptex-testes-')
+os.environ['PHYSICSTEX_CONFIG'] = os.path.join(TMP, 'config')
+os.environ['PHYSICSTEX_CACHE'] = os.path.join(TMP, 'cache')
 
-from lousa import compilacao, modelos, registro, sincronia  # noqa: E402
-from lousa.eventos import Eventos  # noqa: E402
-from lousa.nucleo import Nucleo  # noqa: E402
+from physicstex import compilacao, modelos, registro, sincronia  # noqa: E402
+from physicstex.eventos import Eventos  # noqa: E402
+from physicstex.nucleo import Nucleo  # noqa: E402
 
 TEM_TEX = all(shutil.which(p) for p in ('latexmk', 'pdflatex', 'synctex'))
 

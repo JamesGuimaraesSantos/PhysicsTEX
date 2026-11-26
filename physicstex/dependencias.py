@@ -1,4 +1,4 @@
-"""Verifica o que a Lousa precisa no sistema e instala o que faltar (com permissão).
+"""Verifica o que o PhysicsTEX precisa no sistema e instala o que faltar (com permissão).
 
 A instalação usa o gerenciador de pacotes da distribuição via pkexec, que abre a
 janela de senha do sistema. Nada é instalado sem o usuário clicar em "Instalar".
@@ -69,7 +69,7 @@ def distribuicao():
 
 
 def _tem(tipo, alvo):
-    simulados = {s.strip() for s in os.environ.get('LOUSA_SIMULAR_FALTA', '').split(',') if s.strip()}
+    simulados = {s.strip() for s in os.environ.get('PHYSICSTEX_SIMULAR_FALTA', '').split(',') if s.strip()}
     if alvo in simulados:
         return False
     if tipo == 'prog':
@@ -87,7 +87,7 @@ def verificar():
     pm = gerenciador()
     itens = []
     for ident, descricao, obrigatorio, (tipo, alvo) in ITENS:
-        if os.environ.get('LOUSA_SIMULAR_FALTA') and ident in os.environ['LOUSA_SIMULAR_FALTA'].split(','):
+        if os.environ.get('PHYSICSTEX_SIMULAR_FALTA') and ident in os.environ['PHYSICSTEX_SIMULAR_FALTA'].split(','):
             ok = False
         else:
             ok = _tem(tipo, alvo)
@@ -127,7 +127,7 @@ def instalar(ids, emitir):
         emitir('instalacao', {'estado': 'erro', 'texto': 'Não reconheci o gerenciador de pacotes desta distribuição. '
                                                          'Instale o TeX Live e o latexmk pelo gerenciador do sistema.'})
         return False
-    if os.environ.get('LOUSA_INSTALAR_SECO'):
+    if os.environ.get('PHYSICSTEX_INSTALAR_SECO'):
         cmd = ['echo', '[simulação]'] + cmd
     emitir('instalacao', {'estado': 'iniciada', 'texto': '$ ' + ' '.join(cmd) + '\n'})
     try:

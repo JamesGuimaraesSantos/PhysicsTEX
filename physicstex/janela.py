@@ -1,4 +1,4 @@
-"""Janela GTK 4 + WebKitGTK 6. A interface é a página web/ servida pelo esquema lousa://."""
+"""Janela GTK 4 + WebKitGTK 6. A interface é a página web/ servida pelo esquema physicstex://."""
 import os
 import threading
 import urllib.parse
@@ -16,21 +16,23 @@ from .nucleo import Nucleo  # noqa: E402
 from .roteador import Roteador  # noqa: E402
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
-ORIGEM = 'lousa://app'
+ORIGEM = 'physicstex://app'
 
 
-class Lousa(Gtk.Application):
+class PhysicsTEX(Gtk.Application):
     def __init__(self, captura=None, espera=6000, hash_=''):
         flags = Gio.ApplicationFlags.HANDLES_OPEN
         if captura:
             flags |= Gio.ApplicationFlags.NON_UNIQUE
         super().__init__(application_id=APP_ID + ('.Teste' if captura else ''), flags=flags)
-        GLib.set_application_name('Lousa')
+        GLib.set_application_name('PhysicsTEX')
         self.captura, self.espera, self.hash = captura, espera, hash_
         self.nucleo = None
         self.janela = None
         self.web = None
-        self.alcas = []
+        self.zoom = 1.0
+        self.barra = None
+        self.css = None
         self.pode_fechar = False
         self._fechar_timer = None
         self._abrir = None
@@ -63,32 +65,40 @@ class Lousa(Gtk.Application):
             else:
                 ajustes.set_property('gtk-application-prefer-dark-theme', True)
 
-        janela = Gtk.ApplicationWindow(application=self, title='Lousa')
+        janela = Gtk.ApplicationWindow(application=self, title='PhysicsTEX')
         janela.set_default_size(1480, 920)
         janela.set_icon_name(APP_ID)
+        janela.add_css_class('ptex-janela')
+        self.zoom = float(self.nucleo.cfg.get('escala_interface') or 1.0)
+        self.css = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self._cores_barra({})
+        self.barra = self._criar_barra()
         if not self.nucleo.cfg.get('barra_sistema'):
-            janela.set_titlebar(Gtk.Box())       # sem barra de título: a página desenha tudo
+            janela.set_titlebar(self.barra)
         janela.connect('close-request', self._ao_fechar)
 
         contexto = WebKit.WebContext.get_default()
-        contexto.register_uri_scheme('lousa', self._esquema)
+        contexto.register_uri_scheme('physicstex', self._esquema)
         seg = contexto.get_security_manager()
-        seg.register_uri_scheme_as_secure('lousa')
-        seg.register_uri_scheme_as_cors_enabled('lousa')
+        seg.register_uri_scheme_as_secure('physicstex')
+        seg.register_uri_scheme_as_cors_enabled('physicstex')
 
         web = WebKit.WebView(web_context=contexto)
         fundo = Gdk.RGBA()
         fundo.parse('#16181d')
         web.set_background_color(fundo)
         aj = web.get_settings()
-        aj.set_enable_developer_extras(bool(os.environ.get('LOUSA_DEV')))
+        aj.set_enable_developer_extras(bool(os.environ.get('PHYSICSTEX_DEV')))
         aj.set_enable_back_forward_navigation_gestures(False)
         aj.set_javascript_can_access_clipboard(True)
-        if self.captura or os.environ.get('LOUSA_DEV'):
+        if self.captura or os.environ.get('PHYSICSTEX_DEV'):
             aj.set_enable_write_console_messages_to_stdout(True)
         web.connect('decide-policy', self._politica)
-        web.connect('context-menu', lambda *_a: not os.environ.get('LOUSA_DEV'))
-        web.connect('notify::zoom-level', lambda w, _p: w.get_zoom_level() != 1.0 and w.set_zoom_level(1.0))
+        web.connect('context-menu', lambda *_a: not os.environ.get('PHYSICSTEX_DEV'))
+        web.set_zoom_level(self.zoom)
+        web.connect('notify::zoom-level', lambda w, _p: abs(w.get_zoom_level() - self.zoom) > 1e-3 and w.set_zoom_level(self.zoom))
         pinca = Gtk.GestureZoom()
         pinca.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         pinca.connect('begin', self._pinca_comeca)
@@ -96,10 +106,7 @@ class Lousa(Gtk.Application):
         web.add_controller(pinca)
         self._escala = 1.0
 
-        sobrepor = Gtk.Overlay()
-        sobrepor.set_child(web)
-        self.sobrepor = sobrepor
-        janela.set_child(sobrepor)
+        janela.set_child(web)
         self.janela, self.web = janela, web
 
         web.load_uri(ORIGEM + '/index.html' + ('#' + self.hash if self.hash else ''))
@@ -107,7 +114,7 @@ class Lousa(Gtk.Application):
         if self.captura:
             GLib.timeout_add(self.espera, self._capturar)
 
-    # ------------------------------------------------------------------ esquema lousa://
+    # ------------------------------------------------------------------ esquema physicstex://
     def _esquema(self, pedido):
         uri = pedido.get_uri()
         partes = urllib.parse.urlsplit(uri)
@@ -138,7 +145,7 @@ class Lousa(Gtk.Application):
             resposta.set_content_type(tipo.split(';')[0])
             pedido.finish_with_response(resposta)
         except Exception as erro:  # pedido cancelado (página recarregou)
-            if os.environ.get('LOUSA_DEV'):
+            if os.environ.get('PHYSICSTEX_DEV'):
                 print('esquema:', erro)
         return False
 
@@ -219,33 +226,64 @@ class Lousa(Gtk.Application):
             if self._fechar_timer:
                 GLib.source_remove(self._fechar_timer)
                 self._fechar_timer = None
-        elif acao == 'regioes':
-            self._regioes(dados or [])
         elif acao == 'titulo':
-            j.set_title(dados or 'Lousa')
+            j.set_title(dados or 'PhysicsTEX')
+            self.titulo.set_label(dados or 'PhysicsTEX')
+        elif acao == 'cores':
+            self._cores_barra(dados or {})
+        elif acao == 'zoom':
+            self.zoom = max(0.6, min(2.0, float(dados or 1.0)))
+            self.web.set_zoom_level(self.zoom)
         return {'maximizada': j.is_maximized(), 'tela_cheia': j.is_fullscreen()}
 
-    def _regioes(self, retangulos):
-        """Áreas vazias da interface que servem para arrastar a janela (não há barra de título)."""
-        while len(self.alcas) < len(retangulos):
-            alca = Gtk.WindowHandle()
-            alca.set_halign(Gtk.Align.START)
-            alca.set_valign(Gtk.Align.START)
-            self.sobrepor.add_overlay(alca)
-            self.alcas.append(alca)
-        for i, alca in enumerate(self.alcas):
-            if i < len(retangulos):
-                r = retangulos[i]
-                alca.set_margin_start(max(0, int(r['x'])))
-                alca.set_margin_top(max(0, int(r['y'])))
-                alca.set_size_request(max(1, int(r['w'])), max(1, int(r['h'])))
-                alca.set_visible(r['w'] > 2 and r['h'] > 2)
+    # ------------------------------------------------------------------ barra de título fina
+    def _criar_barra(self):
+        """Barra fina na cor do tema: arrasta a janela, duplo clique maximiza, botões à direita."""
+        alca = Gtk.WindowHandle()
+        alca.add_css_class('ptex-barra')
+        caixa = Gtk.CenterBox()
+        self.titulo = Gtk.Label(label='PhysicsTEX')
+        self.titulo.add_css_class('ptex-titulo')
+        self.titulo.set_ellipsize(3)
+        controles = Gtk.WindowControls(side=Gtk.PackType.END)
+        controles.set_decoration_layout(':minimize,maximize,close')
+        caixa.set_center_widget(self.titulo)
+        caixa.set_end_widget(controles)
+        alca.set_child(caixa)
+        return alca
+
+    def _cores_barra(self, c):
+        fundo = c.get('fundo', '#121418')
+        borda = c.get('borda', '#2a2e37')
+        texto = c.get('texto', '#9aa1ad')
+        css = """
+        windowhandle.ptex-barra, .ptex-barra { min-height: 24px; padding: 0 8px; background: %(fundo)s; border-bottom: 1px solid %(borda)s; box-shadow: none; }
+        .ptex-barra .ptex-titulo { font-size: 11px; color: %(texto)s; opacity: .85; }
+        .ptex-barra windowcontrols { border-spacing: 8px; margin: 0; padding: 0; min-height: 0; }
+        .ptex-barra windowcontrols > button { min-height: 0; min-width: 0; padding: 0; margin: 0; background: none; box-shadow: none; border: none; outline: none; }
+        .ptex-barra windowcontrols > button > image { min-width: 0; min-height: 0; padding: 3px; margin: 0; border-radius: 9999px;
+            -gtk-icon-size: 10px; color: %(texto)s; background: alpha(%(texto)s, 0.16); box-shadow: none; }
+        .ptex-barra windowcontrols > button:hover > image { background: alpha(%(texto)s, 0.32); }
+        .ptex-barra windowcontrols > button.close:hover > image { background: #e5484d; color: #ffffff; }
+        window.ptex-janela { background: %(fundo)s; }
+        """ % {'fundo': fundo, 'borda': borda, 'texto': texto}
+        if hasattr(self.css, 'load_from_string'):
+            self.css.load_from_string(css)
+        else:
+            self.css.load_from_data(css.encode(), -1)
+        ajustes = Gtk.Settings.get_default()
+        if ajustes and 'escuro' in c:
+            if hasattr(Gtk, 'InterfaceColorScheme'):
+                ajustes.set_property('gtk-interface-color-scheme',
+                                     Gtk.InterfaceColorScheme.DARK if c['escuro'] else Gtk.InterfaceColorScheme.LIGHT)
             else:
-                alca.set_visible(False)
+                ajustes.set_property('gtk-application-prefer-dark-theme', bool(c['escuro']))
 
     def decoracao(self, sistema):
         def aplicar():
-            self.janela.set_titlebar(None if sistema else Gtk.Box())
+            if not sistema and self.barra.get_parent():
+                return False
+            self.janela.set_titlebar(None if sistema else self.barra)
             return False
         GLib.idle_add(aplicar)
 
@@ -289,7 +327,7 @@ class Lousa(Gtk.Application):
         self._escala = escala
         ok, x, y = gesto.get_bounding_box_center()
         if ok:
-            self.web.evaluate_javascript('window.lousa && window.lousa.pinca(%.1f, %.1f, %.5f)' % (x, y, fator),
+            self.web.evaluate_javascript('window.ptex && window.ptex.pinca(%.1f, %.1f, %.5f)' % (x / self.zoom, y / self.zoom, fator),
                                          -1, None, None, None, None, None)
 
     # ------------------------------------------------------------------ captura (testes)
@@ -301,6 +339,19 @@ class Lousa(Gtk.Application):
                 print('captura salva em', self.captura)
             except GLib.Error as erro:
                 print('falha na captura:', erro.message)
+            try:   # a barra de título sozinha, para conferir altura e botões
+                b = self.barra
+                print('barra: %dx%d' % (b.get_width(), b.get_height()))
+                pintura = Gtk.WidgetPaintable.new(b)
+                foto = Gtk.Snapshot()
+                pintura.snapshot(foto, b.get_width(), b.get_height())
+                no = foto.to_node()
+                if no:
+                    self.janela.get_renderer().render_texture(no, None).save_to_png(self.captura.replace('.png', '-barra.png'))
+                else:
+                    print('barra sem desenho')
+            except Exception as erro:
+                print('sem captura da barra:', erro)
             self.pode_fechar = True
             self.quit()
 
@@ -310,12 +361,12 @@ class Lousa(Gtk.Application):
 
 def principal(argv):
     import argparse
-    p = argparse.ArgumentParser(prog='lousa', description='Lousa %s — editor de LaTeX' % VERSAO)
+    p = argparse.ArgumentParser(prog='physicstex', description='PhysicsTEX %s — editor de LaTeX' % VERSAO)
     p.add_argument('caminho', nargs='?', help='pasta do projeto ou arquivo .tex')
     p.add_argument('--captura', help=argparse.SUPPRESS)
     p.add_argument('--espera', type=int, default=6000, help=argparse.SUPPRESS)
     p.add_argument('--hash', default='', help=argparse.SUPPRESS)
     op = p.parse_args(argv[1:])
-    app = Lousa(captura=op.captura, espera=op.espera, hash_=op.hash)
+    app = PhysicsTEX(captura=op.captura, espera=op.espera, hash_=op.hash)
     args = [argv[0]] + ([os.path.abspath(op.caminho)] if op.caminho else [])
     return app.run(args)

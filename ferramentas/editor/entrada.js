@@ -1,4 +1,4 @@
-// Tudo o que a Lousa usa do CodeMirror 6, exposto como window.CM.
+// Tudo o que o PhysicsTEX usa do CodeMirror 6, exposto como window.CM.
 export { EditorState, EditorSelection, Compartment, StateEffect, StateField, Prec, RangeSetBuilder, Text, Transaction, Annotation } from '@codemirror/state';
 export { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor,
   rectangularSelection, crosshairCursor, highlightSpecialChars, Decoration, ViewPlugin, WidgetType, gutter, GutterMarker,

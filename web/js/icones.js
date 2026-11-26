@@ -1,6 +1,7 @@
 // Ícones da interface (traço, 24×24, cor do texto) e ícones de arquivo (16×16, coloridos por tipo).
 
 const ui = {
+  inicio: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V19a1 1 0 0 0 1 1h4v-5.5h3V20h4a1 1 0 0 0 1-1V9.5"/>',
   arquivos: '<path d="M14.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
   busca: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   problemas: '<path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/>',
@@ -147,12 +148,5 @@ export function iconePasta(nome, aberta) {
   return `<svg class="ic-arq" viewBox="0 0 16 16" aria-hidden="true">${corpo}${glifo && !aberta ? glifosPasta[glifo] : ''}</svg>`;
 }
 
-// Logotipo: uma lousa com um ∫ em giz.
-export const LOGO = `<svg viewBox="0 0 64 64" class="logo" aria-hidden="true">
-  <defs><linearGradient id="lg-lousa" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f5d50"/><stop offset="1" stop-color="#1d3b34"/></linearGradient></defs>
-  <rect x="4" y="8" width="56" height="42" rx="7" fill="url(#lg-lousa)"/>
-  <rect x="4" y="8" width="56" height="42" rx="7" fill="none" stroke="#c9a46a" stroke-width="3"/>
-  <path d="M37 17c-3.2-1.6-6 .3-6.6 3.6l-3 17.2c-.6 3.3-3.4 5.2-6.4 3.6" fill="none" stroke="#f4f1e6" stroke-width="3.2" stroke-linecap="round"/>
-  <path d="M39 33.5h9M43.5 29v9" stroke="#9fd8b0" stroke-width="2.6" stroke-linecap="round"/>
-  <rect x="22" y="52" width="20" height="4" rx="2" fill="#c9a46a"/>
-</svg>`;
+// Logotipo: o gato de Schrödinger (metade vivo, metade fantasma) numa caixa |ψ⟩. O mesmo desenho é o ícone do app.
+export const LOGO = '<img class="logo" src="img/icone.svg" alt="" draggable="false">';
