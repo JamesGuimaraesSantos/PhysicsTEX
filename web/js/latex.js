@@ -1,5 +1,5 @@
 // LaTeX no editor: realce de sintaxe, dobras e autocompletar (comandos, ambientes, rótulos, citações, arquivos).
-const { StreamLanguage, HighlightStyle, syntaxHighlighting, tags: t, foldService, snippet } = window.CM;
+const { StreamLanguage, HighlightStyle, syntaxHighlighting, tags: t, foldService, snippet, indentService } = window.CM;
 
 // ---------------------------------------------------------------- realce
 const AMB_MAT = /^(equation|align|gather|multline|eqnarray|displaymath|math|flalign|alignat|dmath|dgroup)\*?$/;
@@ -86,7 +86,8 @@ const linguagemLatex = StreamLanguage.define({
     stream.next();
     return estiloArg();
   },
-  languageData: { commentTokens: { line: '%' }, closeBrackets: { brackets: ['(', '[', '{', '$'] } },
+  // ao digitar \end, \] ou } no começo da linha, ela é recuada de novo (volta um nível)
+  languageData: { commentTokens: { line: '%' }, closeBrackets: { brackets: ['(', '[', '{', '$'] }, indentOnInput: /^\s*(?:\\end|\\\]|\})$/ },
 });
 
 export const estiloRealce = HighlightStyle.define([
@@ -110,6 +111,41 @@ export const estiloRealce = HighlightStyle.define([
 ]);
 
 export const latex = [linguagemLatex, syntaxHighlighting(estiloRealce)];
+
+// ---------------------------------------------------------------- recuo automático
+// Profundidade de uma linha = ambientes abertos (\begin…\end, exceto document) + \[ … \] + chaves { } abertas
+// nas linhas anteriores. Linhas que começam com \end, \] ou } voltam um nível. A conta é guardada por documento.
+const RX_SALDO = /\\\\|\\(begin|end)\{([^}]*)\}|\\\[|\\\]|\\[{}]|[{}]/g;
+function saldo(t) {
+  t = t.replace(/(^|[^\\])%.*$/, '$1');
+  let s = 0;
+  for (const m of t.matchAll(RX_SALDO)) {
+    if (m[1]) { if (m[2] !== 'document') s += m[1] === 'begin' ? 1 : -1; }
+    else if (m[0] === '\\[') s++;
+    else if (m[0] === '\\]') s--;
+    else if (m[0] === '{') s++;
+    else if (m[0] === '}') s--;
+  }
+  return s;
+}
+const profundidades = new WeakMap();
+function profundidadeAntes(doc, numero) {
+  let cache = profundidades.get(doc);
+  if (!cache) { cache = [0, 0]; profundidades.set(doc, cache); }    // cache[n] = profundidade no início da linha n
+  for (let n = cache.length; n <= numero; n++) cache[n] = Math.max(0, cache[n - 1] + saldo(doc.line(n - 1).text));
+  return cache[numero];
+}
+export const recuoLatex = indentService.of((ctx, pos) => {
+  const doc = ctx.state.doc;
+  const linha = doc.lineAt(pos);
+  if (linha.number > 30000) return null;
+  let prof = profundidadeAntes(doc, linha.number);
+  // Enter no meio/fim de uma linha: o que vem antes do cursor nessa linha também conta (ex.: \begin{itemize}⏎)
+  if (pos > linha.from) prof = Math.max(0, prof + saldo(doc.sliceString(linha.from, pos)));
+  const depois = ctx.textAfterPos(pos).trimStart();
+  if (/^(\\end\b|\\\]|\})/.test(depois)) prof--;
+  return Math.max(0, prof) * ctx.unit;
+});
 
 // ---------------------------------------------------------------- dobras: \begin…\end e seções
 const NIVEL = { part: 0, chapter: 1, section: 2, subsection: 3, subsubsection: 4, paragraph: 5 };
@@ -265,7 +301,7 @@ function aplicarAmbiente(nome) {
     if (corpo[0] === '[' || corpo[0] === '{') { const i = corpo.indexOf('\n'); args = corpo.slice(0, i); corpo = corpo.slice(i + 1); }
     else if (corpo[0] === '\n') corpo = corpo.slice(1);
     corpo = corpo.replace(/\n$/, '') || '\t${}';
-    snippet(nome + '}' + args + '\n' + corpo + '\n\\end{' + nome + '}${0}')(view, completion, from, depois === '}' ? to + 1 : to);
+    snippet(nome + '}' + args + '\n' + corpo + '\n\\end{' + nome + '}')(view, completion, from, depois === '}' ? to + 1 : to);
   };
 }
 

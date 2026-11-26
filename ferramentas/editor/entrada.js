@@ -4,9 +4,9 @@ export { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLi
   rectangularSelection, crosshairCursor, highlightSpecialChars, Decoration, ViewPlugin, WidgetType, gutter, GutterMarker,
   scrollPastEnd, hoverTooltip, showTooltip, tooltips, placeholder } from '@codemirror/view';
 export { defaultKeymap, history, historyKeymap, indentWithTab, indentMore, indentLess, insertTab, toggleComment,
-  undo, redo, selectLine, cursorLineDown, cursorLineUp, insertNewlineAndIndent } from '@codemirror/commands';
+  undo, redo, selectLine, cursorLineDown, cursorLineUp, insertNewlineAndIndent, indentSelection } from '@codemirror/commands';
 export { StreamLanguage, syntaxHighlighting, HighlightStyle, bracketMatching, indentOnInput, foldGutter, foldKeymap,
-  foldService, indentUnit, codeFolding, foldAll, unfoldAll, syntaxTree, LanguageSupport } from '@codemirror/language';
+  foldService, indentUnit, codeFolding, foldAll, unfoldAll, syntaxTree, LanguageSupport, indentService, getIndentation } from '@codemirror/language';
 export { stex } from '@codemirror/legacy-modes/mode/stex';
 export { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, acceptCompletion, completionStatus,
   startCompletion, closeCompletion, snippetCompletion, snippet, nextSnippetField, prevSnippetField, hasNextSnippetField,

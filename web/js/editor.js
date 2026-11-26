@@ -1,5 +1,5 @@
 // Editor de código: um EditorView do CodeMirror que troca de estado conforme a aba ativa.
-import { latex, dobrasLatex, fonteLatex } from './latex.js';
+import { latex, dobrasLatex, fonteLatex, recuoLatex } from './latex.js';
 import { $ } from './ui.js';
 
 const CM = window.CM;
@@ -86,6 +86,7 @@ export class Editor {
       { key: 'Mod-d', run: CM.selectNextOccurrence, preventDefault: true },
       { key: 'Mod-Alt-j', run: () => { this.app.sincronizarParaPdf(); return true; } },
       { key: 'Mod-Enter', run: () => { this.app.compilar(); return true; } },
+      { key: 'Mod-Shift-i', run: (v) => this.reindentar(v), preventDefault: true },
     ]));
   }
 
@@ -98,7 +99,7 @@ export class Editor {
         this.comp.numeros.of(cfg.numeros_linha === false ? [] : CM.lineNumbers()),
         CM.highlightActiveLineGutter(), CM.highlightSpecialChars(), CM.history(),
         this.comp.dobras.of(this._dobras()),
-        CM.codeFolding({ placeholderText: '…' }), dobrasLatex,
+        CM.codeFolding({ placeholderText: '…' }), dobrasLatex, recuoLatex,
         CM.drawSelection(), CM.dropCursor(), EditorState.allowMultipleSelections.of(true),
         CM.indentOnInput(), latex, CM.bracketMatching(), CM.closeBrackets(),
         this.comp.completar.of(this._completar()),
@@ -263,6 +264,51 @@ export class Editor {
     d.estado = c === this.atual ? this.view.state : d.estado;
     d.salvo = d.estado.doc;
     d.sujo = false;
+  }
+
+  // Refaz o recuo da seleção (ou do arquivo todo, se nada estiver selecionado).
+  reindentar(v = this.view) {
+    const sel = v.state.selection.main;
+    if (!sel.empty) { CM.indentSelection(v); return true; }
+    const l = v.state.doc.lineAt(sel.head);
+    const recuoAntes = /^\s*/.exec(l.text)[0].length, col = sel.head - l.from;
+    v.dispatch({ selection: { anchor: 0, head: v.state.doc.length } });
+    CM.indentSelection(v);
+    const nova = v.state.doc.line(l.number);
+    const recuoDepois = /^\s*/.exec(nova.text)[0].length;
+    v.dispatch({ selection: { anchor: Math.min(nova.to, nova.from + recuoDepois + Math.max(0, col - recuoAntes)) }, scrollIntoView: true });
+    return true;
+  }
+
+  // Insere um comando da barra de comandos. Texto selecionado entra no primeiro lugar do modelo
+  // (ou, se tiver várias linhas, na primeira linha que é só um ${}).
+  inserirModelo(modelo) {
+    const d = this.docs.get(this.atual);
+    if (!d || d.tipo !== 'texto') return false;
+    const v = this.view;
+    const sel = v.state.selection.main;
+    const texto = v.state.sliceDoc(sel.from, sel.to);
+    let tpl = modelo;
+    if (texto) {
+      const linhas = tpl.split('\n');
+      const i = texto.includes('\n') ? linhas.findIndex((l) => /^\t*\$\{\}\s*$/.test(l)) : -1;
+      if (i >= 0) {
+        const tabs = /^\t*/.exec(linhas[i])[0];
+        const base = /^\s*/.exec(texto)[0].length;
+        linhas.splice(i, 1, ...texto.split('\n').map((l) => tabs + l.replace(new RegExp('^\\s{0,' + base + '}'), '').replace(/[{}]/g, (c) => '\\' + c).replace(/\$\{/g, '$\\{')));
+        tpl = linhas.join('\n');
+      } else if (!texto.includes('\n')) {
+        const m = /\$\{(?!0\})(?:\d+:)?((?:\\[{}]|[^{}])*)\}/.exec(tpl);
+        if (m) tpl = tpl.slice(0, m.index) + '${' + texto.replace(/[{}]/g, (c) => '\\' + c) + '}' + tpl.slice(m.index + m[0].length);
+      }
+    }
+    try {
+      CM.snippet(tpl)(v, null, sel.from, sel.to);
+    } catch (e) {
+      v.dispatch(v.state.replaceSelection(modelo.replace(/\$\{(\d+:)?((?:\\[{}]|[^{}])*)\}/g, '$2').replace(/\\([{}])/g, '$1')));
+    }
+    v.focus();
+    return true;
   }
 
   // ------------------------------------------------------------ navegação

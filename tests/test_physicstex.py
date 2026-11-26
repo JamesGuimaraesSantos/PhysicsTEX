@@ -18,7 +18,8 @@ TMP = tempfile.mkdtemp(prefix='ptex-testes-')
 os.environ['PHYSICSTEX_CONFIG'] = os.path.join(TMP, 'config')
 os.environ['PHYSICSTEX_CACHE'] = os.path.join(TMP, 'cache')
 
-from physicstex import compilacao, modelos, registro, sincronia  # noqa: E402
+from physicstex import comandos, compilacao, modelos, registro, sincronia  # noqa: E402
+from physicstex.nucleo import limitar  # noqa: E402
 from physicstex.eventos import Eventos  # noqa: E402
 from physicstex.nucleo import Nucleo  # noqa: E402
 
@@ -166,6 +167,28 @@ class TesteNucleo(unittest.TestCase):
             destino = Path(TMP) / ('modelo-' + m)
             modelos.criar(destino, m, 'Título & 1', 'Eu')
             self.assertIn('\\&', (destino / 'main.tex').read_text())
+
+
+class TesteComandosELimites(unittest.TestCase):
+    def test_restaurar_mantem_os_do_usuario(self):
+        meus = [{'id': 'u:1', 'rotulo': 'x', 'nome': '', 'modelo': 'x'}]
+        lista = comandos.mesclar(meus, [c['id'] for c in comandos.padroes()])
+        self.assertEqual([c['id'] for c in lista], ['u:1'])          # padrões removidos não voltam sozinhos
+        restaurados = comandos.restaurar(lista)
+        self.assertEqual(len(restaurados), len(comandos.padroes()) + 1)
+        self.assertEqual(restaurados[-1]['id'], 'u:1')
+
+    def test_padrao_novo_aparece(self):
+        salvos = comandos.padroes()[:3]
+        self.assertEqual(len(comandos.mesclar(salvos, [])), len(comandos.padroes()))
+
+    def test_limites(self):
+        self.assertEqual(limitar('tamanho_fonte', 99), 28)
+        self.assertEqual(limitar('tamanho_botoes_janela', 3), 16)
+        self.assertEqual(limitar('escala_interface', 3), 1.5)
+        self.assertEqual(limitar('tamanho_arvore', 'auto'), 'auto')
+        self.assertEqual(limitar('largura_texto', 0), 0)
+        self.assertEqual(limitar('autor', 'x'), 'x')
 
 
 @unittest.skipUnless(TEM_TEX, 'precisa de latexmk, pdflatex e synctex')

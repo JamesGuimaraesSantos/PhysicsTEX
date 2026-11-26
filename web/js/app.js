@@ -19,7 +19,9 @@ class App {
     this.estadoCompilacao = null;
     this.raizAtiva = null;
     this.raizes = new Map();
-    this.layout = 'lado';
+    this.layout = 'abas';        // 'abas': código e PDF em abas (cada um ocupa tudo) | 'lado': lado a lado
+    this.verPdf = false;          // no modo abas: a aba do PDF está à frente
+    this.comandos = [];
     this.painel = 'arquivos';
     this.painelAberto = true;
     this.larguraPainel = 268;
@@ -46,9 +48,13 @@ class App {
     this.cfg = ini.cfg;
     this.projetos = ini.projetos;
     this.modelos = ini.modelos;
+    this.comandos = ini.comandos || [];
+    this.limites = ini.limites || {};
     this.janelaNativa = ini.janela_nativa || new URLSearchParams(location.search).has('nativa');
     this.temaSistema = ini.tema_sistema;
     this.aplicarConfig();
+    this.desenharComandos();
+    this.mostrarComandos(!!this.cfg.comandos_visiveis, false);
     escutar(ini.seq);
     paineis.desenharProjetos(this);
     paineis.desenharProblemas(this);
@@ -56,6 +62,7 @@ class App {
     if (!this.projeto) { this.mostrarPainel('arquivos', false); this.mostrarInicio(true); }
     document.body.classList.add('pronto');
     if (ini.dependencias?.falta_obrigatorio) setTimeout(() => config.avisoDependencias(this, ini.dependencias), 400);
+    else if ((ini.cfg.projetos || []).length && this.cfg.novidades_vistas !== this.versao) setTimeout(() => config.novidades(this), 700);
     rpc('pacotes').then(definirPacotes).catch(() => {});
     window.dispatchEvent(new Event('ptex-pronta'));
   }
@@ -66,9 +73,11 @@ class App {
       '[data-painel=projetos]': 'projetos', '#bt-compilar': 'compilar', '#bt-config': 'config',
       '#bt-novo-arquivo': 'novoArquivo', '#bt-nova-pasta': 'novaPasta', '#bt-recolher': 'recolher',
       '#busca-maiusculas': 'maiusculas', '#busca-regex': 'regex',
-      '[data-layout=codigo]': 'soCodigo', '[data-layout=lado]': 'lado', '[data-layout=pdf]': 'soPdf',
+      '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-pdf-cheio': 'soPdf', '#bt-comandos-abas': 'sigma',
+      '#bt-comando-novo': 'mais', '#bt-comandos-gerenciar': 'config', '#bt-comandos-fechar': 'fechar',
+      '#bt-pdf-lado': 'lado', '#bt-pdf-maximizar': 'tela',
       '#bt-zoom-menos': 'menos', '#bt-zoom-mais': 'mais', '#bt-zoom-largura': 'largura', '#bt-zoom-pagina': 'pagina',
-      '#bt-pdf-escuro': 'lua', '#bt-pdf-layout': 'soCodigo',
+      '#bt-pdf-escuro': 'lua',
           };
     for (const [s, n] of Object.entries(pares)) for (const b of $$(s)) b.insertAdjacentHTML('afterbegin', icone(n));
     $('#bt-proj-novo').innerHTML = icone('mais') + 'Novo projeto';
@@ -113,7 +122,8 @@ class App {
     if (this.janelaNativa) {
       const v = getComputedStyle(raiz);
       const cor = (k) => v.getPropertyValue(k).trim();
-      rpc('janela', { acao: 'cores', dados: { fundo: cor('--fundo-3'), borda: cor('--borda'), texto: cor('--texto-2'), escuro } }).catch(() => {});
+      rpc('janela', { acao: 'cores', dados: { fundo: cor('--fundo-3'), borda: cor('--borda'), texto: cor('--texto-2'), destaque: cor('--destaque'),
+        escuro, botoes: this.cfg.tamanho_botoes_janela || 22 } }).catch(() => {});
     }
   }
 
@@ -124,6 +134,9 @@ class App {
     $('#app').classList.toggle('barra-auto', !!this.cfg.barra_auto);
     $('#principal').classList.toggle('pdf-esquerda', this.cfg.pdf_lado === 'esquerda');
     document.body.classList.toggle('sem-animacoes', this.cfg.animacoes === false);
+    $('#app').style.setProperty('--ic-tam', (this.cfg.tamanho_icones || 20) + 'px');
+    $('#bt-comandos-abas').classList.toggle('oculto', this.janelaNativa && !this.cfg.barra_sistema);
+    requestAnimationFrame(() => this._altComandos());
     this.arvore.definirTamanho(this.cfg.tamanho_arvore, this.larguraPainel);
     if (this.inicioVisivel) paineis.desenharInicio(this);
   }
@@ -169,7 +182,9 @@ class App {
     this.arvore.expandidas = new Set(s.expandidas || []);
     this.arvore.marcas = new Map();
     this.arvore.definir(r.arvore, r.principal);
-    this.layout = s.layout || this.layout;
+    // sessões anteriores à 1.2 não tinham o modo abas: começam nele (código ocupando tudo)
+    this.layout = s.v === 2 && s.layout === 'lado' ? 'lado' : 'abas';
+    this.verPdf = s.v === 2 && this.layout === 'abas' && !!s.verPdf;
     this.painel = s.painel || 'arquivos';
     this.painelAberto = s.painelAberto ?? true;
     this.larguraPainel = s.larguraPainel || this.larguraPainel;
@@ -254,6 +269,7 @@ class App {
   }
 
   async ativarAba(c) {
+    if (c === '::pdf') { this.mostrarPdf(); return; }
     if (!this.editor.tem(c)) return this.abrirArquivo(c, { previa: false });
     this.abas.ativa = c;
     this.abas.render();
@@ -263,6 +279,7 @@ class App {
   }
 
   _mostrar(c) {
+    if (this.layout === 'abas' && this.verPdf) { this.verPdf = false; this.aplicarLayout(); }
     this.editor.mostrar(c);
     $('#vazio-editor').classList.add('oculto');
     this.arvore.selecionado = c;
@@ -468,17 +485,20 @@ class App {
   async sincronizarParaCodigo(raiz, pagina, x, y) {
     try {
       const r = await rpc('synctex_editar', { raiz, pagina, x, y });
-      if (this.layout === 'pdf') this.definirLayout('lado');
-      // o código vai para a linha, mas o foco fica no PDF (as setas continuam rolando o PDF)
-      await this.abrirArquivo(r.c, { previa: true, focar: false, linha: r.linha, coluna: r.coluna });
-      this.visor.focar();
+      if (this.layout === 'abas') {
+        // em abas, o código toma o lugar do PDF e recebe o foco
+        await this.abrirArquivo(r.c, { previa: true, focar: true, linha: r.linha, coluna: r.coluna });
+      } else {
+        // lado a lado: o código vai para a linha, mas o foco fica no PDF (as setas continuam rolando o PDF)
+        await this.abrirArquivo(r.c, { previa: true, focar: false, linha: r.linha, coluna: r.coluna });
+        this.visor.focar();
+      }
     } catch (e) { avisar(e.message, 'aviso'); }
   }
 
   async sincronizarParaPdf() {
     const cur = this.editor.cursor();
     if (!cur || cur.c.startsWith('::') || !this.raizAtiva) return;
-    if (this.layout === 'codigo') this.definirLayout('lado');
     // Linhas que de fato viram algo no PDF: \begin{...}, \end{...} e \label sozinhos não contam
     // (o SyncTeX os associa ao parágrafo de cima). Com seleção, usa as linhas selecionadas.
     const est = this.editor.view.state, doc = est.doc, sel = est.selection.main;
@@ -498,28 +518,63 @@ class App {
       const caixas = resultados.flat();
       if (!caixas.length) throw new Error('Esta linha não aparece no PDF.');
       const pagina = caixas[0].pagina;
+      if (this.layout === 'abas') { this.mostrarPdf(); await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); }
+      this.visor.garantirLayout();
       this.visor.destacar(caixas.filter((c) => c.pagina === pagina));
     } catch (e) { avisar(e.message, 'aviso'); }
   }
 
   // ------------------------------------------------------------------ layout e painéis
   definirLayout(l) {
-    this.layout = l;
+    this.layout = l === 'lado' ? 'lado' : 'abas';
+    if (this.layout === 'lado') this.verPdf = false;
     this.aplicarLayout();
     this.salvarSessaoDepois();
+  }
+
+  alternarLado() { this.definirLayout(this.layout === 'lado' ? 'abas' : 'lado'); this.layout === 'lado' ? this.editor.focar() : null; }
+
+  mostrarCodigo() {
+    if (this.layout === 'abas' && this.verPdf) { this.verPdf = false; this.aplicarLayout(); this.salvarSessaoDepois(); }
+    this.editor.focar();
+  }
+
+  mostrarPdf() {
+    if (this.layout === 'abas' && !this.verPdf) { this.verPdf = true; this.aplicarLayout(); this.salvarSessaoDepois(); }
+    this.visor.focar();
+  }
+
+  // PDF ocupando todo o espaço: no lado a lado vira aba; em abas, alterna entre PDF e código
+  pdfCheio() {
+    if (this.layout === 'lado') { this.layout = 'abas'; this.verPdf = true; this.aplicarLayout(); this.visor.focar(); this.salvarSessaoDepois(); }
+    else if (this.verPdf) this.mostrarCodigo();
+    else this.mostrarPdf();
   }
 
   aplicarLayout() {
     this.arvore?.definirTamanho(this.cfg.tamanho_arvore, this.larguraPainel);
     const p = $('#principal');
-    p.classList.toggle('so-codigo', this.layout === 'codigo');
-    p.classList.toggle('so-pdf', this.layout === 'pdf');
-    $$('[data-layout]').forEach((b) => b.classList.toggle('ligado', b.dataset.layout === this.layout));
+    const abas = this.layout === 'abas';
+    p.classList.toggle('modo-abas', abas);
+    p.classList.toggle('modo-lado', !abas);
+    p.classList.toggle('ver-pdf', abas && this.verPdf);
+    $('#bt-lado').classList.toggle('ligado', !abas);
+    $('#bt-lado').title = abas ? 'Código e PDF lado a lado (Ctrl+2)' : 'Voltar ao modo abas: código e PDF ocupando todo o espaço (Ctrl+2)';
+    $('#bt-pdf-cheio').classList.toggle('ligado', abas && this.verPdf);
+    $('#bt-pdf-cheio').title = abas && this.verPdf ? 'Voltar ao código (Ctrl+3)' : 'PDF ocupando todo o espaço (Ctrl+3)';
+    $('#bt-pdf-lado').classList.toggle('ligado', !abas);
+    $('#bt-pdf-maximizar').classList.toggle('oculto', abas);
     $('#lado-codigo').style.flex = `${this.proporcao} 1 0`;
     $('#lado-pdf').style.flex = `${1 - this.proporcao} 1 0`;
     $('#app').style.setProperty('--l-painel', this.painelAberto ? this.larguraPainel + 'px' : '0px');
     $('#app').classList.toggle('painel-fechado', !this.painelAberto);
-    $('#bt-pdf-layout').classList.toggle('oculto', this.layout !== 'pdf');
+    $('#bt-painel').classList.toggle('ligado', this.painelAberto);
+    const chave = this.layout + (this.verPdf ? '+pdf' : '');
+    if (chave !== this._layoutDesenhado) {
+      this._layoutDesenhado = chave;
+      this.abas?.render();
+      requestAnimationFrame(() => { this.editor?.view.requestMeasure(); this.visor?.garantirLayout(); });
+    }
   }
 
   mostrarPainel(nome, aberto = true) {
@@ -538,6 +593,89 @@ class App {
     else this.mostrarPainel(nome, true);
   }
 
+  // ------------------------------------------------------------------ comandos personalizados
+  desenharComandos() {
+    const lista = $('.comandos-lista');
+    lista.innerHTML = '';
+    for (const c of this.comandos) {
+      const mat = /[\u0370-\u03FF\u2070-\u209F\u2100-\u22FF\u27E8\u27E9\u1D00-\u1DBF]/.test(c.rotulo);
+      const b = el(`<button class="comando${mat ? ' mat' : ''}" draggable="true" data-id="${esc(c.id)}" title="${esc(c.nome || c.rotulo)}\n${esc(config.limparModelo(c.modelo))}">${esc(c.rotulo)}</button>`);
+      b.onmousedown = (e) => { if (e.button === 0) e.preventDefault(); };   // não tira o foco do editor
+      b.onclick = () => this.usarComando(c);
+      b.oncontextmenu = (e) => {
+        e.preventDefault();
+        const i = this.comandos.indexOf(c);
+        menu(e.clientX, e.clientY, [
+          { texto: 'Inserir', icone: 'mais', acao: () => this.usarComando(c) },
+          { texto: 'Editar…', icone: 'lapis', acao: () => config.editarComando(this, c) },
+          i > 0 ? { texto: 'Mover para a esquerda', acao: () => this.moverComando(i, i - 1) } : null,
+          i < this.comandos.length - 1 ? { texto: 'Mover para a direita', acao: () => this.moverComando(i, i + 1) } : null,
+          '-',
+          { texto: 'Remover', icone: 'lixeira', perigo: true, acao: () => this.removerComando(c) },
+        ]);
+      };
+      lista.append(b);
+    }
+  }
+
+  usarComando(c) {
+    if (!this.projeto) { avisar('Abra um projeto para inserir comandos.', 'aviso'); return; }
+    if (this.layout === 'abas' && this.verPdf) this.mostrarCodigo();
+    if (!this.editor.inserirModelo(c.modelo)) avisar('Abra um arquivo .tex para inserir o comando.', 'aviso');
+  }
+
+  async salvarComandos(lista) {
+    this.comandos = await rpc('comandos_salvar', { lista });
+    this.desenharComandos();
+  }
+
+  moverComando(de, para) {
+    const lista = [...this.comandos];
+    const [item] = lista.splice(de, 1);
+    lista.splice(para, 0, item);
+    this.salvarComandos(lista);
+  }
+
+  async removerComando(c) {
+    await this.salvarComandos(this.comandos.filter((x) => x !== c));
+    avisar(`"${c.rotulo}" removido.${c.id.startsWith('p:') ? ' Dá para trazer de volta em Configurações → Comandos.' : ''}`, 'info');
+  }
+
+  _arrastarComandos() {
+    const lista = $('.comandos-lista');
+    let origem = null;
+    lista.addEventListener('dragstart', (e) => { const b = e.target.closest('.comando'); if (!b) return; origem = b.dataset.id; b.classList.add('arrastado'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', origem); });
+    lista.addEventListener('dragover', (e) => { if (!origem) return; e.preventDefault(); $$('.solta-antes', lista).forEach((x) => x.classList.remove('solta-antes')); const b = e.target.closest('.comando'); if (b && b.dataset.id !== origem) b.classList.add('solta-antes'); });
+    lista.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (!origem) return;
+      const alvo = e.target.closest('.comando');
+      const de = this.comandos.findIndex((c) => c.id === origem);
+      let para = alvo ? this.comandos.findIndex((c) => c.id === alvo.dataset.id) : this.comandos.length - 1;
+      origem = null;
+      if (de < 0 || para < 0 || de === para) { this.desenharComandos(); return; }
+      if (para > de) para--;
+      this.moverComando(de, para);
+    });
+    lista.addEventListener('dragend', () => { origem = null; this.desenharComandos(); });
+  }
+
+  mostrarComandos(ver, salvar = true) {
+    this.comandosVisiveis = ver;
+    $('#barra-comandos').classList.toggle('oculto', !ver);
+    $('#bt-comandos-abas').classList.toggle('ligado', ver);
+    if (this.janelaNativa) rpc('janela', { acao: 'comandos', dados: ver }).catch(() => {});
+    if (salvar) rpc('config', { valores: { comandos_visiveis: ver } }).then((c) => { this.cfg = c; }).catch(() => {});
+    requestAnimationFrame(() => this._altComandos());
+  }
+
+  alternarComandos() { this.mostrarComandos(!this.comandosVisiveis); }
+
+  _altComandos() {
+    const b = $('#barra-comandos');
+    $('#app').style.setProperty('--alt-comandos', (b.classList.contains('oculto') ? 0 : b.offsetHeight) + 'px');
+  }
+
   // ------------------------------------------------------------------ sessão
   async salvarSessao() {
     if (!this.projeto) return;
@@ -545,6 +683,7 @@ class App {
     if (this.visor.raiz) pdf[this.visor.raiz] = this.visor.posicao();
     const estado = {
       abas: this.abas.lista.filter((a) => !a.c.startsWith('::')).map((a) => ({ c: a.c })),
+      v: 2, verPdf: this.verPdf,
       ativa: this.abas.ativa, expandidas: [...this.arvore.expandidas], layout: this.layout, painel: this.painel,
       painelAberto: this.painelAberto, larguraPainel: this.larguraPainel, proporcao: this.proporcao,
       posicoes: { ...(this._posicoes || {}), ...this.editor.posicoes() }, pdf, raiz: this.raizAtiva,
@@ -577,8 +716,17 @@ class App {
   // ------------------------------------------------------------------ eventos da interface
   _eventosInterface() {
     $$('[data-painel]').forEach((b) => { b.onclick = () => this.alternarPainel(b.dataset.painel); });
-    $$('[data-layout]').forEach((b) => { b.onclick = () => this.definirLayout(b.dataset.layout); });
-    $('#bt-pdf-layout').onclick = () => this.definirLayout('lado');
+    $('#bt-lado').onclick = () => this.alternarLado();
+    $('#bt-pdf-cheio').onclick = () => this.pdfCheio();
+    $('#bt-pdf-lado').onclick = () => this.alternarLado();
+    $('#bt-pdf-maximizar').onclick = () => this.pdfCheio();
+    $('#bt-painel').onclick = () => this.alternarPainel();
+    $('#bt-comandos-abas').onclick = () => this.alternarComandos();
+    $('#bt-comandos-fechar').onclick = () => this.mostrarComandos(false);
+    $('#bt-comando-novo').onclick = () => config.editarComando(this, null);
+    $('#bt-comandos-gerenciar').onclick = () => config.abrirConfiguracoes(this, 'comandos');
+    $('.comandos-lista').addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+    this._arrastarComandos();
     $('#bt-config').onclick = () => config.abrirConfiguracoes(this);
     $('#bt-inicio').onclick = () => this.mostrarInicio(!this.inicioVisivel);
     $('#bt-compilar').onclick = () => {
@@ -680,7 +828,11 @@ class App {
       const c = this.abas.vizinha(passo);
       if (c) this.ativarAba(c);
     }
-    else if (k === '1' || k === '2' || k === '3') { pare(); this.definirLayout({ 1: 'codigo', 2: 'lado', 3: 'pdf' }[k]); }
+    else if (k === '1') { pare(); if (this.layout === 'lado') this.definirLayout('abas'); this.mostrarCodigo(); }
+    else if (k === '2') { pare(); this.alternarLado(); }
+    else if (k === '3') { pare(); this.pdfCheio(); }
+    else if (k === 'c' && e.altKey) { pare(); this.alternarComandos(); }
+    else if (k === 'g' && !e.shiftKey && !e.altKey && ($('#lado-pdf').contains(document.activeElement) || (this.layout === 'abas' && this.verPdf))) { pare(); this.visor.focarPagina(); }
     else if (k === ',') { pare(); config.abrirConfiguracoes(this); }
     else if (k === 'q') { pare(); rpc('janela', { acao: 'fechar' }).catch(() => {}); }
     else if (k === 'h' && e.shiftKey) { pare(); this.mostrarInicio(!this.inicioVisivel); }
@@ -712,6 +864,7 @@ class App {
     ouvir('dependencias', () => {});
     ouvir('pedido_fechar', () => this._pedidoFechar());
     window.ptex = this;
+    this.alternarComandos = this.alternarComandos.bind(this);
     this.pinca = (x, y, f) => { const r = $('#lado-pdf').getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) this.visor.zoomEm(f, x, y); };
   }
 

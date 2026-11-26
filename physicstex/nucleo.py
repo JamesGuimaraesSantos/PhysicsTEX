@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, compilacao, dependencias, locais, modelos, sincronia
+from . import VERSAO, comandos, compilacao, dependencias, locais, modelos, sincronia
 from .eventos import Eventos
 
 PADRAO = {
@@ -51,13 +51,43 @@ PADRAO = {
     'mostrar_dobras': True,
     'largura_texto': 0,               # 0 = sem limite; senão, colunas
     'pdf_cor': 'normal',              # normal | escuro | sepia
-    'pdf_barra': 'mouse',             # mouse | sempre | nunca
+    'pdf_barra': 'sempre',            # sempre (fixa no topo do PDF) | mouse (aparece no topo ao passar o mouse) | nunca
+    'novidades_vistas': '',
+    'versao_config': 2,
     'pdf_zoom': 'largura',            # largura | pagina
     'ao_abrir': 'ultimo',             # ultimo | inicio
+    'tamanho_botoes_janela': 22,      # px dos botões minimizar/maximizar/fechar
+    'tamanho_icones': 20,             # px dos ícones das barras
+    'comandos': None,                 # None = só os padrões (physicstex/comandos.py)
+    'comandos_removidos': [],
+    'comandos_visiveis': False,
     'autor': '',
     'projetos': [],
     'ultimo_projeto': None,
 }
+
+# Limites dos ajustes de tamanho: fora deles o layout quebra.
+LIMITES = {
+    'tamanho_fonte': (10, 28), 'altura_linha': (1.2, 2.4), 'escala_interface': (0.8, 1.5), 'recuo': (2, 8),
+    'tamanho_arvore': (11, 22), 'tamanho_botoes_janela': (16, 32), 'tamanho_icones': (16, 26), 'largura_texto': (60, 160),
+}
+
+
+def limitar(chave, valor):
+    if chave not in LIMITES:
+        return valor
+    if chave == 'tamanho_arvore' and valor == 'auto':
+        return valor
+    if chave == 'largura_texto' and not valor:
+        return 0
+    minimo, maximo = LIMITES[chave]
+    try:
+        v = float(valor)
+    except (TypeError, ValueError):
+        return PADRAO[chave]
+    v = max(minimo, min(maximo, v))
+    return int(round(v)) if isinstance(minimo, int) else round(v, 2)
+
 
 OCULTAR_PASTAS = {'.git', '__pycache__', 'node_modules', '.vscode', '.idea', '.physicstex'}
 AUXILIARES = ('.aux', '.log', '.fls', '.fdb_latexmk', '.synctex.gz', '.synctex', '.synctex(busy)', '.out', '.toc',
@@ -99,10 +129,19 @@ class Nucleo:
     # ------------------------------------------------------------------ config
     def _carregar_cfg(self):
         cfg = dict(PADRAO)
+        salvo = {}
         try:
-            cfg.update(json.loads(self._cfg_arquivo.read_text(encoding='utf-8')))
+            salvo = json.loads(self._cfg_arquivo.read_text(encoding='utf-8'))
+            cfg.update(salvo)
         except (OSError, ValueError):
             pass
+        if salvo and salvo.get('versao_config', 1) < 2:   # vindo da 1.0/1.1: a barra do PDF agora fica fixa no topo
+            if salvo.get('pdf_barra', 'mouse') == 'mouse':
+                cfg['pdf_barra'] = 'sempre'
+            cfg['versao_config'] = 2
+        for k in LIMITES:
+            if k in cfg:
+                cfg[k] = limitar(k, cfg[k])
         if cfg.get('pdf_escuro') and cfg.get('pdf_cor', 'normal') == 'normal':   # opção da 1.0
             cfg['pdf_cor'] = 'escuro'
             cfg['pdf_escuro'] = False
@@ -188,15 +227,42 @@ class Nucleo:
             'versao': VERSAO, 'cfg': self.cfg, 'projetos': self.rpc_projetos(), 'seq': self.eventos.seq,
             'abrir': abrir, 'modelos': modelos.listar(), 'janela_nativa': self.ui is not None,
             'tema_sistema': self.ui.tema_sistema() if self.ui else None,
-            'dependencias': self.rpc_dependencias(),
+            'dependencias': self.rpc_dependencias(), 'comandos': self.rpc_comandos(), 'limites': LIMITES,
         }
+
+    # ------------------------------------------------------------------ comandos personalizados
+    def rpc_comandos(self):
+        return comandos.mesclar(self.cfg.get('comandos'), self.cfg.get('comandos_removidos'))
+
+    def rpc_comandos_salvar(self, lista):
+        lista = [{'id': str(c['id']), 'rotulo': str(c.get('rotulo') or c.get('nome') or '?')[:40],
+                  'nome': str(c.get('nome') or '')[:120], 'modelo': str(c.get('modelo') or '')} for c in (lista or []) if c.get('id')]
+        ids = {c['id'] for c in lista}
+        removidos = set(self.cfg.get('comandos_removidos') or [])
+        for c in comandos.padroes():
+            if c['id'] not in ids:
+                removidos.add(c['id'])
+            else:
+                removidos.discard(c['id'])
+        with self.lock:
+            self.cfg['comandos'] = lista
+            self.cfg['comandos_removidos'] = sorted(removidos)
+            self._salvar_cfg()
+        return self.rpc_comandos()
+
+    def rpc_comandos_restaurar(self):
+        with self.lock:
+            self.cfg['comandos'] = comandos.restaurar(self.cfg.get('comandos'))
+            self.cfg['comandos_removidos'] = []
+            self._salvar_cfg()
+        return self.rpc_comandos()
 
     def rpc_config(self, valores):
         proibidas = {'projetos', 'ultimo_projeto'}
         with self.lock:
             for k, v in (valores or {}).items():
-                if k in PADRAO and k not in proibidas:
-                    self.cfg[k] = v
+                if k in PADRAO and k not in proibidas | {'comandos', 'comandos_removidos'}:
+                    self.cfg[k] = limitar(k, v)
             self._salvar_cfg()
         if self.ui and 'barra_sistema' in (valores or {}):
             self.ui.decoracao(bool(self.cfg['barra_sistema']))

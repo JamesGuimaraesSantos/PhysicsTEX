@@ -61,23 +61,38 @@ export class Abas {
   }
 
   vizinha(passo) {
-    if (!this.lista.length) return null;
-    const i = this.lista.findIndex((a) => a.c === this.ativa);
-    return this.lista[(i + passo + this.lista.length) % this.lista.length].c;
+    const ids = (this.comPdf ? ['::pdf'] : []).concat(this.lista.map((a) => a.c));
+    if (!ids.length) return null;
+    const atual = this.comPdf && this.app.verPdf ? '::pdf' : this.ativa;
+    const i = ids.indexOf(atual);
+    return ids[(i + passo + ids.length) % ids.length];
   }
+
+  get comPdf() { return this.app.layout === 'abas' && !!this.app.projeto; }
 
   render() {
     const nomes = new Map();
     for (const a of this.lista) { const n = nomeDe(a.c); nomes.set(n, (nomes.get(n) || 0) + 1); }
     const probs = this.app.editor.problemas;
     this.el.innerHTML = '';
+    if (this.comPdf) {
+      // a aba do PDF: fica sempre na frente e não fecha
+      const raiz = this.app.raizAtiva || this.app.projeto?.principal || 'main.tex';
+      const nomePdf = nomeDe(raiz).replace(/\.tex$/i, '') + '.pdf';
+      const est = this.app.estadoCompilacao?.estado;
+      const estado = est === 'iniciada' || est === 'rodando' ? 'rodando' : est === 'erro' ? 'erro' : '';
+      const aba = el(`<div class="aba aba-pdf${this.app.verPdf ? ' ativa' : ''}" title="PDF de ${esc(raiz)} (Ctrl+3)">
+        ${iconeArquivo('x.pdf')}<span class="nome">${esc(nomePdf)}</span><span class="estado ${estado}"></span></div>`);
+      aba.addEventListener('click', () => this.app.mostrarPdf());
+      this.el.append(aba);
+    }
     for (const a of this.lista) {
       const doc = this.app.editor.doc(a.c);
       const especial = ROTULOS_ESPECIAIS[a.c];
       const nome = especial || nomeDe(a.c);
       const dica = !especial && nomes.get(nome) > 1 ? pastaDe(a.c) || './' : '';
       const temErro = (probs.get(a.c) || []).some((p) => p.tipo === 'erro');
-      const aba = el(`<div class="aba${a.c === this.ativa ? ' ativa' : ''}${a.previa ? ' previa' : ''}${doc?.sujo ? ' suja' : ''}${temErro ? ' erro' : ''}" data-c="${esc(a.c)}" draggable="true" title="${esc(especial || a.c)}">
+      const aba = el(`<div class="aba${a.c === this.ativa && !(this.comPdf && this.app.verPdf) ? ' ativa' : ''}${a.previa ? ' previa' : ''}${doc?.sujo ? ' suja' : ''}${temErro ? ' erro' : ''}" data-c="${esc(a.c)}" draggable="true" title="${esc(especial || a.c)}">
         ${especial ? icone('registro') : iconeArquivo(nome, a.c === this.app.projeto?.principal)}
         <span class="nome">${esc(nome)}</span>${dica ? `<span class="dica">${esc(dica)}</span>` : ''}
         <button class="fecha" title="Fechar (Ctrl+W)">${icone('fechar')}</button></div>`);

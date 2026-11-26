@@ -59,47 +59,65 @@
       </div>
       <div class="vista-corpo" id="lista-projetos"></div>
     </section>
+    <div id="divisor-painel"></div>
   </aside>
 
+  <div id="barra-comandos" class="oculto">
+    <div class="comandos-lista"></div>
+    <div class="comandos-acoes">
+      <button class="bt-mini" id="bt-comando-novo" title="Novo comando"></button>
+      <button class="bt-mini" id="bt-comandos-gerenciar" title="Gerenciar comandos (Configurações → Comandos)"></button>
+      <button class="bt-mini" id="bt-comandos-fechar" title="Esconder a barra de comandos (Ctrl+Alt+C)"></button>
+    </div>
+  </div>
+
   <main id="principal">
-    <section id="lado-codigo">
-      <div id="abas">
-        <div class="lista-abas"></div>
-        <div class="abas-espaco"></div>
-        <div class="abas-acoes">
-          <button class="bt-mini" data-layout="codigo" title="Só o código (Ctrl+1)"></button>
-          <button class="bt-mini" data-layout="lado" title="Código e PDF lado a lado (Ctrl+2)"></button>
-          <button class="bt-mini" data-layout="pdf" title="Só o PDF (Ctrl+3)"></button>
+    <div id="abas">
+      <button class="bt-mini bt-abas-lado" id="bt-painel" title="Mostrar/esconder os arquivos (Ctrl+B)"></button>
+      <div class="lista-abas"></div>
+      <div class="abas-espaco"></div>
+      <div class="abas-acoes">
+        <button class="bt-mini" id="bt-comandos-abas" title="Barra de comandos (Ctrl+Alt+C)"></button>
+        <button class="bt-mini" id="bt-lado" title="Código e PDF lado a lado (Ctrl+2)"></button>
+        <button class="bt-mini" id="bt-pdf-cheio" title="PDF ocupando todo o espaço (Ctrl+3)"></button>
+      </div>
+    </div>
+    <div id="area">
+      <section id="lado-codigo">
+        <div id="editor-area">
+          <div id="editor"></div>
+          <div id="imagem-vista" class="oculto"></div>
+          <div id="vazio-editor" class="oculto"></div>
         </div>
-      </div>
-      <div id="editor-area">
-        <div id="editor"></div>
-        <div id="imagem-vista" class="oculto"></div>
-        <div id="vazio-editor" class="oculto"></div>
-      </div>
-    </section>
-    <div id="divisor-pdf"></div>
-    <section id="lado-pdf" class="sem-pdf">
-      <div id="pdf-progresso"></div>
-      <div id="pdf-rolagem"><div id="pdf-paginas"></div></div>
-      <div id="pdf-pagina-indicador"></div>
-      <div id="pdf-desatualizado" class="oculto"><span class="ponto"></span><span>Com erros — mostrando o último PDF bom</span></div>
-      <div id="pdf-vazio"><div><div class="grande">O PDF aparece aqui</div><div>Salve com <kbd>Ctrl</kbd>+<kbd>S</kbd> para compilar.</div></div></div>
-      <div id="pdf-barra">
-        <button class="bt-mini" id="bt-zoom-menos" title="Diminuir"></button>
-        <button class="valor" id="pdf-zoom-valor" title="100% / ajustar à largura">100%</button>
-        <button class="bt-mini" id="bt-zoom-mais" title="Aumentar"></button>
-        <button class="bt-mini" id="bt-zoom-largura" title="Ajustar à largura"></button>
-        <button class="bt-mini" id="bt-zoom-pagina" title="Página inteira"></button>
-        <span class="sep"></span>
-        <button class="valor" id="pdf-paginacao" title="Ir para a página"><span id="pdf-pagina-atual">1</span> / <span id="pdf-pagina-total">–</span></button>
-        <span class="sep"></span>
-        <button class="bt-mini" id="bt-pdf-escuro" title="PDF escuro"></button>
-        <button class="bt-mini" id="bt-pdf-layout" title="Mostrar o código (Ctrl+2)"></button>
-      </div>
-    </section>
+      </section>
+      <div id="divisor-pdf"></div>
+      <section id="lado-pdf" class="sem-pdf">
+        <div id="pdf-progresso"></div>
+        <div id="pdf-barra">
+          <div class="grupo">
+            <button class="bt-mini" id="bt-zoom-menos" title="Diminuir (−)"></button>
+            <button class="valor" id="pdf-zoom-valor" title="100% / ajustar à largura">100%</button>
+            <button class="bt-mini" id="bt-zoom-mais" title="Aumentar (+)"></button>
+            <button class="bt-mini" id="bt-zoom-largura" title="Ajustar à largura"></button>
+            <button class="bt-mini" id="bt-zoom-pagina" title="Página inteira"></button>
+          </div>
+          <span class="esp"></span>
+          <label class="pagina-campo" title="Digite a página e aperte Enter (Ctrl+G)"><span>Página</span>
+            <input id="pdf-pagina-entrada" inputmode="numeric" autocomplete="off" spellcheck="false" value="1"><span>de <b id="pdf-pagina-total">–</b></span></label>
+          <span class="esp"></span>
+          <div class="grupo">
+            <button class="bt-mini" id="bt-pdf-escuro" title="Cores do PDF: normal, escuro, sépia"></button>
+            <button class="bt-mini" id="bt-pdf-lado" title="Lado a lado com o código (Ctrl+2)"></button>
+            <button class="bt-mini" id="bt-pdf-maximizar" title="PDF ocupando todo o espaço (Ctrl+3)"></button>
+          </div>
+        </div>
+        <div id="pdf-rolagem"><div id="pdf-paginas"></div></div>
+        <div id="pdf-pagina-indicador"></div>
+        <div id="pdf-desatualizado" class="oculto"><span class="ponto"></span><span>Com erros — mostrando o último PDF bom</span></div>
+        <div id="pdf-vazio"><div><div class="grande">O PDF aparece aqui</div><div>Salve com <kbd>Ctrl</kbd>+<kbd>S</kbd> para compilar.</div></div></div>
+      </section>
+    </div>
   </main>
-  <div id="divisor-painel"></div>
   <div id="inicio" class="oculto"></div>
 </div>
 <div id="camada-modal"></div>

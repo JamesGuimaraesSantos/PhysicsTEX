@@ -6,20 +6,25 @@ Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S*
 
 **A ideia é ser minimalista:** na tela ficam só o código `.tex` e o PDF. Todo o resto está a um atalho de distância, e o programa incentiva o uso dos atalhos.
 
-![PhysicsTEX no tema Grafite](docs/captura-escura.png)
+![O código ocupando a tela, com a barra de comandos aberta](docs/captura-escura.png)
+
+![A aba do PDF, com a barra de zoom e página no topo](docs/captura-pdf.png)
+
+![Lado a lado, no tema Catppuccin Latte com o PDF em sépia](docs/captura-clara.png)
 
 ![Tela inicial com os projetos](docs/captura-inicio.png)
 
-![PhysicsTEX no tema Catppuccin Latte, com o PDF em sépia](docs/captura-clara.png)
-
 ## O que tem
 
-- **Código e PDF lado a lado**, ou só o código, ou só o PDF (**Ctrl+1**, **Ctrl+2**, **Ctrl+3**). Arraste o divisor para mudar a proporção. O PDF pode ficar à direita ou à esquerda.
+- **Código e PDF em abas:** o código ocupa todo o espaço e o PDF é a primeira aba (**Ctrl+3** alterna). Se precisar, **lado a lado** (**Ctrl+2**, ou o botão de duas colunas no canto das abas); arraste o divisor para mudar a proporção. O PDF pode ficar à direita ou à esquerda.
 - **Compila a cada salvamento.** O Ctrl+S salva todos os arquivos alterados e roda o `latexmk`. Os arquivos temporários (`.aux`, `.log`…) ficam fora do projeto, em `~/.cache/physicstex`, e na pasta vai só o PDF.
 - **Erros que levam ao lugar certo.** O painel Problemas mostra arquivo, linha e uma explicação em português dos erros mais comuns. Um clique abre o arquivo na linha do erro.
 - **PDF ↔ código (SyncTeX).** Um clique no PDF leva o código para a linha certa, e o foco continua no PDF, então as setas rolam o PDF. **Ctrl+Alt+J** faz o caminho inverso e destaca no PDF a linha do cursor ou o ambiente selecionado (uma equação inteira, por exemplo).
+- **Barra do PDF no topo:** zoom, cores (normal, escuro, sépia), lado a lado e **Página [ ] de N**, onde você digita a página e aperta Enter (**Ctrl+G**).
 - **PDF pelo teclado:** clique nele e use ↑ ↓, PageUp/PageDown, Home/End; ← e → pulam de página.
-- **Árvore de arquivos** com ícone próprio para cada tipo (`.tex`, `.bib`, `.sty`, imagens, PDF…) e pastas especiais. O tamanho das letras e ícones acompanha a largura da barra lateral (ou é fixo, como preferir). Dá para criar, renomear (F2), mover arrastando e mandar para a lixeira.
+- **Barra de comandos para físicos** (botão **∑ Comandos** na barra de cima, ou **Ctrl+Alt+C**). Ela traz ket/bra/braket, valor esperado, comutador, derivadas parciais e funcionais, integrais (inclusive de caminho), tensores, Christoffel, equação com `\label` ou sem número (`equation*`), `align`, figura, tabela, matriz, casos e seção com rótulo. Um clique insere no cursor; com texto selecionado, ele entra no lugar certo. Dá para criar, editar, remover e reordenar comandos, e **restaurar os padrões** sem perder os seus.
+- **Recuo automático:** depois de `\begin{…}` e de `{` a linha nova já entra recuada; `\end{…}` volta sozinho. **Ctrl+Shift+I** refaz o recuo da seleção ou do arquivo.
+- **Árvore de arquivos** (botão no começo das abas ou **Ctrl+B** para esconder) com ícone próprio para cada tipo (`.tex`, `.bib`, `.sty`, imagens, PDF…) e pastas especiais. O tamanho das letras e ícones acompanha a largura da barra lateral (ou é fixo, como preferir). Dá para criar, renomear (F2), mover arrastando e mandar para a lixeira.
 - **Abas como no Code OSS:** prévia em itálico, duplo clique fixa, botão do meio fecha, arrastar reordena.
 - **Autocompletar com Tab:** comandos (inclusive os seus `\newcommand`), ambientes com o `\end` automático, rótulos em `\ref`/`\eqref` (mostrando a fórmula), citações em `\cite` (com título e autor do `.bib`), arquivos e pacotes.
 - **Tela limpa:** uma barra de título fina na cor do tema (arraste para mover, duplo clique para maximizar) e uma barra de ícones à esquerda, que pode se esconder sozinha.
@@ -27,7 +32,7 @@ Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S*
 - **15 temas:** Grafite, Lousa, Meia-noite, Nord, Dracula, Gruvbox, Catppuccin, Tokyo Night, Solarized e Rosé Pine (escuros), além de Claro, Papel, Catppuccin Latte, Gruvbox Claro e Solarized Claro. Também há modo "sistema".
 - **Personalização:**
   - cor de destaque;
-  - tamanho da interface (80–150%) e tamanho dos arquivos;
+  - tamanhos com mínimo e máximo, para não quebrar a tela: interface (80–150%), botões da janela (16–32 px), ícones das barras (16–26 px), arquivos da barra lateral (11–22 px ou automático), letra do editor (10–28 px);
   - fonte, tamanho e altura da linha do editor;
   - largura máxima do texto;
   - chaves coloridas por nível;
@@ -69,7 +74,10 @@ O instalador conhece `pacman` (Arch), `apt` (Debian/Ubuntu), `dnf` (Fedora) e `z
 | Tela inicial | Ctrl+Shift+H |
 | Barra lateral | Ctrl+B |
 | Arquivos · Problemas · Projetos | Ctrl+Shift+E · M · O |
-| Só código · lado a lado · só PDF | Ctrl+1 · 2 · 3 |
+| Código em tela cheia · lado a lado · PDF em tela cheia | Ctrl+1 · Ctrl+2 · Ctrl+3 |
+| Digitar a página do PDF | Ctrl+G |
+| Barra de comandos | Ctrl+Alt+C |
+| Refazer o recuo | Ctrl+Shift+I |
 | Código → PDF | Ctrl+Alt+J |
 | Rolar o PDF (depois de clicar nele) | ↑ ↓ PageUp PageDown · ← → página |
 | Fechar aba · próxima aba | Ctrl+W · Ctrl+Tab |

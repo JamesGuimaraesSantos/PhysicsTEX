@@ -73,6 +73,7 @@ class PhysicsTEX(Gtk.Application):
         self.css = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self._cores = {'botoes': self.nucleo.cfg.get('tamanho_botoes_janela', 22)}
         self._cores_barra({})
         self.barra = self._criar_barra()
         if not self.nucleo.cfg.get('barra_sistema'):
@@ -113,6 +114,8 @@ class PhysicsTEX(Gtk.Application):
         janela.present()
         if self.captura:
             GLib.timeout_add(self.espera, self._capturar)
+            if os.environ.get('PHYSICSTEX_TESTE_COMANDOS'):      # teste: aperta o botão "∑ Comandos" da barra
+                GLib.timeout_add(max(500, self.espera - 2500), lambda: self.bt_comandos.emit('clicked') and False)
 
     # ------------------------------------------------------------------ esquema physicstex://
     def _esquema(self, pedido):
@@ -231,6 +234,8 @@ class PhysicsTEX(Gtk.Application):
             self.titulo.set_label(dados or 'PhysicsTEX')
         elif acao == 'cores':
             self._cores_barra(dados or {})
+        elif acao == 'comandos':
+            (self.bt_comandos.add_css_class if dados else self.bt_comandos.remove_css_class)('ativo')
         elif acao == 'zoom':
             self.zoom = max(0.6, min(2.0, float(dados or 1.0)))
             self.web.set_zoom_level(self.zoom)
@@ -247,26 +252,48 @@ class PhysicsTEX(Gtk.Application):
         self.titulo.set_ellipsize(3)
         controles = Gtk.WindowControls(side=Gtk.PackType.END)
         controles.set_decoration_layout(':minimize,maximize,close')
+        # botão que mostra/esconde a barra de comandos personalizados (fica na página)
+        self.bt_comandos = Gtk.Button()
+        rotulo = Gtk.Label(label='∑  Comandos')
+        self.bt_comandos.set_child(rotulo)
+        self.bt_comandos.add_css_class('ptex-bt-comandos')
+        self.bt_comandos.set_focusable(False)          # o foco continua no editor
+        self.bt_comandos.set_focus_on_click(False)
+        self.bt_comandos.set_tooltip_text('Mostrar/esconder a barra de comandos (Ctrl+Alt+C)')
+        self.bt_comandos.connect('clicked', lambda _b: self.web.evaluate_javascript(
+            'window.ptex && window.ptex.alternarComandos()', -1, None, None, None, None, None))
+        caixa.set_start_widget(self.bt_comandos)
         caixa.set_center_widget(self.titulo)
         caixa.set_end_widget(controles)
         alca.set_child(caixa)
         return alca
 
     def _cores_barra(self, c):
+        self._cores.update({k: v for k, v in c.items() if v not in (None, '')})
+        c = self._cores
         fundo = c.get('fundo', '#121418')
         borda = c.get('borda', '#2a2e37')
         texto = c.get('texto', '#9aa1ad')
+        destaque = c.get('destaque', '#6cb6ff')
+        tam = max(16, min(32, int(c.get('botoes') or 22)))      # diâmetro dos botões da janela
+        icone = max(8, round(tam * 0.5))
+        pad = max(2, (tam - icone) // 2)
         css = """
-        windowhandle.ptex-barra, .ptex-barra { min-height: 24px; padding: 0 8px; background: %(fundo)s; border-bottom: 1px solid %(borda)s; box-shadow: none; }
-        .ptex-barra .ptex-titulo { font-size: 11px; color: %(texto)s; opacity: .85; }
-        .ptex-barra windowcontrols { border-spacing: 8px; margin: 0; padding: 0; min-height: 0; }
+        windowhandle.ptex-barra, .ptex-barra { min-height: %(altura)dpx; padding: 0 8px; background: %(fundo)s; border-bottom: 1px solid %(borda)s; box-shadow: none; }
+        .ptex-barra .ptex-titulo { font-size: %(fonte)dpx; color: %(texto)s; opacity: .85; }
+        .ptex-barra windowcontrols { border-spacing: %(espaco)dpx; margin: 0; padding: 0; min-height: 0; }
         .ptex-barra windowcontrols > button { min-height: 0; min-width: 0; padding: 0; margin: 0; background: none; box-shadow: none; border: none; outline: none; }
-        .ptex-barra windowcontrols > button > image { min-width: 0; min-height: 0; padding: 3px; margin: 0; border-radius: 9999px;
-            -gtk-icon-size: 10px; color: %(texto)s; background: alpha(%(texto)s, 0.16); box-shadow: none; }
+        .ptex-barra windowcontrols > button > image { min-width: 0; min-height: 0; padding: %(pad)dpx; margin: 0; border-radius: 9999px;
+            -gtk-icon-size: %(icone)dpx; color: %(texto)s; background: alpha(%(texto)s, 0.16); box-shadow: none; }
         .ptex-barra windowcontrols > button:hover > image { background: alpha(%(texto)s, 0.32); }
         .ptex-barra windowcontrols > button.close:hover > image { background: #e5484d; color: #ffffff; }
+        .ptex-barra button.ptex-bt-comandos { min-height: 0; min-width: 0; padding: 1px 10px; margin: 0; border-radius: 9999px; border: none; box-shadow: none;
+            background: alpha(%(texto)s, 0.12); color: %(texto)s; font-size: %(fonte)dpx; font-weight: 600; }
+        .ptex-barra button.ptex-bt-comandos:hover { background: alpha(%(texto)s, 0.26); }
+        .ptex-barra button.ptex-bt-comandos.ativo { background: %(destaque)s; color: %(fundo)s; }
         window.ptex-janela { background: %(fundo)s; }
-        """ % {'fundo': fundo, 'borda': borda, 'texto': texto}
+        """ % {'fundo': fundo, 'borda': borda, 'texto': texto, 'destaque': destaque, 'pad': pad, 'icone': icone,
+               'altura': tam + 8, 'espaco': max(6, tam // 3), 'fonte': max(11, min(14, round(tam * 0.5)))}
         if hasattr(self.css, 'load_from_string'):
             self.css.load_from_string(css)
         else:

@@ -1,5 +1,17 @@
 # Mudanças
 
+## 1.2 — 2026-11-26
+
+- **O PDF virou uma aba.** O padrão agora é o código ocupando todo o espaço, com o PDF como primeira aba (Ctrl+3 alterna). O lado a lado ficou opcional (Ctrl+2 ou o botão no canto das abas). Há também um botão para o PDF ocupar todo o espaço.
+- **Barra do PDF no topo**, sempre visível: zoom, cores, lado a lado e um campo **Página [ ] de N** para digitar a página (Ctrl+G).
+- Botão para esconder/mostrar os arquivos no começo da linha das abas.
+- **Barra de comandos para físicos**, aberta pelo botão "∑ Comandos" na barra de cima (ou Ctrl+Alt+C). São 35 comandos prontos: Dirac, derivadas, integrais, tensores, equação com `\label` e sem número, `align`, figura, tabela, matriz… Dá para criar, editar, remover e reordenar, e restaurar os padrões sem perder os seus.
+- **Recuo automático** (`\begin…\end`, chaves, `\[ \]`) e Ctrl+Shift+I para refazer o recuo.
+- Botões da janela maiores e configuráveis. Todos os tamanhos agora têm mínimo e máximo (controles deslizantes) e o núcleo também respeita esses limites.
+- Janela de novidades (uma vez por versão) dizendo onde fica cada coisa nova.
+- Correção: o autocompletar de `\begin{…}` deixava o cursor depois do `\end` em vez de dentro do ambiente.
+- A numeração de versões passa a ter dois números (1.2, 1.3…).
+
 ## 1.1.0 — 2026-11-26
 
 - O app passou a se chamar **PhysicsTEX** (antes: Lousa). A configuração antiga é migrada sozinha.

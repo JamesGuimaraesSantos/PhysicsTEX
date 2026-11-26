@@ -1,6 +1,6 @@
 // Configurações, novo projeto e instalação de dependências.
 import { icone, LOGO } from './icones.js';
-import { $, $$, el, esc, modal, fimModal, avisar } from './ui.js';
+import { $, $$, el, esc, modal, fimModal, avisar, confirmar } from './ui.js';
 import { rpc, ouvir } from './ponte.js';
 
 export const TEMAS = {
@@ -28,8 +28,10 @@ export const DESTAQUES = [
 
 export const ATALHOS = [
   ['Salvar e compilar', 'Ctrl+S'], ['Compilar sem salvar', 'Ctrl+Enter'], ['Abrir arquivo do projeto', 'Ctrl+P'],
-  ['Buscar no arquivo / substituir', 'Ctrl+F / Ctrl+H'], ['Buscar no projeto', 'Ctrl+Shift+F'], ['Mostrar/esconder a barra lateral', 'Ctrl+B'],
-  ['Arquivos · Problemas · Projetos', 'Ctrl+Shift+E · M · O'], ['Só código · lado a lado · só PDF', 'Ctrl+1 · 2 · 3'],
+  ['Buscar no arquivo / substituir', 'Ctrl+F / Ctrl+H'], ['Buscar no projeto', 'Ctrl+Shift+F'], ['Mostrar/esconder os arquivos (barra lateral)', 'Ctrl+B'],
+  ['Arquivos · Problemas · Projetos', 'Ctrl+Shift+E · M · O'], ['Código em tela cheia', 'Ctrl+1'], ['Lado a lado (liga/desliga)', 'Ctrl+2'],
+  ['PDF em tela cheia (de novo: volta ao código)', 'Ctrl+3'], ['Barra de comandos', 'Ctrl+Alt+C'], ['Digitar a página do PDF', 'Ctrl+G'],
+  ['Refazer o recuo (seleção ou arquivo)', 'Ctrl+Shift+I'],
   ['Ir do código para o PDF', 'Ctrl+Alt+J'], ['Ir do PDF para o código', 'clique no PDF'], ['Fechar aba', 'Ctrl+W'],
   ['Próxima / anterior aba', 'Ctrl+Tab / Ctrl+Shift+Tab'], ['Aceitar sugestão', 'Tab'], ['Pedir sugestões', 'Ctrl+Espaço'],
   ['Tela inicial', 'Ctrl+Shift+H'], ['Rolar o PDF (clique nele antes)', '↑ ↓ PageUp PageDown'], ['Página anterior / próxima do PDF', '← →'],
@@ -50,7 +52,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
   const cfg = app.cfg;
   const secoes = [
     ['aparencia', 'Aparência', 'lua'], ['editor', 'Editor', 'soCodigo'], ['compilacao', 'Compilação', 'compilar'],
-    ['pdf', 'PDF', 'soPdf'], ['interface', 'Interface', 'lado'], ['dependencias', 'Dependências', 'baixar'],
+    ['pdf', 'PDF', 'soPdf'], ['interface', 'Interface', 'lado'], ['comandos', 'Comandos', 'sigma'], ['dependencias', 'Dependências', 'baixar'],
     ['atalhos', 'Atalhos', 'teclado'], ['sobre', 'Sobre', 'info'],
   ];
   const raiz = el(`<div class="config">
@@ -75,6 +77,30 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
     $('select', o).onchange = (e) => { const v = opcoes.find(([x]) => String(x) === e.target.value)[0]; salvar({ [k]: v }); };
     return o;
   };
+  const deslizante = (k, titulo, desc, { passo = 1, formato = (v) => v, auto = null, zero = null } = {}) => {
+    const [min, max] = (app.limites || {})[k] || [0, 100];
+    const atual = app.cfg[k];
+    const ehAuto = auto && atual === 'auto';
+    const ehZero = zero && !atual;
+    const v = ehAuto || ehZero ? (zero ? min : (auto?.padrao ?? min)) : +atual;
+    const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div>
+      <div class="deslizante">${auto || zero ? `<label class="auto"><input type="checkbox"${ehAuto || ehZero ? ' checked' : ''}>${auto ? 'Automático' : zero}</label>` : ''}
+      <span class="limite">${formato(min)}</span><input type="range" min="${min}" max="${max}" step="${passo}" value="${v}"${ehAuto || ehZero ? ' disabled' : ''}>
+      <span class="limite">${formato(max)}</span><span class="valor-atual">${ehAuto ? 'auto' : ehZero ? '—' : formato(v)}</span></div></div>`);
+    const faixa = $('input[type=range]', o), mostra = $('.valor-atual', o), caixa = $('input[type=checkbox]', o);
+    let tempo;
+    faixa.addEventListener('input', () => {
+      mostra.textContent = formato(+faixa.value);
+      clearTimeout(tempo);
+      tempo = setTimeout(() => app.mudarConfig({ [k]: +faixa.value }), 120);
+    });
+    if (caixa) caixa.addEventListener('change', () => {
+      faixa.disabled = caixa.checked;
+      mostra.textContent = caixa.checked ? (auto ? 'auto' : '—') : formato(+faixa.value);
+      app.mudarConfig({ [k]: caixa.checked ? (auto ? 'auto' : 0) : +faixa.value });
+    });
+    return o;
+  };
   const numero = (k, titulo, desc, min, max, passo = 1) => {
     const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div><input type="number" min="${min}" max="${max}" step="${passo}" value="${app.cfg[k]}"></div>`);
     $('input', o).onchange = (e) => { const v = Math.max(min, Math.min(max, +e.target.value)); salvar({ [k]: v }); };
@@ -96,6 +122,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
     atual = s;
     $$('.config-nav button', raiz).forEach((b) => b.classList.toggle('ativo', b.dataset.s === s));
     corpo.innerHTML = '';
+    corpo.scrollTop = 0;
     const h = (t) => corpo.append(el(`<h3>${t}</h3>`));
     if (s === 'aparencia') {
       h('Modo');
@@ -113,22 +140,25 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
       }
       corpo.append(cores);
       h('Tamanhos');
-      corpo.append(lista('escala_interface', 'Tamanho da interface', 'Aumenta ou diminui tudo (barras, painéis, editor e PDF).', [[0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.1, '110%'], [1.2, '120%'], [1.35, '135%'], [1.5, '150%']]));
-      corpo.append(lista('tamanho_arvore', 'Tamanho dos arquivos na barra lateral', '"Automático" cresce junto com a largura do painel. Com a barra lateral em foco, Ctrl+= e Ctrl+- também mudam.', [['auto', 'Automático'], [12, 'Pequeno'], [13, 'Normal'], [15, 'Médio'], [17, 'Grande'], [20, 'Enorme']]));
+      corpo.append(el('<p style="color:var(--texto-3);font-size:12px;margin:0 0 4px">Cada tamanho tem um mínimo e um máximo que não quebram a tela.</p>'));
+      corpo.append(deslizante('escala_interface', 'Tamanho da interface', 'Aumenta ou diminui tudo (barras, painéis, editor e PDF).', { passo: 0.05, formato: (v) => Math.round(v * 100) + '%' }));
+      corpo.append(deslizante('tamanho_botoes_janela', 'Botões da janela', 'Minimizar, maximizar e fechar, na barra fina de cima.', { formato: (v) => v + ' px' }));
+      corpo.append(deslizante('tamanho_icones', 'Ícones e botões das barras', 'Barra de ícones, abas, barra do PDF e barra de comandos.', { formato: (v) => v + ' px' }));
+      corpo.append(deslizante('tamanho_arvore', 'Arquivos na barra lateral', 'Em "Automático", crescem junto com a largura da barra. Com a barra lateral em foco, Ctrl+= e Ctrl+- também mudam.', { auto: { padrao: 13 }, formato: (v) => v + ' px' }));
       h('Movimento');
       corpo.append(chave('animacoes', 'Animações', 'Transições suaves ao abrir painéis, menus e diálogos.'));
     } else if (s === 'editor') {
       h('Texto');
       corpo.append(lista('fonte_editor', 'Fonte', 'A JetBrains Mono vem junto com o PhysicsTEX.', [['JetBrains Mono', 'JetBrains Mono'], ['DejaVu Sans Mono', 'DejaVu Sans Mono'], ['Adwaita Mono', 'Adwaita Mono'], ['Liberation Mono', 'Liberation Mono'], ['monospace', 'Monoespaçada do sistema']]));
-      corpo.append(numero('tamanho_fonte', 'Tamanho da letra', 'Também com Ctrl+= e Ctrl+-.', 10, 28));
-      corpo.append(numero('altura_linha', 'Altura da linha', '', 1.2, 2.4, 0.1));
+      corpo.append(deslizante('tamanho_fonte', 'Tamanho da letra', 'Também com Ctrl+= e Ctrl+-.', { formato: (v) => v + ' px' }));
+      corpo.append(deslizante('altura_linha', 'Altura da linha', '', { passo: 0.1, formato: (v) => (+v).toFixed(1).replace('.', ',') }));
       corpo.append(chave('quebra_linha', 'Quebrar linhas longas', 'Parágrafos inteiros ficam visíveis sem rolar para o lado.'));
-      corpo.append(lista('largura_texto', 'Largura máxima do texto', 'Limita o comprimento das linhas, bom para ler parágrafos longos.', [[0, 'Sem limite'], [70, '70 colunas'], [80, '80 colunas'], [100, '100 colunas'], [120, '120 colunas']]));
+      corpo.append(deslizante('largura_texto', 'Largura máxima do texto', 'Limita o comprimento das linhas, bom para ler parágrafos longos.', { passo: 5, zero: 'Sem limite', formato: (v) => v + ' col' }));
       corpo.append(chave('numeros_linha', 'Números de linha'));
       corpo.append(chave('linha_atual', 'Realçar a linha do cursor'));
       corpo.append(chave('chaves_coloridas', 'Chaves coloridas', 'Cada nível de { } e [ ] ganha uma cor: fica fácil achar a chave que falta.'));
       corpo.append(chave('mostrar_dobras', 'Setas para dobrar ambientes e seções', 'Aparecem ao lado dos números de linha quando o mouse passa.'));
-      corpo.append(escolha('recuo', 'Recuo', 'Espaços inseridos pelo Tab.', [[2, '2'], [4, '4'], [8, '8']]));
+      corpo.append(escolha('recuo', 'Recuo', 'Espaços por nível. O recuo é automático: depois de \\begin{…} e de { a linha nova já entra recuada, e \\end{…} volta sozinho. Ctrl+Shift+I refaz o recuo da seleção ou do arquivo.', [[2, '2'], [4, '4'], [8, '8']]));
       h('Cursor');
       corpo.append(escolha('cursor', 'Formato', '', [['linha', 'Linha'], ['bloco', 'Bloco'], ['sublinhado', 'Sublinhado']]));
       corpo.append(chave('cursor_pisca', 'Cursor piscando'));
@@ -155,7 +185,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
       h('Leitura');
       corpo.append(escolha('pdf_cor', 'Cores das páginas', 'Só muda a tela, nunca o arquivo. Também no botão da lua na barra do PDF.', [['normal', 'Normal'], ['escuro', 'Escuro'], ['sepia', 'Sépia']]));
       corpo.append(escolha('pdf_zoom', 'Zoom ao abrir', '', [['largura', 'Largura da página'], ['pagina', 'Página inteira']]));
-      corpo.append(escolha('pdf_barra', 'Barra de zoom do PDF', 'Clique no PDF e use as setas, PageUp/PageDown, Home/End; as setas para os lados pulam de página.', [['mouse', 'Ao passar o mouse'], ['sempre', 'Sempre'], ['nunca', 'Nunca']]));
+      corpo.append(escolha('pdf_barra', 'Barra do PDF (zoom, página, cores)', 'Fica no topo do PDF. Clique no PDF e use as setas, PageUp/PageDown, Home/End; as setas para os lados pulam de página; Ctrl+G digita a página.', [['sempre', 'Sempre visível'], ['mouse', 'Ao passar o mouse'], ['nunca', 'Escondida']]));
       corpo.append(escolha('pdf_lado', 'Lado do PDF', '', [['direita', 'Direita'], ['esquerda', 'Esquerda']]));
     } else if (s === 'interface') {
       h('Barras');
@@ -170,6 +200,34 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
     } else if (s === 'dependencias') {
       corpo.append(el('<div style="color:var(--texto-3);font-size:12px;margin:2px 0 8px">Verificando…</div>'));
       rpc('dependencias', { novamente: true }).then((d) => { if (atual === 'dependencias') { corpo.innerHTML = ''; corpo.append(listaDependencias(app, d, true)); } });
+    } else if (s === 'comandos') {
+      h('Barra de comandos');
+      const ver = el(`<div class="opcao"><div class="txt"><b>Mostrar a barra de comandos</b><span>Também pelo botão "∑ Comandos" na barra de cima, ou Ctrl+Alt+C.</span></div><button class="chave${app.comandosVisiveis ? ' ligada' : ''}" role="switch"></button></div>`);
+      $('.chave', ver).onclick = () => { app.alternarComandos(); desenhar('comandos'); };
+      corpo.append(ver);
+      h('Comandos');
+      corpo.append(el('<p style="color:var(--texto-3);font-size:12px;margin:0">Clique num comando da barra para inseri-lo no cursor; com texto selecionado, ele entra no primeiro lugar do comando. Arraste os botões na barra para mudar a ordem; o botão direito edita ou remove.</p>'));
+      const lista = el('<div class="lista-comandos"></div>');
+      for (const c of app.comandos) {
+        const item = el(`<div class="item-comando"><div class="rot">${esc(c.rotulo)}</div><div><div class="nome-cmd">${esc(c.nome || '')}${c.id.startsWith('u:') ? ' · <i>seu</i>' : ''}</div><div class="cod">${esc(limparModelo(c.modelo).replace(/\n\s*/g, ' ⏎ '))}</div></div>
+          <div class="acoes-cmd"><button class="bt-mini" title="Editar">${icone('lapis')}</button><button class="bt-mini" title="Remover">${icone('lixeira')}</button></div></div>`);
+        const [bEd, bRm] = $$('button', item);
+        bEd.onclick = async () => { await editarComando(app, c); desenhar('comandos'); };
+        bRm.onclick = async () => { await app.removerComando(c); desenhar('comandos'); };
+        lista.append(item);
+      }
+      corpo.append(lista);
+      const acoes = el(`<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="botao primario">${icone('mais')}Novo comando</button><button class="botao">${icone('atualizar')}Restaurar comandos padrão</button></div>`);
+      const [bNovo, bRest] = $$('button', acoes);
+      bNovo.onclick = async () => { await editarComando(app, null); desenhar('comandos'); };
+      bRest.onclick = async () => {
+        if (!(await confirmar('Restaurar comandos padrão?', 'Os comandos padrão voltam ao original (inclusive os que você removeu). <b>Os comandos que você criou continuam lá.</b>', { sim: 'Restaurar' }))) { abrirConfiguracoes(app, 'comandos'); return; }
+        app.comandos = await rpc('comandos_restaurar');
+        app.desenharComandos();
+        avisar('Comandos padrão restaurados.', 'ok');
+        abrirConfiguracoes(app, 'comandos');
+      };
+      corpo.append(acoes);
     } else if (s === 'atalhos') {
       h('Teclado');
       corpo.append(el(`<div class="lista-atalhos">${ATALHOS.map(([a, k]) => `<span>${a}</span><span>${k.split(' ').map((p) => /^[·/]$/.test(p) ? p : `<kbd>${esc(p)}</kbd>`).join(' ')}</span>`).join('')}</div>`));
@@ -184,11 +242,69 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
         para escolher o que fica na tela (a lista completa está em <b>Atalhos</b>).</p>
         <p>Por dentro: compila com <b>latexmk</b>, desenha o PDF com <b>pdf.js</b>, liga PDF e código com <b>SyncTeX</b> e edita
         com <b>CodeMirror</b>. O ícone é o gato de Schrödinger: metade vivo, metade fantasma, dentro da caixa |ψ⟩. Licença MIT.</p></div>`));
+      const bNov = el(`<button class="botao" style="margin-top:8px">${icone('info')}Ver as novidades desta versão</button>`);
+      bNov.onclick = () => novidades(app);
+      corpo.append(bNov);
     }
   };
   $$('.config-nav button', raiz).forEach((b) => { b.onclick = () => desenhar(b.dataset.s); });
   desenhar(secao);
   await modal({ corpo: raiz, classe: 'largo' });
+}
+
+// LaTeX que o comando gera (sem as marcas ${…} dos lugares do Tab)
+export const limparModelo = (m) => m.replace(/\$\{(\d+:)?((?:\\[{}]|[^{}])*)\}/g, '$2').replace(/\\([{}])/g, '$1');
+
+// ---------------------------------------------------------------- novidades da versão (aparece uma vez)
+export async function novidades(app) {
+  const item = (ic, titulo, texto) => `<div style="display:flex;gap:12px;margin:12px 0;align-items:flex-start">
+    <span style="flex:none;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--destaque-suave);color:var(--destaque)">${icone(ic)}</span>
+    <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
+  const corpo = el(`<div>
+    <p>Onde fica cada coisa nova:</p>
+    ${item('soPdf', 'O PDF virou uma aba', 'O código ocupa a tela toda. O PDF é a primeira aba (<b>main.pdf</b>); <kbd>Ctrl</kbd>+<kbd>3</kbd> alterna entre PDF e código. Para lado a lado: botão de duas colunas no canto direito das abas, ou <kbd>Ctrl</kbd>+<kbd>2</kbd>.')}
+    ${item('pagina', 'Barra do PDF no topo', 'Zoom, cores e <b>Página [ ] de N</b>: digite o número e aperte Enter (ou <kbd>Ctrl</kbd>+<kbd>G</kbd>).')}
+    ${item('painel', 'Esconder os arquivos', 'Botão no começo da linha das abas, ou <kbd>Ctrl</kbd>+<kbd>B</kbd>.')}
+    ${item('sigma', 'Barra de comandos', 'Botão <b>∑ Comandos</b> na barra de cima (ou <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>). Clique insere no cursor; botão direito edita ou remove; em Configurações → Comandos dá para criar e restaurar os padrões.')}
+    ${item('recuo', 'Recuo automático', 'Depois de \\begin{…} a linha nova já entra recuada. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> refaz o recuo da seleção ou do arquivo.')}
+    ${item('config', 'Tamanhos com mínimo e máximo', 'Configurações → Aparência: botões da janela, ícones, interface e arquivos.')}
+    <p style="color:var(--texto-3);font-size:12px">Todos os atalhos: Configurações → Atalhos. Esta janela aparece de novo em Configurações → Sobre.</p>
+  </div>`);
+  await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
+  if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });
+}
+
+// ---------------------------------------------------------------- editar/criar comando
+export async function editarComando(app, c) {
+  const novo = !c;
+  const corpo = el(`<div>
+    <div class="campo"><label>Texto do botão</label><input type="text" id="cmd-rotulo" autofocus value="${esc(c?.rotulo || '')}" placeholder="Ex.: |ψ⟩, eq*, Figura"></div>
+    <div class="campo"><label>Descrição (aparece ao passar o mouse)</label><input type="text" id="cmd-nome" value="${esc(c?.nome || '')}" placeholder="Ex.: Ket com psi"></div>
+    <div class="campo"><label>Código LaTeX</label><textarea id="cmd-modelo" spellcheck="false" placeholder="\\ket{\${\\psi}}">${esc(c?.modelo || '')}</textarea>
+      <div class="ajuda-campo">Use <code>\${}</code> onde o Tab deve parar e <code>\${texto}</code> para um lugar com texto sugerido (o Tab passa por eles na ordem em que aparecem).
+      Texto selecionado no editor entra no primeiro lugar. Tab nesta caixa insere um recuo.</div></div>
+  </div>`);
+  const area = $('#cmd-modelo', corpo);
+  area.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') { e.preventDefault(); const i = area.selectionStart; area.setRangeText('\t', i, area.selectionEnd, 'end'); }
+    e.stopPropagation();
+  });
+  const ok = await modal({
+    titulo: novo ? 'Novo comando' : 'Editar comando', corpo,
+    botoes: [{ texto: 'Cancelar', valor: false }, {
+      texto: novo ? 'Criar' : 'Salvar', classe: 'primario', acao: async (m) => {
+        const rotulo = $('#cmd-rotulo', corpo).value.trim(), modelo = area.value;
+        if (!rotulo || !modelo.trim()) { avisar('Preencha o texto do botão e o código.', 'aviso'); return false; }
+        const item = { id: c?.id || 'u:' + Date.now().toString(36), rotulo, nome: $('#cmd-nome', corpo).value.trim(), modelo };
+        const lista = novo ? [...app.comandos, item] : app.comandos.map((x) => (x === c ? item : x));
+        await app.salvarComandos(lista);
+        m._fim(true);
+        return false;
+      },
+    }],
+  });
+  if (ok) avisar(novo ? 'Comando criado: ele já está na barra.' : 'Comando atualizado.', 'ok');
+  return ok;
 }
 
 // ---------------------------------------------------------------- dependências

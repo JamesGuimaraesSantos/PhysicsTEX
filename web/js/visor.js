@@ -84,16 +84,22 @@ export class Visor {
       }
       Object.assign(p, { w: t.w, h: t.h, pag: t.pagina, versao: -1 });
     });
+    let topo = topoAntes;
     if (outraRaiz) {
       const pos = this.posicoes[raiz];
       this.zoom = pos?.zoom ?? (this.cfg.pdf_zoom || this.zoom);
-      this._layout();
-      this.rolagem.scrollTop = pos ? pos.topo : 0;
-    } else {
-      this._layout();
-      this.rolagem.scrollTop = topoAntes;
-      this.rolagem.scrollLeft = esqAntes;
+      topo = pos ? pos.topo : 0;
+    } else if (this._pendente) topo = this._pendente.topo;
+    if (!this.rolagem.clientWidth) {
+      this._pendente = { topo };
+      $('#pdf-pagina-total').textContent = this.paginas.length;
+      if (velho) setTimeout(() => destruir(velho), 1500);
+      return true;
     }
+    this._pendente = null;
+    this._layout();
+    this.rolagem.scrollTop = topo;
+    if (!outraRaiz) this.rolagem.scrollLeft = esqAntes;
     this._renderizarVisiveis();
     this._atualizarIndicador(false);
     if (velho) setTimeout(() => destruir(velho), 1500);
@@ -133,7 +139,20 @@ export class Visor {
     $('#pdf-zoom-valor').textContent = Math.round(this.escala * 100) + '%';
   }
 
+  // desenha o que ficou pendente enquanto o PDF estava escondido
+  garantirLayout() {
+    if (!this._pendente || !this.rolagem.clientWidth || !this.paginas.length) return;
+    const topo = this._pendente.topo;
+    this._pendente = null;
+    this._layout();
+    this.rolagem.scrollTop = topo;
+    this._renderizarVisiveis();
+    this._atualizarIndicador(false);
+  }
+
   _aoRedimensionar() {
+    if (this._pendente) { this.garantirLayout(); return; }
+    if (!this.rolagem.clientWidth) return;
     if (!this.paginas.length || typeof this.zoom === 'number') return;
     const antes = this.escala;
     const centro = (this.rolagem.scrollTop + this.rolagem.clientHeight / 2) / Math.max(1, this.rolagem.scrollHeight);
@@ -168,6 +187,7 @@ export class Visor {
 
   // ------------------------------------------------------------ desenho
   _renderizarVisiveis() {
+    if (!this.rolagem.clientHeight || this._pendente) return;
     const vis = this._visiveis();
     const set = new Set(vis);
     vis.forEach((i) => this._renderizar(i));
@@ -221,7 +241,8 @@ export class Visor {
   _atualizarIndicador(mostrar) {
     if (!this.paginas.length) return;
     const n = this.paginaAtual() + 1;
-    $('#pdf-pagina-atual').textContent = n;
+    const campo = $('#pdf-pagina-entrada');
+    if (document.activeElement !== campo) campo.value = n;
     $('#pdf-pagina-total').textContent = this.paginas.length;
     const ind = $('#pdf-pagina-indicador');
     ind.textContent = `${n} / ${this.paginas.length}`;
@@ -237,6 +258,7 @@ export class Visor {
     const r = this.rolagem, h = r.clientHeight;
     const passo = { ArrowDown: 70, ArrowUp: -70, PageDown: h * 0.9, PageUp: -h * 0.9, ' ': e.shiftKey ? -h * 0.9 : h * 0.9 }[e.key];
     if (passo !== undefined) { r.scrollBy({ top: passo, behavior: Math.abs(passo) > 100 ? 'smooth' : 'auto' }); e.preventDefault(); return; }
+    if (e.key === 'g' || e.key === 'G') { this.focarPagina(); e.preventDefault(); return; }
     if (e.key === 'Home') { r.scrollTo({ top: 0 }); e.preventDefault(); }
     else if (e.key === 'End') { r.scrollTo({ top: r.scrollHeight }); e.preventDefault(); }
     else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -250,6 +272,15 @@ export class Visor {
   }
 
   focar() { this.rolagem.focus({ preventScroll: true }); }
+
+  // Ctrl+G: digitar a página
+  focarPagina() {
+    if (!this.paginas.length) return;
+    const campo = $('#pdf-pagina-entrada');
+    $('#pdf-barra').classList.add('fixa');
+    campo.focus();
+    campo.select();
+  }
 
   // ------------------------------------------------------------ zoom
   definirZoom(z, ancora = null) {
@@ -323,11 +354,13 @@ export class Visor {
 
   irParaPagina(n) {
     const p = this.paginas[n - 1];
-    if (p) this.rolagem.scrollTo({ top: p.div.offsetTop - MARGEM, behavior: 'smooth' });
+    if (!p) return;
+    const longe = Math.abs(p.div.offsetTop - this.rolagem.scrollTop) > this.rolagem.clientHeight * 6;
+    this.rolagem.scrollTo({ top: p.div.offsetTop - MARGEM, behavior: longe ? 'auto' : 'smooth' });
   }
 
   // ------------------------------------------------------------ estado
-  posicao() { return { topo: this.rolagem.scrollTop, zoom: this.zoom }; }
+  posicao() { return { topo: this._pendente ? this._pendente.topo : this.rolagem.scrollTop, zoom: this.zoom }; }
   restaurar(raiz, pos) { if (raiz && pos) this.posicoes[raiz] = pos; }
 
   aplicarConfig() {
@@ -335,8 +368,10 @@ export class Visor {
     this.lado.classList.toggle('pdf-escuro', cor === 'escuro');
     this.lado.classList.toggle('pdf-sepia', cor === 'sepia');
     this.lado.classList.toggle('clique-ativo', (this.cfg.clique_pdf || 'simples') === 'simples');
-    this.lado.classList.toggle('barra-sempre', this.cfg.pdf_barra === 'sempre');
-    this.lado.classList.toggle('barra-nunca', this.cfg.pdf_barra === 'nunca');
+    const barra = this.cfg.pdf_barra || 'sempre';
+    this.lado.classList.toggle('barra-sempre', barra === 'sempre');
+    this.lado.classList.toggle('barra-mouse', barra === 'mouse');
+    this.lado.classList.toggle('barra-nunca', barra === 'nunca');
     $('#bt-pdf-escuro').classList.toggle('ligado', cor !== 'normal');
     $('#bt-pdf-escuro').title = { normal: 'PDF: cores normais (clique para escuro)', escuro: 'PDF: escuro (clique para sépia)', sepia: 'PDF: sépia (clique para normal)' }[cor];
     if (!this.doc && this.cfg.pdf_zoom) this.zoom = this.cfg.pdf_zoom;
@@ -361,10 +396,17 @@ export class Visor {
       const prox = { normal: 'escuro', escuro: 'sepia', sepia: 'normal' }[this.cfg.pdf_cor || 'normal'];
       this.app.mudarConfig({ pdf_cor: prox });
     };
-    $('#pdf-paginacao').onclick = async () => {
-      const { perguntar } = await import('./ui.js');
-      const n = await perguntar('Ir para a página', `Página (1–${this.paginas.length})`, String(this.paginaAtual() + 1));
-      if (n && +n >= 1) this.irParaPagina(Math.min(+n, this.paginas.length));
-    };
+    const campo = $('#pdf-pagina-entrada');
+    campo.addEventListener('focus', () => { barra.classList.add('fixa'); campo.select(); });
+    campo.addEventListener('blur', () => { barra.classList.remove('fixa'); campo.value = this.paginaAtual() + 1; });
+    campo.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        const n = parseInt(campo.value, 10);
+        if (n >= 1) this.irParaPagina(Math.min(n, this.paginas.length));
+        this.focar();
+        e.preventDefault();
+      } else if (e.key === 'Escape') { this.focar(); e.preventDefault(); }
+    });
   }
 }
