@@ -3,7 +3,7 @@
 // "Clicável" liga o clique na revisão ao código LaTeX (SyncTeX da própria cópia). "Salvar PDF" grava um PDF com
 // anotações de verdade (e, se ligado nas configurações, uma página final listando as notas).
 // Coordenadas guardadas em pontos do PDF (origem embaixo à esquerda); a página começa em 0.
-import { $, $$, el, esc, avisar, confirmar, menu, debounce } from './ui.js';
+import { $, $$, el, esc, avisar, confirmar, menu, debounce, modal } from './ui.js';
 import { rpc } from './ponte.js';
 import { icone } from './icones.js';
 
@@ -21,6 +21,9 @@ const FERRAMENTAS = [
 ];
 const TAM_NOTA = 20, TAM_TEXTO = 11, LARG_CANETA = 1.6;
 const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// marca já corrigida pelo Claude fica apagada; a que ele não conseguiu fica com um contorno
+const estadoCls = (it) => (it.estado === 'feito' ? ' rev-feito' : it.estado === 'pendente' ? ' rev-pendente' : '');
+const NOMES = { nota: 'Nota', texto: 'Texto escrito', marca: 'Marca-texto', caneta: 'Caneta' };
 
 export class Revisao {
   constructor(app) {
@@ -40,6 +43,9 @@ export class Revisao {
 
   get visor() { return this.app.visor; }
   get ativa() { return this.visor.raiz === '::revisao'; }
+  // a revisão pode ser desligada nas configurações: some o botão, a aba e as ferramentas (as marcas ficam guardadas)
+  get ligada() { return this.app.cfg.revisao_ativa !== false; }
+  get disponivel() { return this.ligada && !!this.info.existe; }
   podeClicar() { return this.clicavel && !this.ferramenta; }
 
   async carregarInfo() {
@@ -87,12 +93,14 @@ export class Revisao {
       <div class="rev-cores"></div>
       <button class="bt-mini" id="bt-rev-desfazer" title="Desfazer (Ctrl+Z)">${icone('desfazer')}</button>
       <span class="esp"></span>
+      <button class="rev-ferr" id="bt-rev-claude" title="Corrigir com o Claude: ele corrige no código o que você marcou (você confere a lista antes)">${icone('assistente')}<span>Corrigir com o Claude</span></button>
       <button class="rev-ferr" id="bt-rev-clicavel">${icone('clicavel')}<span>Clicável</span></button>
       <button class="botao primario" id="bt-rev-salvar">${icone('salvar')}Salvar PDF</button>
       <button class="bt-mini" id="bt-rev-mais" title="Mais opções da revisão">${icone('maisOpcoes')}</button>`;
     $$('.rev-ferr[data-f]', b).forEach((bt) => { bt.onclick = () => this.escolher(this.ferramenta === bt.dataset.f ? null : bt.dataset.f); });
     $('#bt-rev-desfazer').onclick = () => this.desfazer();
     $('#bt-rev-clicavel').onclick = () => this.alternarClicavel();
+    $('#bt-rev-claude').onclick = () => this.corrigirComClaude();
     $('#bt-rev-salvar').onclick = () => this.salvarPdf();
     $('#bt-rev-mais').onclick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
@@ -148,6 +156,176 @@ export class Revisao {
     }
     this._atualizarBarra();
     this.persistirDepois();
+  }
+
+  // ------------------------------------------------------------ corrigir com o Claude
+  // A caixa de uma marca em pontos do PDF (origem embaixo): [x0, y0, x1, y1]
+  _caixaMarca(it) {
+    if (it.tipo === 'marca') {
+      const xs = it.quads.flatMap((q) => [q[0], q[2]]), ys = it.quads.flatMap((q) => [q[1], q[3]]);
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    }
+    if (it.tipo === 'caneta') {
+      const xs = it.pontos.map((p) => p[0]), ys = it.pontos.map((p) => p[1]);
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    }
+    if (it.tipo === 'nota') return [it.x, it.y - TAM_NOTA, it.x + TAM_NOTA, it.y];
+    return [it.x, it.y - (it.altura || 14), it.x + (it.largura || 60), it.y];
+  }
+
+  // o texto do PDF em volta da marca (para o Claude achar o lugar certo no código)
+  async _textoPerto(it) {
+    if (it.tipo === 'marca') return it.texto || '';
+    const [x0, y0, x1, y1] = this._caixaMarca(it);
+    const itens = await this._textoDaPagina(it.pagina);
+    const meio = (y0 + y1) / 2, perto = it.tipo === 'caneta' ? 4 : 12;
+    const linhas = itens.filter((t) => t.base >= y0 - perto && t.base <= y1 + perto || Math.abs(t.base - meio) < 9);
+    const escolhidos = it.tipo === 'caneta' ? linhas.filter((t) => t.x1 >= x0 - 20 && t.x0 <= x1 + 20) : linhas;
+    return escolhidos.sort((a, b) => b.base - a.base || a.x0 - b.x0).map((t) => t.s).join(' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+  }
+
+  // recorte do PDF em volta da marca, com a marca desenhada por cima
+  async _recorte(it) {
+    const p = this.visor.paginas[it.pagina];
+    if (!p?.pag) return null;
+    const vp1 = p.pag.getViewport({ scale: 1 });
+    const [x0, y0, x1, y1] = this._caixaMarca(it);
+    const a = vp1.convertToViewportPoint(x0, y1), b = vp1.convertToViewportPoint(x1, y0);
+    const cx0 = Math.max(0, Math.min(a[0], b[0]) - 150), cx1 = Math.min(vp1.width, Math.max(a[0], b[0]) + 150);
+    const cy0 = Math.max(0, Math.min(a[1], b[1]) - 22), cy1 = Math.min(vp1.height, Math.max(a[1], b[1]) + 22);
+    const esc = Math.min(2.2, 520 / Math.max(1, cx1 - cx0));
+    const vp = p.pag.getViewport({ scale: esc, offsetX: -cx0 * esc, offsetY: -cy0 * esc });
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil((cx1 - cx0) * esc); cv.height = Math.ceil((cy1 - cy0) * esc);
+    const g = cv.getContext('2d', { alpha: false });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    try { await p.pag.render({ canvasContext: g, viewport: vp, canvas: cv }).promise; } catch (e) { return null; }
+    const pt = (x, y) => vp.convertToViewportPoint(x, y);
+    g.save();
+    if (it.tipo === 'marca') {
+      g.globalAlpha = 0.38; g.fillStyle = it.cor;
+      for (const q of it.quads) { const [ax, ay] = pt(q[0], q[3]), [bx, by] = pt(q[2], q[1]); g.fillRect(ax, ay, bx - ax, by - ay); }
+    } else if (it.tipo === 'caneta') {
+      g.strokeStyle = it.cor; g.lineWidth = Math.max(1.5, it.largura * esc); g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); it.pontos.forEach(([x, y], k) => { const [px, py] = pt(x, y); if (k) g.lineTo(px, py); else g.moveTo(px, py); }); g.stroke();
+    } else if (it.tipo === 'nota') {
+      const [px, py] = pt(it.x, it.y);
+      g.fillStyle = '#ffd43b'; g.strokeStyle = '#b08800'; g.lineWidth = 1.2;
+      g.fillRect(px, py, TAM_NOTA * esc, TAM_NOTA * esc); g.strokeRect(px, py, TAM_NOTA * esc, TAM_NOTA * esc);
+    } else {
+      const [px, py] = pt(it.x, it.y);
+      g.fillStyle = it.cor; g.font = `${it.tamanho * esc}px Inter, sans-serif`; g.textBaseline = 'top';
+      g.fillText(it.texto.split('\n')[0].slice(0, 80), px, py);
+    }
+    g.restore();
+    return cv;
+  }
+
+  // pontos (página a partir de 1, x e y a partir do alto) para achar a marca no código
+  _pontos(it) {
+    const vp = this.visor.paginas[it.pagina]?.pag?.getViewport({ scale: 1 });
+    if (!vp) return [];
+    const [x0, y0, x1, y1] = this._caixaMarca(it);
+    const crus = it.tipo === 'marca' ? [[it.quads[0][0] + 2, (it.quads[0][1] + it.quads[0][3]) / 2], [it.quads.at(-1)[2] - 2, (it.quads.at(-1)[1] + it.quads.at(-1)[3]) / 2]]
+      : it.tipo === 'caneta' ? [[(x0 + x1) / 2, y1], [(x0 + x1) / 2, (y0 + y1) / 2], [(x0 + x1) / 2, y0]]
+        : [[(x0 + x1) / 2, (y0 + y1) / 2]];
+    return crus.map(([x, y]) => { const [vx, vy] = vp.convertToViewportPoint(x, y); return [it.pagina + 1, vx, vy]; });
+  }
+
+  async corrigirComClaude() {
+    const marcas = [...this.itens].sort((a, b) => a.pagina - b.pagina || this._caixaMarca(b)[3] - this._caixaMarca(a)[3]);
+    if (!marcas.length) { avisar('Ainda não há marcas nesta revisão: marque o PDF com caneta, marca-texto, texto ou nota.', 'aviso', { tempo: 5000 }); return; }
+    if (this.app.assistente.rodando) { avisar('O Claude ainda está trabalhando no pedido anterior.', 'aviso'); return; }
+    if (!this.ativa) await this.app.mostrarRevisao();
+    this.escolher(null);
+    avisar('Achando cada marca no código…', 'info', { tempo: 2000 });
+    let onde = [];
+    try { onde = await rpc('revisao_mapear', { marcas: marcas.map((it) => ({ id: it.id, pontos: this._pontos(it) })) }); } catch (e) { avisar(e.message, 'aviso', { tempo: 6000 }); }
+    const lugar = new Map(onde.map((x) => [x.id, x]));
+    const perto = new Map(await Promise.all(marcas.map(async (it) => [it.id, await this._textoPerto(it)])));
+    const corpo = el(`<div class="rc">
+      <p>O Claude vai corrigir no código o que você marcou nesta revisão. Só vai o que estiver com ✓. Marcas sem um pedido seu (risco de caneta, marca-texto) pedem que você diga o que fazer.</p>
+      <div class="campo"><label>Instrução geral (opcional)</label><input class="entrada" id="rc-geral" placeholder="Ex.: corrija só o que marquei, sem mudar o estilo do texto"></div>
+      <div class="rc-lista"></div></div>`);
+    const lista = $('.rc-lista', corpo);
+    const linhas = [];
+    const contar = () => {
+      const n = linhas.filter((x) => x.caixa.checked).length;
+      const b = $('.modal-pe .primario');
+      if (b) { b.textContent = n ? `Enviar ${n} marca${n > 1 ? 's' : ''} ao Claude` : 'Nenhuma marca escolhida'; b.disabled = !n; }
+    };
+    marcas.forEach((it, k) => {
+      const l = lugar.get(it.id);
+      const pedido = it.tipo === 'nota' || it.tipo === 'texto' ? it.texto : '';
+      const feita = it.estado === 'feito';
+      const cartao = el(`<div class="rc-cartao${feita ? ' rc-feita' : ''}">
+        <label class="rc-marcar"><input type="checkbox"${!feita && (pedido || it.instrucao) ? ' checked' : ''}></label>
+        <div class="rc-recorte"></div>
+        <div class="rc-info">
+          <div class="rc-cab"><b>M${k + 1}</b> · ${NOMES[it.tipo]} · p. ${it.pagina + 1}${l?.c ? ` · <span class="rc-onde">${esc(l.c)}, linha${l.de === l.ate ? ' ' + l.de : `s ${l.de}–${l.ate}`}</span>` : ' · <span class="rc-onde rc-sem">lugar no código não encontrado</span>'}${feita ? ' · <span class="rc-ok">feita ✓</span>' : it.estado === 'pendente' ? ' · <span class="rc-pend">não feita da última vez</span>' : ''}</div>
+          ${pedido ? `<div class="rc-pedido">“${esc(pedido)}”</div>` : ''}
+          ${it.tipo === 'marca' && it.texto ? `<div class="rc-trecho">Trecho marcado: ${esc(it.texto.slice(0, 220))}</div>` : ''}
+          ${it.motivo && it.estado === 'pendente' ? `<div class="rc-motivo">Da última vez: ${esc(it.motivo)}</div>` : ''}
+          <input class="entrada rc-instrucao" placeholder="${pedido ? 'Algo a mais? (opcional)' : 'O que fazer aqui?'}" value="${esc(it.instrucao || '')}">
+        </div></div>`);
+      const caixa = $('input[type=checkbox]', cartao), instr = $('.rc-instrucao', cartao);
+      instr.addEventListener('input', () => { if (instr.value.trim()) caixa.checked = true; contar(); });
+      caixa.addEventListener('change', contar);
+      lista.append(cartao);
+      linhas.push({ it, k, caixa, instr, pedido, l });
+      this._recorte(it).then((cv) => { if (cv) $('.rc-recorte', cartao).append(cv); });
+    });
+    const ok = await modal({ titulo: 'Corrigir com o Claude', corpo, classe: 'rc-modal largo', fecharFora: false,
+      aoAbrir: () => setTimeout(contar, 0),
+      botoes: [{ texto: 'Cancelar', valor: false }, { texto: 'Enviar ao Claude', classe: 'primario', valor: true }] });
+    // o que foi escrito fica guardado na marca, mesmo cancelando
+    this._mudar(() => { for (const x of linhas) x.it.instrucao = x.instr.value.trim(); });
+    if (!ok) return;
+    const escolhidas = linhas.filter((x) => x.caixa.checked);
+    if (!escolhidas.length) return;
+    const geral = $('#rc-geral', corpo).value.trim();
+    const blocos = escolhidas.map(({ it, k, pedido, l }) => {
+      const partes = [`M${k + 1} · ${NOMES[it.tipo].toLowerCase()} na página ${it.pagina + 1}${l?.c ? ` · ${l.c}, linha${l.de === l.ate ? ' ' + l.de : `s ${l.de} a ${l.ate}`}` : ''}`];
+      const texto = perto.get(it.id);
+      if (texto) partes.push(`Trecho do PDF${it.tipo === 'marca' ? ' marcado' : ' perto da marca'}: "${texto}"`);
+      const pedidos = [pedido, it.instrucao].filter(Boolean);
+      partes.push(`Pedido: ${pedidos.length ? pedidos.map((x) => `"${x}"`).join(' / ') : '(nenhum: revise este trecho)'}`);
+      return partes.join('\n');
+    });
+    const contexto = `[Revisão do PDF feita no PhysicsTEX]
+Corrija no código LaTeX do projeto o que o usuário marcou lendo o PDF compilado. Para cada marca vão: onde ela fica no código (aproximado, pela ligação PDF→código da cópia de revisão; o arquivo pode ter mudado desde então, então use o trecho do PDF para achar o lugar certo), o trecho do PDF e o pedido. Mude só o necessário e mantenha o estilo do texto.${geral ? `\nInstrução geral: ${geral}` : ''}
+
+${blocos.join('\n\n')}
+
+No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não feito — motivo".`;
+    if (this.app.layout === 'abas') this.app.definirLayout('lado');      // código (com o Claude) e revisão lado a lado
+    const ids = new Map(escolhidas.map(({ it, k }) => [k + 1, it.id]));
+    await this.app.assistente.pedir({
+      pedido: `Corrigir ${escolhidas.length} marca${escolhidas.length > 1 ? 's' : ''} da revisão do PDF`, contexto,
+      chip: 'marcas da revisão', aoTerminar: (fim) => this._resultadoClaude(ids, fim),
+    });
+  }
+
+  // a resposta do Claude: "M3: feito" / "M3: não feito — motivo" vira o estado de cada marca
+  _resultadoClaude(ids, fim) {
+    const vistos = new Map();
+    const rx = /^\s*[-*•]?\s*\**\s*M(\d+)\s*\**\s*[:—–-]\s*\**\s*(n[ãa]o\s+feit[oa]|feit[oa]|parcial)\**\s*(?:[—–:-]\s*(.*))?$/gim;
+    for (const m of String(fim.texto || '').matchAll(rx)) vistos.set(+m[1], { feito: /^feit/i.test(m[2]), motivo: (m[3] || '').trim() });
+    if (!vistos.size) {
+      if (fim.ok) avisar('O Claude terminou. Confira as mudanças no código e as marcas na revisão.', 'info', { tempo: 6000 });
+      return;
+    }
+    let feitas = 0, pendentes = 0;
+    this._mudar(() => {
+      for (const [n, id] of ids) {
+        const it = this.itens.find((x) => x.id === id), v = vistos.get(n);
+        if (!it || !v) continue;
+        it.estado = v.feito ? 'feito' : 'pendente';
+        it.motivo = v.feito ? '' : v.motivo;
+        if (v.feito) feitas++; else pendentes++;
+      }
+    });
+    avisar(`O Claude fez ${feitas} de ${feitas + pendentes} marca${feitas + pendentes > 1 ? 's' : ''}${pendentes ? `; ${pendentes} ficou${pendentes > 1 ? 'aram' : ''} em destaque na revisão` : ''}. As feitas ficam apagadas.`, pendentes ? 'aviso' : 'ok', { tempo: 8000 });
   }
 
   // ------------------------------------------------------------ histórico e gravação
@@ -307,18 +485,18 @@ export class Revisao {
       for (const it of this.itens) {
         if (it.pagina !== i) continue;
         if (it.tipo === 'marca') {
-          s += `<g class="rev-item rev-marca" data-id="${it.id}" fill="${it.cor}">${it.quads.map((q) => { const c = this._caixa(i, q); return `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="1"/>`; }).join('')}<title>${esc(it.texto || 'Trecho marcado')}</title></g>`;
+          s += `<g class="rev-item rev-marca${estadoCls(it)}" data-id="${it.id}" fill="${it.cor}">${it.quads.map((q) => { const c = this._caixa(i, q); return `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="1"/>`; }).join('')}<title>${esc(it.texto || 'Trecho marcado')}</title></g>`;
         } else if (it.tipo === 'caneta') {
           const pts = it.pontos.map(([x, y]) => this._naTela(i, x, y).map((v) => v.toFixed(2)).join(',')).join(' ');
-          s += `<g class="rev-item rev-caneta" data-id="${it.id}"><polyline points="${pts}" stroke="${it.cor}" stroke-width="${it.largura}" fill="none" stroke-linecap="round" stroke-linejoin="round"/><polyline class="rev-alvo" points="${pts}" stroke-width="${Math.max(8, it.largura * 4)}" fill="none"/></g>`;
+          s += `<g class="rev-item rev-caneta${estadoCls(it)}" data-id="${it.id}"><polyline points="${pts}" stroke="${it.cor}" stroke-width="${it.largura}" fill="none" stroke-linecap="round" stroke-linejoin="round"/><polyline class="rev-alvo" points="${pts}" stroke-width="${Math.max(8, it.largura * 4)}" fill="none"/></g>`;
         } else if (it.tipo === 'texto') {
           const [vx, vy] = this._naTela(i, it.x, it.y);
-          const t = el(`<div class="rev-item rev-texto" data-id="${it.id}" style="left:${vx / vp.width * 100}%;top:${vy / vp.height * 100}%;color:${it.cor};font-size:calc(var(--esc) * ${it.tamanho}px)"></div>`);
+          const t = el(`<div class="rev-item rev-texto${estadoCls(it)}" data-id="${it.id}" style="left:${vx / vp.width * 100}%;top:${vy / vp.height * 100}%;color:${it.cor};font-size:calc(var(--esc) * ${it.tamanho}px)"></div>`);
           t.textContent = it.texto;
           html.append(t);
         } else if (it.tipo === 'nota') {
           const [vx, vy] = this._naTela(i, it.x, it.y);
-          const n = el(`<div class="rev-item rev-nota${this.notaAberta === it.id ? ' aberta' : ''}" data-id="${it.id}" style="left:${vx / vp.width * 100}%;top:${vy / vp.height * 100}%" title="${esc(it.texto)}"><span class="rev-postit"></span></div>`);
+          const n = el(`<div class="rev-item rev-nota${estadoCls(it)}${this.notaAberta === it.id ? ' aberta' : ''}" data-id="${it.id}" style="left:${vx / vp.width * 100}%;top:${vy / vp.height * 100}%" title="${esc(it.texto)}"><span class="rev-postit"></span></div>`);
           html.append(n);
           if (this.notaAberta === it.id) this._popupNota(n, it);
         }

@@ -1,5 +1,13 @@
 # Mudanças
 
+## 3.1 — 2026-11-27
+
+- **Estrutura do documento.** Painel novo (ícone na barra, abaixo de Arquivos) com o documento inteiro na ordem do PDF, seguindo os `\input`/`\include`: partes, capítulos, seções, quadros do beamer, figuras e tabelas (com legenda) e equações com rótulo, cada um com número e página da última compilação (lidos do `.aux`). Filtros por tipo, seções recolhíveis e a seção do cursor marcada. Um clique leva ao lugar (e ao PDF, no lado a lado). **Arrastar uma seção** move o texto dela, com tudo o que tem dentro, para antes ou depois de outra, inclusive para outro arquivo; um aviso oferece desfazer. Embaixo: referências quebradas, rótulos repetidos, figuras e tabelas não citadas e rótulos sem uso, cada um levando à linha.
+- **Corrigir a revisão com o Claude.** Na barra da revisão, um botão abre a lista de todas as marcas: o recorte do PDF com a marca, o tipo, a página e o arquivo e as linhas no código (pela ligação PDF→código da cópia de revisão), o pedido escrito e um campo para dizer o que fazer nas marcas sem nota. Só vai o que estiver marcado (as sem pedido começam desmarcadas). O Claude recebe também o trecho do PDF em volta de cada marca e responde marca por marca: as corrigidas ficam apagadas na revisão e as que ele não conseguiu, em destaque, com o motivo na próxima vez.
+- **Aceitar ou recusar cada mudança do Claude.** Cada trecho mudado tem uma faixa com "Aceitar" e "Recusar" (recusar volta ao texto antigo e salva o arquivo); no painel do Claude, "Aceitar tudo" e "Recusar tudo". Um arquivo que ele mudou e não estava aberto abre sozinho com as mudanças marcadas (o PhysicsTEX guarda como os arquivos estavam antes de cada pedido).
+- **Colar imagem vira figura.** Ctrl+V com uma imagem (ou arrastar um arquivo de imagem para o código) abre uma janela com a prévia, o nome do arquivo (sem acentos nem espaços), a legenda, o rótulo, a largura e a escolha entre figura com legenda ou só o `\includegraphics`. A imagem vai para a pasta de imagens do projeto (a que já existir, ou `imagens/`), GIF, WebP e SVG viram PNG, e o `\usepackage{graphicx}` é acrescentado ao preâmbulo se faltar.
+- **Configurações → PDF:** opção para desligar a revisão (o botão, a aba e as ferramentas somem; as marcas ficam guardadas).
+
 ## 3.0 — 2026-11-27
 
 - **Projetos na nuvem.** Um botão novo na barra de ícones (a nuvem) abre o painel em que cada projeto escolhe para onde vai:

@@ -15,6 +15,7 @@ import { Tutorial } from './tutorial.js';
 import { Corretor, erroEm } from './corretor.js';
 import { Assistente } from './assistente.js';
 import { Nuvem, baixarDaNuvem } from './nuvem.js';
+import { Estrutura } from './estrutura.js';
 
 class App {
   constructor() {
@@ -51,6 +52,7 @@ class App {
     this.abas = new Abas(this);
     this.assistente = new Assistente(this);
     this.nuvem = new Nuvem(this);
+    this.estrutura = new Estrutura(this);
     this.busca = paineis.iniciarBusca(this);
     this._eventosInterface();
     this._eventosNucleo();
@@ -87,7 +89,7 @@ class App {
   _icones() {
     const pares = {
       '#bt-inicio': 'inicio', '[data-painel=arquivos]': 'arquivos', '[data-painel=problemas]': 'problemas',
-      '[data-painel=projetos]': 'projetos', '[data-painel=nuvem]': 'nuvem', '#bt-compilar': 'compilar', '#bt-config': 'config',
+      '[data-painel=projetos]': 'projetos', '[data-painel=nuvem]': 'nuvem', '[data-painel=estrutura]': 'estrutura', '#bt-compilar': 'compilar', '#bt-config': 'config',
       '#bt-novo-arquivo': 'novoArquivo', '#bt-nova-pasta': 'novaPasta', '#bt-recolher': 'recolher',
       '#busca-maiusculas': 'maiusculas', '#busca-regex': 'regex',
       '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-pdf-duas': 'duasPaginas',
@@ -163,6 +165,9 @@ class App {
     $('#app').classList.toggle('barra-auto', oculta);
     if (podeOcultar) rpc('janela', { acao: 'trilho', dados: !oculta }).catch(() => {});
     $('#principal').classList.toggle('pdf-esquerda', this.cfg.pdf_lado === 'esquerda');
+    $('#app').classList.toggle('sem-revisao', this.cfg.revisao_ativa === false);
+    if (this.cfg.revisao_ativa === false && this.fontePdf === 'revisao') this.mostrarFonte('compilado');
+    this.abas?.render();
     document.body.classList.toggle('sem-animacoes', this.cfg.animacoes === false);
     $('#app').style.setProperty('--ic-tam', (this.cfg.tamanho_icones || 20) + 'px');
     // as margens laterais da página acompanham as 8 px da barra de cima (que não sofre o zoom da página)
@@ -306,6 +311,7 @@ class App {
     this.projeto = { caminho: r.caminho, nome: r.nome, principal: r.principal, somenteLeitura: !!r.somente_leitura };
     if (this.assistente.visivel) this.assistente.carregar();     // a conversa é de cada projeto
     this.nuvem.atualizar();
+    if (this.estrutura.visivel()) this.estrutura.atualizar();
     this._tempo.pendente = 0;
     this._tempo.provisorio = 0;                 // o que corria era do projeto anterior
     this.registrarAtividade();
@@ -320,7 +326,7 @@ class App {
     this.layout = s.v === 2 && s.layout === 'lado' ? 'lado' : 'abas';
     this.verPdf = s.v === 2 && this.layout === 'abas' && !!s.verPdf;
     await this.revisao.carregarInfo();
-    this.fontePdf = s.fontePdf === 'revisao' && this.revisao.info.existe ? 'revisao' : 'compilado';
+    this.fontePdf = s.fontePdf === 'revisao' && this.revisao.disponivel ? 'revisao' : 'compilado';
     this.painel = s.painel || 'arquivos';
     this.painelAberto = s.painelAberto ?? true;
     this.larguraPainel = s.larguraPainel || this.larguraPainel;
@@ -467,7 +473,7 @@ class App {
     this.abas.render();
   }
   aoEditar() { this.registrarAtividade(); }
-  aoMoverCursor() { this.salvarSessaoDepois(); this.assistente?.atualizarContexto(); }
+  aoMoverCursor() { this.salvarSessaoDepois(); this.assistente?.atualizarContexto(); if (this.estrutura?.visivel()) this.estrutura.marcarAtual(); }
 
   aoMudarAbas() {
     $('#vazio-editor').classList.toggle('oculto', !this.projeto || this.abas.lista.length > 0);
@@ -509,10 +515,10 @@ class App {
   }
 
   // ------------------------------------------------------------------ salvar e compilar
-  async salvar({ apenas = null, compilar = true } = {}) {
+  async salvar({ apenas = null, compilar = true, recuar = true } = {}) {
     if (!this.projeto) return;
     // recuo automático: cada .tex alterado é arrumado (ambientes, equações, chaves) antes de ir para o disco
-    if (this.cfg.recuar_ao_salvar !== false) {
+    if (recuar && this.cfg.recuar_ao_salvar !== false) {
       for (const d of this.editor.sujos()) if (d.tipo === 'texto' && /\.tex$/i.test(d.c) && (!apenas || apenas.includes(d.c))) this.editor.recuarDoc(d.c);
     }
     const docs = this.editor.sujos().filter((d) => d.tipo === 'texto' && (!apenas || apenas.includes(d.c)));
@@ -526,6 +532,7 @@ class App {
       if (r.raiz) await this.definirRaiz(r.raiz, { carregar: false });
       if (arquivos.length) this.atualizarDadosCompletar();
       if (arquivos.length) { this.corretor.esquecerIdiomas(); this.editor.reverificarOrtografia(); }   // o babel pode ter mudado
+      if (arquivos.length) this.estrutura.atualizarDepois();
       this.registrarAtividade();
     } catch (e) {
       avisar('Não consegui salvar: ' + e.message, 'erro', { tempo: 8000 });
@@ -577,6 +584,7 @@ class App {
 
   _aoCompilar(ev) {
     this.estadoCompilacao = ev;
+    if (ev.estado === 'ok' || ev.estado === 'erro') this.estrutura?.atualizarDepois();     // números e páginas novos
     const bt = $('#bt-compilar');
     const rodando = ev.estado === 'iniciada' || ev.estado === 'rodando';
     bt.classList.toggle('rodando', rodando);
@@ -696,7 +704,7 @@ class App {
   // ------------------------------------------------------------------ revisão (cópia fixa do PDF)
   // Troca o que o lado do PDF mostra: o PDF compilado (muda a cada compilação) ou a cópia de revisão (fixa).
   async mostrarFonte(f, { recarregar = false } = {}) {
-    if (f === 'revisao' && !this.revisao.info.existe) f = 'compilado';
+    if (f === 'revisao' && !this.revisao.disponivel) f = 'compilado';
     const mudou = f !== this.fontePdf;
     this.fontePdf = f;
     if (f === 'revisao') {
@@ -710,7 +718,7 @@ class App {
   }
 
   async mostrarRevisao({ recarregar = false } = {}) {
-    if (!this.revisao.info.existe) return;
+    if (!this.revisao.disponivel) return;
     if (this.layout === 'abas' && !this.verPdf) { this.verPdf = true; this.aplicarLayout(); }
     await this.mostrarFonte('revisao', { recarregar });
     this.visor.focar();
@@ -718,7 +726,7 @@ class App {
 
   // botão da barra do PDF: cria a cópia de revisão (ou abre a que já existe)
   async revisar() {
-    if (!this.projeto) return;
+    if (!this.projeto || !this.revisao.ligada) return;
     const nova = !this.revisao.info.existe;
     if (nova && !(await this.revisao.criar())) return;
     await this.mostrarRevisao({ recarregar: nova });
@@ -771,6 +779,7 @@ class App {
     if (nome === 'problemas') paineis.desenharProblemas(this);
     if (nome === 'projetos') paineis.desenharProjetos(this);
     if (nome === 'nuvem' && aberto) { this.nuvem.desenhar(); this.nuvem.atualizar(); }
+    if (nome === 'estrutura' && aberto) { this.estrutura.desenhar(); this.estrutura.atualizar(); }
     this.aplicarLayout();
     this.salvarSessaoDepois();
   }
@@ -981,15 +990,40 @@ class App {
 
   // o Claude editou `c` no disco: se estiver aberto, o editor troca só o trecho mudado e destaca as linhas
   async aplicarDoClaude(c) {
-    const d = this.editor.doc(c);
-    if (!d || d.tipo !== 'texto') return;
+    let d = this.editor.doc(c);
     const dados = await rpc('ler', { c }).catch(() => null);
     if (!dados || dados.tipo !== 'texto') return;
-    this.editor.aplicarExterno(c, dados.texto, { rolar: this.abas.ativa === c });
+    if (!d) {
+      // arquivo que não estava aberto: abre numa aba e mostra o que mudou (a versão de antes vem da foto que o
+      // núcleo tirou dos arquivos antes do pedido; arquivo novo não tem versão de antes e não abre sozinho)
+      const base = await rpc('assistente_base', { c }).catch(() => null);
+      if (base == null) return;
+      await this.abrirArquivo(c, { previa: true, focar: false });
+      d = this.editor.doc(c);
+      if (!d) return;
+      this.editor.aplicarExterno(c, dados.texto, { base, rolar: true });
+    } else this.editor.aplicarExterno(c, dados.texto, { rolar: this.abas.ativa === c });
     this.abas.render();
   }
 
   baixarDaNuvem() { return baixarDaNuvem(this); }
+
+  // uma linha no fim do preâmbulo do .tex principal (antes do \begin{document}); aberto no editor, a mudança
+  // vai pelo editor (Ctrl+Z desfaz) e é salva; fechado, o núcleo grava direto no arquivo
+  async inserirNoPreambulo(linha, raiz = this.raizAtiva || this.projeto?.principal) {
+    if (!raiz) return;
+    const d = this.editor.doc(raiz);
+    if (d?.estado) {
+      const st = raiz === this.editor.atual ? this.editor.view.state : d.estado;
+      const m = /\\begin\s*\{document\}/.exec(st.doc.toString());
+      if (!m) return;
+      const pos = st.doc.lineAt(m.index).from;
+      this.editor._aplicarEm(raiz, { changes: { from: pos, insert: linha + '\n' }, userEvent: 'input' });
+      await this.salvar({ apenas: [raiz], compilar: false });
+    } else {
+      await rpc('inserir_no_preambulo', { c: raiz, linha }).catch((e) => avisar(e.message, 'erro'));
+    }
+  }
 
   buscarNoProjeto(texto) { this.mostrarPainel('busca'); this.busca.focar(texto); }
 
@@ -1192,6 +1226,7 @@ class App {
     ouvir('compilacao', (ev) => this._aoCompilar(ev));
     ouvir('arvore', (ev) => {
       this.arvore.definir(ev.arvore, ev.principal);
+      this.estrutura?.atualizarDepois();
       if (this.projeto && ev.principal) this.projeto.principal = ev.principal;
       this.atualizarDadosCompletar();
     });

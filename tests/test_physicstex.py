@@ -20,7 +20,7 @@ TMP = tempfile.mkdtemp(prefix='ptex-testes-')
 os.environ['PHYSICSTEX_CONFIG'] = os.path.join(TMP, 'config')
 os.environ['PHYSICSTEX_CACHE'] = os.path.join(TMP, 'cache')
 
-from physicstex import assistente, comandos, compilacao, modelos, nuvem, ortografia, registro, sincronia  # noqa: E402
+from physicstex import assistente, comandos, compilacao, estrutura, modelos, nuvem, ortografia, registro, revisao, sincronia  # noqa: E402
 from physicstex.nucleo import limitar  # noqa: E402
 from physicstex.eventos import Eventos  # noqa: E402
 from physicstex.nucleo import Nucleo  # noqa: E402
@@ -456,6 +456,75 @@ class TesteNuvem(unittest.TestCase):
         ok = [e for e in eventos if e.get('estado') == 'ok']
         self.assertEqual(ok[0]['motivo'], 'automático')
         self.assertEqual(dados['nuvem']['historico'][-1]['texto'], '1 arquivo enviado')
+
+
+class TesteEstrutura(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='ptex-estrutura-'))
+        (self.tmp / 'cap').mkdir()
+        (self.tmp / 'main.tex').write_text('\\documentclass{report}\n% \\section{comentada}\n\\begin{document}\n\\input{cap/um}\n\\input{cap/dois}\n\\end{document}\n', encoding='utf-8')
+        (self.tmp / 'cap' / 'um.tex').write_text(
+            '\\chapter{Introdução}\\label{cap:intro}\nVer \\ref{fig:a} e \\eqref{eq:falta}.\n'
+            '\\section{\\textbf{Motivação}}\\label{sec:m}\nTexto.\n\n'
+            '\\section{Objetivos}\n\\begin{equation}E=mc^2\\label{eq:e}\\end{equation}\n\\subsection{Detalhe}\nMais.\n', encoding='utf-8')
+        (self.tmp / 'cap' / 'dois.tex').write_text(
+            '\\chapter{Métodos}\n\\begin{figure}\\caption{Uma figura}\\label{fig:a}\\end{figure}\n'
+            '\\begin{figure}\\caption{Esquecida}\\label{fig:b}\\end{figure}\n\\section{Análise}\\label{sec:m}\nFim.\n', encoding='utf-8')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_ler_e_problemas(self):
+        nos, rot, refs = estrutura.ler(self.tmp, self.tmp / 'main.tex')
+        secoes = [(n['comando'], n['titulo'], n['c']) for n in nos if n['tipo'] == 'secao']
+        self.assertEqual(secoes[:3], [('chapter', 'Introdução', 'cap/um.tex'), ('section', 'Motivação', 'cap/um.tex'), ('section', 'Objetivos', 'cap/um.tex')])
+        self.assertNotIn('comentada', [t for _, t, _ in secoes])
+        figs = [(n['legenda'], n['rotulo']) for n in nos if n['tipo'] == 'figura']
+        self.assertEqual(figs, [('Uma figura', 'fig:a'), ('Esquecida', 'fig:b')])
+        self.assertEqual([n['rotulo'] for n in nos if n['tipo'] == 'equacao'], ['eq:e'])
+        pr = estrutura.problemas(rot, refs, nos)
+        self.assertEqual([r['nome'] for r in pr['quebradas']], ['eq:falta'])
+        self.assertEqual([r['nome'] for r in pr['repetidos']], ['sec:m'])
+        self.assertEqual([n['rotulo'] for n in pr['sem_citacao']], ['fig:b'])
+        objetivos = next(n for n in nos if n.get('titulo') == 'Objetivos')
+        self.assertEqual((objetivos['linha'], objetivos['fim']), (6, 10))      # até o fim do arquivo (com a subseção)
+
+    def test_numeros_do_aux(self):
+        aux = self.tmp / 'main.aux'
+        aux.write_text('\\newlabel{fig:a}{{2.1}{5}{Uma figura}{figure.2.1}{}}\n'
+                       '\\@writefile{toc}{\\contentsline {chapter}{\\numberline {1}Introdução}{2}{chapter.1}\\protected@file@percent }\n'
+                       '\\@writefile{toc}{\\contentsline {section}{\\numberline {1.1}\\textbf {Motivação}}{2}{section.1.1}\\protected@file@percent }\n',
+                       encoding='utf-8')
+        nos, _, _ = estrutura.ler(self.tmp, self.tmp / 'main.tex')
+        rot, toc = estrutura.ler_aux(self.tmp, aux)
+        self.assertEqual(toc, [(1, '1', '2'), (2, '1.1', '2')])
+        estrutura.anotar_numeros(nos, rot, toc)
+        self.assertEqual([(n.get('numero'), n.get('pagina')) for n in nos if n['tipo'] == 'secao'][:2], [('1', '2'), ('1.1', '2')])
+        self.assertEqual(next(n for n in nos if n.get('rotulo') == 'fig:a')['numero'], '2.1')
+
+    def test_mover(self):
+        nos, _, _ = estrutura.ler(self.tmp, self.tmp / 'main.tex')
+        obj = next(n for n in nos if n.get('titulo') == 'Objetivos')
+        mot = next(n for n in nos if n.get('titulo') == 'Motivação')
+        antigos = estrutura.mover(self.tmp, obj, {'c': mot['c'], 'linha': mot['linha']})
+        um = (self.tmp / 'cap' / 'um.tex').read_text(encoding='utf-8')
+        self.assertLess(um.index('Objetivos'), um.index('Motivação'))
+        self.assertLess(um.index('Detalhe'), um.index('Motivação'))           # a subseção foi junto
+        (self.tmp / 'cap' / 'um.tex').write_text(antigos['cap/um.tex'], encoding='utf-8')
+        nos, _, _ = estrutura.ler(self.tmp, self.tmp / 'main.tex')
+        ana = next(n for n in nos if n.get('titulo') == 'Análise')
+        obj = next(n for n in nos if n.get('titulo') == 'Objetivos')
+        estrutura.mover(self.tmp, ana, {'c': obj['c'], 'linha': obj['fim']})   # para outro arquivo
+        self.assertIn('Análise', (self.tmp / 'cap' / 'um.tex').read_text(encoding='utf-8'))
+        self.assertNotIn('Análise', (self.tmp / 'cap' / 'dois.tex').read_text(encoding='utf-8'))
+        with self.assertRaises(LookupError):                                   # a estrutura mudou: recusa
+            estrutura.mover(self.tmp, dict(ana, linha=2, fim=3), {'c': 'cap/um.tex', 'linha': 1})
+
+    def test_revisao_guarda_pedido_e_estado(self):
+        itens = revisao.limpar_itens([{'id': 'a', 'tipo': 'nota', 'pagina': 0, 'x': 1, 'y': 2, 'texto': 'oi', 'estado': 'feito', 'motivo': '', 'instrucao': 'mais curto'},
+                                      {'id': 'b', 'tipo': 'nota', 'pagina': 0, 'x': 1, 'y': 2, 'texto': 'x', 'estado': 'qualquer'}])
+        self.assertEqual((itens[0]['estado'], itens[0]['instrucao']), ('feito', 'mais curto'))
+        self.assertNotIn('estado', itens[1])
 
 class TesteTempo(unittest.TestCase):
     def test_tempo_dedicado_soma_e_sobrevive_a_reabrir(self):

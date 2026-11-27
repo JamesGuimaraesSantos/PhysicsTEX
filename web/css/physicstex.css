@@ -1240,3 +1240,99 @@ body.claude-editando #editor .cm-content { cursor: progress; }
 .nv-cartao .botao { white-space: normal; text-align: left; height: auto; min-height: 32px; padding-top: 6px; padding-bottom: 6px; line-height: 1.35; }
 .opcao .txt span b { display: inline; font-weight: 650; color: var(--texto); font-size: inherit; margin: 0; }
 .as-girando { display: inline-block; vertical-align: -2px; flex: none; }
+#app.sem-revisao #bt-pdf-revisao { display: none !important; }
+
+/* ---------------------------------------------------------------- Claude: aceitar ou recusar cada trecho */
+#editor .cm-claude-trecho { user-select: none; -webkit-user-select: none; cursor: default; }
+#editor .cm-claude-faixa { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px 4px; font-family: Inter, system-ui, sans-serif;
+  font-size: 11.5px; color: var(--texto-3); background: color-mix(in srgb, var(--fundo-3) 70%, transparent); border-top: 1px dashed var(--borda-2); }
+#editor .cm-claude-faixa span { flex: none; margin-right: 4px; }
+#editor .cm-claude-faixa button { padding: 1px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: background .12s, color .12s; }
+#editor .cm-claude-sim { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+#editor .cm-claude-sim:hover { background: color-mix(in srgb, var(--ok) 26%, transparent); }
+#editor .cm-claude-nao { color: var(--erro); background: color-mix(in srgb, var(--erro) 10%, transparent); }
+#editor .cm-claude-nao:hover { background: color-mix(in srgb, var(--erro) 22%, transparent); }
+body.claude-editando #editor .cm-claude-faixa button { display: none; }
+.as-decisao { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--texto-3); padding: 4px 0 2px; }
+.as-decisao span { flex: 1 1 240px; line-height: 1.45; }
+.as-decisao .botao { height: 26px; padding: 0 10px; font-size: 12px; }
+.as-decisao .as-aceitar { color: var(--ok); } .as-decisao .as-recusar { color: var(--erro); }
+
+/* ---------------------------------------------------------------- colar imagem vira figura */
+.modal.fig-modal { width: min(720px, 94vw); }
+.fig-inserir { display: grid; grid-template-columns: 220px 1fr; gap: 18px; align-items: start; }
+.fig-previa { border: 1px solid var(--borda); border-radius: 10px; background: repeating-conic-gradient(var(--fundo-3) 0 25%, var(--fundo) 0 50%) 0 0 / 16px 16px; display: grid; place-items: center; min-height: 140px; padding: 8px; }
+.fig-previa img { max-width: 100%; max-height: 260px; border-radius: 4px; }
+.fig-pdf { font-weight: 700; color: var(--texto-3); font-size: 22px; }
+.fig-campos .campo { margin: 0 0 10px; }
+.fig-campos .entrada { width: 100%; }
+.fig-nome { display: flex; align-items: center; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--texto-3); }
+.fig-nome .entrada { flex: 1; min-width: 0; font-family: inherit; }
+.fig-campos .segmentos { align-self: flex-start; }
+.fig-campos code { font-size: 11.5px; }
+
+/* ---------------------------------------------------------------- estrutura do documento */
+#estrutura-corpo { padding: 2px 6px 24px 8px; font-size: 12.5px; color: var(--texto-2); }
+.es-vazio, .es-nota, .es-ok { color: var(--texto-3); padding: 6px 4px; line-height: 1.5; display: flex; align-items: center; gap: 8px; }
+.es-nota { font-size: 11.5px; padding-top: 0; }
+.es-ok { color: var(--ok); font-size: 12px; }
+.es-filtros { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 2px 8px; }
+.es-filtros button { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--borda-2); color: var(--texto-3); font-size: 11.5px; transition: background .12s, color .12s, border-color .12s; }
+.es-filtros button:hover { background: var(--hover); color: var(--texto); }
+.es-filtros button.ligado { color: var(--destaque); border-color: color-mix(in srgb, var(--destaque) 50%, transparent); background: var(--destaque-suave); }
+.es-lista { display: flex; flex-direction: column; }
+.es-no { display: flex; align-items: center; gap: 5px; padding: 3px 6px 3px calc(var(--nivel) * 14px + 2px); border-radius: 6px; cursor: pointer; min-height: 24px; position: relative; }
+.es-no:hover { background: var(--hover); color: var(--texto); }
+.es-no.atual { background: var(--destaque-suave); color: var(--texto); }
+.es-no.atual::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2px; border-radius: 2px; background: var(--destaque); }
+.es-seta { flex: none; width: 12px; text-align: center; color: var(--texto-3); font-size: 12px; line-height: 1; }
+.es-ic .ic { width: 14px; height: 14px; color: var(--texto-3); display: block; }
+.es-num { flex: none; color: var(--texto-3); font-variant-numeric: tabular-nums; }
+.es-titulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.es-secao .es-titulo { color: var(--texto); }
+.es-no[style*="--nivel:0"].es-secao .es-titulo { font-weight: 650; }
+.es-estrela .es-titulo { font-style: italic; }
+.es-equacao .es-titulo { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--texto-3); }
+.es-pag { flex: none; color: var(--texto-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.es-no.arrastando { opacity: .4; }
+.es-no.alvo-antes { box-shadow: inset 0 2px 0 var(--destaque); }
+.es-no.alvo-depois { box-shadow: inset 0 -2px 0 var(--destaque); }
+.es-sub { margin: 14px 4px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--texto-3); }
+.es-grupo { margin-bottom: 4px; }
+.es-grupo-cab { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; border-radius: 6px; text-align: left; color: var(--texto); font-size: 12.5px; }
+.es-grupo-cab:hover { background: var(--hover); }
+.es-conta { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px; font-size: 11px; text-align: center; background: var(--fundo-3); color: var(--texto-3); }
+.es-erro .es-conta { background: color-mix(in srgb, var(--erro) 18%, transparent); color: var(--erro); }
+.es-aviso .es-conta { background: color-mix(in srgb, var(--aviso) 18%, transparent); color: var(--aviso); }
+.es-prob { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 3px 6px 3px 24px; border-radius: 6px; text-align: left; font-size: 12px; color: var(--texto-2); }
+.es-prob span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
+.es-prob i { flex: none; font-style: normal; color: var(--texto-3); font-size: 11px; }
+.es-prob:hover { background: var(--hover); color: var(--texto); }
+
+/* ---------------------------------------------------------------- revisão: corrigir com o Claude */
+#bt-rev-claude .ic { color: var(--destaque); }
+.rev-feito { opacity: .28; }
+.rev-feito:hover { opacity: .6; }
+g.rev-pendente rect, g.rev-pendente polyline:first-child { filter: drop-shadow(0 0 2px #e5484d) drop-shadow(0 0 1px #e5484d); }
+.rev-pendente.rev-nota .rev-postit, .rev-pendente.rev-texto { outline: 2px solid #e5484d; outline-offset: 2px; border-radius: 3px; }
+.modal.rc-modal { width: min(940px, 96vw); }
+.rc p { margin: 0 0 8px; line-height: 1.55; }
+.rc .campo { margin: 6px 0 12px; }
+.rc .entrada { width: 100%; }
+.rc-lista { display: flex; flex-direction: column; gap: 10px; }
+.rc-cartao { display: grid; grid-template-columns: auto minmax(0, 300px) 1fr; gap: 12px; align-items: start; padding: 10px; border: 1px solid var(--borda-2); border-radius: 12px; background: var(--fundo); }
+.rc-cartao.rc-feita { opacity: .6; }
+.rc-marcar { padding-top: 2px; }
+.rc-marcar input { width: 16px; height: 16px; accent-color: var(--destaque); cursor: pointer; }
+.rc-recorte { border-radius: 6px; overflow: hidden; background: #fff; min-height: 40px; border: 1px solid var(--borda); }
+.rc-recorte canvas { display: block; width: 100%; height: auto; }
+.rc-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12.5px; }
+.rc-cab { color: var(--texto-3); }
+.rc-cab b { color: var(--texto); }
+.rc-onde { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--texto-2); }
+.rc-sem { color: var(--aviso); font-family: inherit; }
+.rc-ok { color: var(--ok); } .rc-pend { color: var(--erro); }
+.rc-pedido { color: var(--texto); line-height: 1.5; }
+.rc-trecho, .rc-motivo { color: var(--texto-3); font-size: 12px; line-height: 1.45; }
+.rc-motivo { color: var(--erro); }
+.rc-instrucao { font-size: 12.5px; }

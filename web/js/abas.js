@@ -61,7 +61,7 @@ export class Abas {
   }
 
   vizinha(passo) {
-    const pdfs = this.comPdf ? ['::pdf'].concat(this.app.revisao?.info.existe ? ['::revisao'] : []) : [];
+    const pdfs = this.comPdf ? ['::pdf'].concat(this.app.revisao?.disponivel ? ['::revisao'] : []) : [];
     const ids = pdfs.concat(this.lista.map((a) => a.c));
     if (!ids.length) return null;
     const atual = this.comPdf && this.app.verPdf ? (this.app.fontePdf === 'revisao' ? '::revisao' : '::pdf') : this.ativa;
@@ -89,7 +89,7 @@ export class Abas {
         ${iconeArquivo('x.pdf')}<span class="nome">${esc(nomePdf)}</span><span class="estado ${estado}"></span></div>`);
       aba.addEventListener('click', () => this.app.mostrarPdf());
       this.el.append(aba);
-      if (this.app.revisao?.info.existe) {
+      if (this.app.revisao?.disponivel) {
         // a revisão: segunda aba de PDF, com cor própria para não confundir com o PDF compilado
         const n = this.app.revisao.itens.length;
         const r = el(`<div class="aba aba-revisao${ligada(true)}" title="Revisão: cópia fixa do PDF (não muda ao compilar)${n ? ` · ${n} marca${n > 1 ? 's' : ''}` : ''}">

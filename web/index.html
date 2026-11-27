@@ -14,6 +14,7 @@
     <div class="trilho-grupo">
       <button class="bt-trilho" id="bt-inicio" title="Tela inicial (Ctrl+Shift+H)"></button>
       <button class="bt-trilho" data-painel="arquivos" title="Arquivos (Ctrl+Shift+E)"></button>
+      <button class="bt-trilho" data-painel="estrutura" title="Estrutura do documento: seções, figuras e equações; arraste para reorganizar"></button>
       <button class="bt-trilho" data-painel="problemas" title="Problemas (Ctrl+Shift+M)"><span class="selo oculto"></span></button>
       <button class="bt-trilho" data-painel="projetos" title="Projetos (Ctrl+Shift+O)"></button>
       <button class="bt-trilho" data-painel="nuvem" title="Nuvem: guardar o projeto no GitHub ou no Google Drive"><span class="selo-nuvem oculto" id="selo-nuvem"></span></button>
@@ -48,6 +49,10 @@
     <section class="vista" data-vista="problemas">
       <div class="vista-cabeca"><span class="titulo">Problemas</span></div>
       <div class="vista-corpo" id="lista-problemas"></div>
+    </section>
+    <section class="vista" data-vista="estrutura">
+      <div class="vista-cabeca"><span class="titulo">Estrutura</span></div>
+      <div class="vista-corpo" id="estrutura-corpo"></div>
     </section>
     <section class="vista" data-vista="nuvem">
       <div class="vista-cabeca"><span class="titulo">Nuvem</span></div>

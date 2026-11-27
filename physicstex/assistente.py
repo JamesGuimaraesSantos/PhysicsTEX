@@ -22,6 +22,30 @@ FERRAMENTAS = ['Read', 'Edit', 'Write', 'Glob', 'Grep']
 INTERNET = ['WebSearch', 'WebFetch']
 EDITAM = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')
 MODELOS = ('', 'fable', 'opus', 'sonnet', 'haiku')
+# arquivos de texto fotografados antes de cada pedido (para mostrar o que mudou mesmo num arquivo que não estava aberto)
+TEXTOS = {'.tex', '.bib', '.sty', '.cls', '.bst', '.ltx', '.tikz', '.txt', '.md', '.py', '.csv', '.dat', '.json',
+          '.yaml', '.yml', '.cfg', '.lua'}
+
+
+def fotografar(projeto, limite=40 * 1024 * 1024):
+    """{caminho relativo: texto} dos arquivos de texto do projeto (até `limite` bytes no total)."""
+    foto, total = {}, 0
+    base = Path(projeto)
+    for raiz, pastas, nomes in os.walk(base):
+        pastas[:] = [p for p in pastas if not p.startswith('.') and p not in ('node_modules', '__pycache__', 'build')]
+        for n in nomes:
+            arq = Path(raiz) / n
+            if arq.suffix.lower() not in TEXTOS:
+                continue
+            try:
+                tam = arq.stat().st_size
+                if tam > 2 * 1024 * 1024 or total + tam > limite:
+                    continue
+                foto[arq.relative_to(base).as_posix()] = arq.read_text(encoding='utf-8', errors='replace')
+                total += tam
+            except OSError:
+                continue
+    return foto
 
 INSTRUCOES = (
     'Você está sendo usado dentro do PhysicsTEX, um editor de LaTeX para físicos. A pasta atual é o projeto LaTeX '
@@ -110,6 +134,7 @@ class Assistente:
         self.proc = None
         self._parado = False
         self._lock = threading.Lock()
+        self.foto = {}                  # os arquivos de texto como estavam antes do último pedido
 
     def _evento(self, tipo, **dados):
         self.emitir('assistente', dict(dados, tipo=tipo))
@@ -147,6 +172,7 @@ class Assistente:
             exe = programa()
             if not exe:
                 raise FileNotFoundError('O Claude Code não está instalado.')
+            self.foto = fotografar(projeto)
             ferramentas = FERRAMENTAS + (INTERNET if internet else [])
             args = [exe, '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
                     '--permission-mode', 'acceptEdits', '--permission-prompts', 'none', '--strict-mcp-config',

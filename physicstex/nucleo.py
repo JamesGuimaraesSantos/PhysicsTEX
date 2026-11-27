@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, compilacao, dependencias, locais, modelos, nuvem, ortografia, revisao, sincronia
+from . import VERSAO, assistente, comandos, compilacao, dependencias, estrutura, locais, modelos, nuvem, ortografia, revisao, sincronia
 from .eventos import Eventos
 
 PADRAO = {
@@ -64,6 +64,7 @@ PADRAO = {
     'pdf_duas': False,                 # PDF com duas páginas lado a lado
     'recuar_ao_salvar': True,          # refaz o recuo dos .tex a cada Ctrl+S
     'revisao_resumo': True,            # PDF de revisão salvo com uma página final listando as notas
+    'revisao_ativa': True,             # o botão Revisar e tudo da revisão (desligado: some da tela)
     'tutorial_estado': 'pendente',     # pendente (aparece na tela inicial) | feito
     'tutorial_ate': 0,                 # pedido de novo nas configurações: fica na tela inicial até este instante
     'tema_personalizado': None,        # (até a 2.2: um só, sem nome; migra para temas_personalizados)
@@ -665,6 +666,89 @@ class Nucleo:
         self._assinatura = None
         return {'c': self._rel(p), 'arvore': self.rpc_arvore()}
 
+    # ------------------------------------------------------------------ estrutura do documento (painel)
+    def rpc_estrutura(self, c=None):
+        """Seções, figuras, tabelas e equações do documento (a partir da raiz do arquivo `c`), com números e páginas
+        da última compilação e os problemas de rótulos e referências."""
+        proj = self._projeto_aberto()
+        raiz = self._raiz(c) if c else self._raiz()
+        nos, rotulos, refs = estrutura.ler(proj, raiz)
+        pasta = compilacao.pasta_de(raiz)
+        aux = pasta / (raiz.stem + '.aux')
+        if aux.is_file():
+            rot, toc = estrutura.ler_aux(pasta, aux)
+            estrutura.anotar_numeros(nos, rot, toc)
+        return {'raiz': self._rel(raiz), 'compilado': aux.is_file(),
+                'nos': [n for n in nos if n['tipo'] in ('secao', 'quadro', 'figura', 'tabela', 'equacao')],
+                'problemas': estrutura.problemas(rotulos, refs, nos)}
+
+    def rpc_estrutura_mover(self, origem, destino):
+        """Arrastar no painel: move o texto de uma seção (com tudo o que tem dentro) para antes de `destino`."""
+        self._gravavel()
+        proj = self._projeto_aberto()
+        antigos = estrutura.mover(proj, origem, destino)
+        if antigos:
+            self._desfazer_estrutura = antigos
+        return sorted(antigos)
+
+    def rpc_estrutura_desfazer(self):
+        antigos = getattr(self, '_desfazer_estrutura', None) or {}
+        for c, texto in antigos.items():
+            self._p(c).write_text(texto, encoding='utf-8')
+        self._desfazer_estrutura = None
+        return sorted(antigos)
+
+    # ------------------------------------------------------------------ figuras (colar ou arrastar uma imagem)
+    PASTAS_IMAGENS = ('imagens', 'figuras', 'figures', 'figs', 'fig', 'img', 'imgs', 'images', 'graficos')
+
+    def rpc_figura_destino(self, c=None):
+        """Onde guardar uma imagem colada e como chamá-la no \\includegraphics (o caminho é relativo à pasta do
+        .tex principal, de onde o LaTeX compila). Diz também se o preâmbulo carrega o graphicx."""
+        proj = self._projeto_aberto()
+        raiz = self._raiz(c) if c else self._raiz()
+        pasta = next((n for n in self.PASTAS_IMAGENS if (proj / n).is_dir()), None)
+        if not pasta:
+            pasta = next((d.name for d in sorted(proj.iterdir()) if d.is_dir() and d.name.lower() in self.PASTAS_IMAGENS), 'imagens')
+        cab = compilacao.cabecalho(raiz, 200000)
+        cab = cab[:cab.find('\\begin{document}')] if '\\begin{document}' in cab else cab
+        sem_coment = re.sub(r'(?<!\\)%.*', '', cab)
+        usados = {p.stem.lower() for p in (proj / pasta).glob('*')} if (proj / pasta).is_dir() else set()
+        n = 1
+        while 'figura-%d' % n in usados:
+            n += 1
+        return {'pasta': pasta, 'sugestao': 'figura-%d' % n, 'raiz': self._rel(raiz),
+                'graphicx': bool(re.search(r'\\usepackage\s*(\[[^\]]*\])?\s*\{[^}]*\bgraphicx\b', sem_coment) or
+                                 re.search(r'\\documentclass\s*(\[[^\]]*\])?\s*\{(beamer|revtex4-?\d?|memoir|tufte-\w+)\}', sem_coment)),
+                'graphicspath': bool(re.search(r'\\graphicspath', sem_coment))}
+
+    def rpc_inserir_no_preambulo(self, c, linha):
+        """Uma linha antes do \\begin{document} de um .tex que não está aberto no editor."""
+        self._gravavel()
+        p = self._p(c, existir=True)
+        texto = p.read_text(encoding='utf-8')
+        i = texto.find('\\begin{document}')
+        if i < 0:
+            raise LookupError('Não achei o \\begin{document} em %s.' % c)
+        inicio = texto.rfind('\n', 0, i) + 1
+        p.write_text(texto[:inicio] + str(linha).rstrip('\n') + '\n' + texto[inicio:], encoding='utf-8')
+        return True
+
+    def rpc_figura_salvar(self, c, dados, sobrescrever=False):
+        """Grava a imagem (base64) dentro do projeto e devolve o caminho para o \\includegraphics."""
+        import base64
+        self._gravavel()
+        p = self._p(c)
+        if p.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.pdf', '.eps'):
+            raise ValueError('O LaTeX não usa esse tipo de imagem (use PNG, JPG ou PDF).')
+        if p.exists() and not sobrescrever:
+            raise FileExistsError('Já existe uma imagem com esse nome: %s' % self._rel(p))
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(base64.b64decode(dados))
+        self._assinatura = None
+        raiz = self._raiz()
+        incluir = os.path.relpath(p, raiz.parent).replace(os.sep, '/')
+        return {'c': self._rel(p), 'incluir': incluir}
+
     def rpc_renomear(self, de, para):
         self._gravavel()
         a, b = self._p(de, existir=True), self._p(para)
@@ -887,6 +971,10 @@ class Nucleo:
                                bool(self.cfg.get('assistente_internet')), terminou)
         return True
 
+    def rpc_assistente_base(self, c):
+        """O arquivo como estava antes do último pedido ao Claude (None se não existia)."""
+        return self.assistente.foto.get(str(c or '').strip('/'))
+
     def rpc_assistente_parar(self):
         return self.assistente.parar()
 
@@ -1027,6 +1115,30 @@ class Nucleo:
         if rel.startswith('..'):
             raise LookupError('O trecho vem de um arquivo fora do projeto: %s' % r['arquivo'])
         return {'c': rel.replace(os.sep, '/'), 'linha': r['linha'], 'coluna': r['coluna']}
+
+    def rpc_revisao_mapear(self, marcas):
+        """Onde cada marca da revisão fica no código: [{id, c, de, ate}] pelos pontos dela (página a partir de 1,
+        x e y em pontos a partir do alto), usando o SyncTeX guardado com a cópia de revisão."""
+        proj = self._projeto_aberto()
+        raiz = self._raiz(revisao.info(proj).get('raiz'))
+        saida = []
+        for m in (marcas or [])[:400]:
+            achados = []
+            for ponto in (m.get('pontos') or [])[:6]:
+                try:
+                    r = revisao.sincronizar(proj, raiz, int(ponto[0]), float(ponto[1]), float(ponto[2]))
+                except (LookupError, ValueError, TypeError, IndexError, OSError):
+                    continue
+                rel = os.path.relpath(r['arquivo'], str(proj))
+                if not rel.startswith('..'):
+                    achados.append((rel.replace(os.sep, '/'), r['linha']))
+            if achados:
+                c = max({a for a, _ in achados}, key=lambda a: sum(1 for x, _ in achados if x == a))
+                linhas = [l for a, l in achados if a == c]
+                saida.append({'id': m.get('id'), 'c': c, 'de': min(linhas), 'ate': max(linhas)})
+            else:
+                saida.append({'id': m.get('id'), 'c': None})
+        return saida
 
     def rpc_revisao_ver(self, c, linha, coluna=0):
         return revisao.ver(self._projeto_aberto(), str(self._p(c)), linha, coluna)

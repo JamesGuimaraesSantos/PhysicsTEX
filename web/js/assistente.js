@@ -191,6 +191,23 @@ export class Assistente {
     }
   }
 
+  // pedido montado por outra parte do app (ex.: "Corrigir com o Claude" da revisão): o balão mostra `pedido`, o
+  // Claude recebe `contexto` + `pedido`, e `aoTerminar(fim)` recebe o resultado
+  async pedir({ pedido, contexto = '', chip = '', aoTerminar = null }) {
+    if (this.rodando) { avisar('O Claude ainda está trabalhando no pedido anterior.', 'aviso'); return false; }
+    this.alternar(true);
+    await this.carregar();
+    if (!this.estado?.logado) { avisar('Entre na sua conta do Claude no painel do Claude e tente de novo.', 'aviso', { tempo: 6000 }); return false; }
+    if (this.app.editor.sujos().length) await this.app.salvar({ compilar: false });
+    this.conversa.querySelector('.as-dica')?.remove();
+    this._msgEu(pedido, chip);
+    this.atual = this._msgClaude(true);
+    this._aoTerminar = aoTerminar;
+    this._rodando(true);
+    try { await rpc('assistente_enviar', { pedido, contexto }); } catch (e) { this._erro(e.message); this._rodando(false); this._aoTerminar = null; return false; }
+    return true;
+  }
+
   parar() { rpc('assistente_parar').catch(() => {}); }
 
   _rodando(sim) {
@@ -266,8 +283,12 @@ export class Assistente {
     if (ev.erro && !ev.parado) this._erro(ev.erro, r);
     if (ev.parado) r.notas.append(el('<div class="as-nota">Parado. O que ele já tinha mudado continua nos arquivos (Ctrl+Z desfaz).</div>'));
     this._rodape(r, ev);
+    this._decisao(r, ev.editados || []);
     this.atual = null;
     this._rodando(false);
+    const depois = this._aoTerminar;
+    this._aoTerminar = null;
+    try { depois?.(ev); } catch (e) { console.error(e); }
     if (ev.editados?.length) {
       this.app.atualizarDadosCompletar?.();
       if (this.app.cfg.assistente_compilar !== false) this.app.compilar();
@@ -282,6 +303,23 @@ export class Assistente {
     }
     if (m.erro && !r.erroMostrado && !m.parado) this._erro(m.erro, r);
     if (m.duracao) r.rodape.append(el(`<span class="as-tempo">${String(m.duracao).replace('.', ',')} s</span>`));
+  }
+
+  // "Aceitar tudo" e "Recusar tudo": valem para os trechos ainda sem decisão nos arquivos que ele mudou
+  _decisao(r, editados) {
+    const arquivos = [...new Set(editados.map((x) => x.c))];
+    if (!arquivos.length) return;
+    const barra = el(`<div class="as-decisao"><span>Confira as mudanças no editor (verde = novo, vermelho = como era). Cada trecho tem Aceitar e Recusar, ou:</span>
+      <button class="botao as-aceitar">✓ Aceitar tudo</button><button class="botao as-recusar">↶ Recusar tudo</button></div>`);
+    const decidir = async (aceitar) => {
+      const mudados = arquivos.filter((c) => this.app.editor.decidirTudoClaude(c, aceitar));
+      if (!aceitar && mudados.length) await this.app.salvar({ apenas: mudados, recuar: false });
+      barra.remove();
+      avisar(aceitar ? 'Mudanças aceitas.' : 'Mudanças recusadas: os arquivos voltaram ao que eram.', 'ok', { tempo: 3000 });
+    };
+    $('.as-aceitar', barra).onclick = () => decidir(true);
+    $('.as-recusar', barra).onclick = () => decidir(false);
+    r.rodape.after(barra);
   }
 
   _erro(texto, r = this.atual) {

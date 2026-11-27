@@ -97,6 +97,12 @@ def limpar_itens(itens):
         if not isinstance(it, dict) or it.get('tipo') not in TIPOS:
             continue
         base = {'id': str(it.get('id') or '')[:40], 'tipo': it['tipo'], 'pagina': max(0, int(_num(it.get('pagina'))))}
+        # "Corrigir com o Claude": o pedido escrito para a marca e se ele já a corrigiu
+        if it.get('estado') in ('feito', 'pendente'):
+            base['estado'] = it['estado']
+        for campo, limite in (('instrucao', 2000), ('motivo', 600)):
+            if str(it.get(campo) or '').strip():
+                base[campo] = str(it[campo])[:limite]
         t = it['tipo']
         if t == 'caneta':
             pts = [[round(_num(p[0]), 2), round(_num(p[1]), 2)] for p in (it.get('pontos') or [])[:5000]

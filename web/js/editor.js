@@ -1,6 +1,7 @@
 // Editor de código: um EditorView do CodeMirror que troca de estado conforme a aba ativa.
 import { latex, dobrasLatex, fonteLatex, recuoLatex, mudancasRecuo } from './latex.js';
 import { extensaoOrtografia, reverificar } from './corretor.js';
+import { imagensDe, inserirFigura } from './figura.js';
 import { $ } from './ui.js';
 
 const CM = window.CM;
@@ -85,35 +86,73 @@ const campoPiscar = StateField.define({
 const definirClaude = StateEffect.define();
 const linhaClaude = Decoration.line({ class: 'cm-linha-claude' });
 
-class LinhasAntigas extends CM.WidgetType {
-  constructor(linhas) { super(); this.linhas = linhas; }
-  eq(outro) { return outro.linhas.length === this.linhas.length && outro.linhas.every((l, i) => l === this.linhas[i]); }
+// Um trecho mudado pelo Claude: faixa com "Aceitar" e "Recusar" e, embaixo, as linhas antigas em vermelho.
+// Os botões chamam o editor (decidirClaude); o resto do bloco não recebe cliques (ignoreEvent).
+let editorDoModulo = null;
+class TrechoClaude extends CM.WidgetType {
+  constructor(id, linhas, novas) { super(); this.id = id; this.linhas = linhas; this.novas = novas; }
+  eq(o) { return o.id === this.id && o.novas === this.novas && o.linhas.length === this.linhas.length && o.linhas.every((l, i) => l === this.linhas[i]); }
   toDOM() {
-    const div = document.createElement('div');
-    div.className = 'cm-claude-antigo';
-    div.title = 'Versão antiga (antes do Claude). Some quando você digitar; Ctrl+Z volta para ela.';
-    for (const l of this.linhas) {
-      const linha = document.createElement('div');
-      const recuo = /^[ \t]*/.exec(l)[0].length;
-      if (recuo) { linha.style.textIndent = `-${recuo}ch`; linha.style.paddingLeft = `calc(${recuo}ch + 4px)`; }
-      linha.textContent = l || '​';
-      div.append(linha);
+    const caixa = document.createElement('div');
+    caixa.className = 'cm-claude-trecho';
+    const faixa = document.createElement('div');
+    faixa.className = 'cm-claude-faixa';
+    const o_que = !this.linhas.length ? 'O Claude acrescentou as linhas abaixo' : !this.novas ? 'O Claude apagou estas linhas' : 'O Claude mudou este trecho';
+    faixa.innerHTML = `<span>${o_que}</span><button class="cm-claude-sim" title="Fica como o Claude deixou">✓ Aceitar</button><button class="cm-claude-nao" title="Volta ao que era antes (e salva o arquivo)">↶ Recusar</button>`;
+    const decidir = (aceitar) => (e) => { e.preventDefault(); e.stopPropagation(); editorDoModulo?.decidirClaude(this.id, aceitar); };
+    faixa.querySelector('.cm-claude-sim').addEventListener('mousedown', decidir(true));
+    faixa.querySelector('.cm-claude-nao').addEventListener('mousedown', decidir(false));
+    caixa.append(faixa);
+    if (this.linhas.length) {
+      const div = document.createElement('div');
+      div.className = 'cm-claude-antigo';
+      div.title = 'Versão antiga (antes do Claude). Some quando você digitar; "Recusar" ou Ctrl+Z volta para ela.';
+      for (const l of this.linhas) {
+        const linha = document.createElement('div');
+        const recuo = /^[ \t]*/.exec(l)[0].length;
+        if (recuo) { linha.style.textIndent = `-${recuo}ch`; linha.style.paddingLeft = `calc(${recuo}ch + 4px)`; }
+        linha.textContent = l || '\u200b';
+        div.append(linha);
+      }
+      caixa.append(div);
     }
-    return div;
+    return caixa;
   }
   ignoreEvent() { return true; }
 }
 
+const VAZIO_CLAUDE = { base: null, deco: Decoration.none, trechos: [] };
 const campoClaude = StateField.define({
-  create: () => ({ base: null, deco: Decoration.none }),
+  create: () => VAZIO_CLAUDE,
   update(v, tr) {
     for (const e of tr.effects) if (e.is(definirClaude)) return e.value;
     if (!tr.docChanged) return v;
-    if (!tr.isUserEvent('input.claude')) return { base: null, deco: Decoration.none };
-    return { base: v.base, deco: v.deco.map(tr.changes) };
+    if (!tr.isUserEvent('input.claude')) return VAZIO_CLAUDE;
+    return { ...v, deco: v.deco.map(tr.changes) };
   },
   provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
 });
+
+// verde nas linhas novas e um TrechoClaude (com o vermelho) acima de cada trecho
+function marcasClaude(doc, base, novo) {
+  const marcas = [], trechos = [];
+  let id = 0;
+  for (const t of diffLinhas(base.split('\n'), novo.split('\n'))) {
+    const n0 = t.ini + 1;                                         // linha (a partir de 1) no texto novo
+    trechos.push({ id: ++id, ini: n0, novas: t.novas, antigas: t.antigas });
+    const pos = n0 <= doc.lines ? doc.line(n0).from : doc.length;
+    marcas.push(Decoration.widget({ widget: new TrechoClaude(id, t.antigas.slice(0, 300), t.novas), block: true, side: n0 <= doc.lines ? -1 : 1 }).range(pos));
+    for (let k = 0; k < Math.min(t.novas, 400); k++) if (n0 + k <= doc.lines) marcas.push(linhaClaude.range(doc.line(n0 + k).from));
+  }
+  return { deco: Decoration.set(marcas, true), trechos };
+}
+
+// o texto atual com estes trechos voltados ao que eram (de baixo para cima, para as linhas não andarem)
+function reverter(texto, trechos) {
+  const linhas = texto.split('\n');
+  for (const t of [...trechos].sort((a, b) => b.ini - a.ini)) linhas.splice(t.ini - 1, t.novas, ...t.antigas);
+  return linhas.join('\n');
+}
 
 // Diferença por linhas entre `a` e `b` (listas de linhas): trechos {antigas, ini (linha em b, a partir de 0), novas}.
 function diffLinhas(a, b) {
@@ -141,6 +180,7 @@ function diffLinhas(a, b) {
 export class Editor {
   constructor(app) {
     this.app = app;
+    editorDoModulo = this;
     this.docs = new Map();
     this.atual = null;
     this.problemas = new Map();     // c -> [problema]
@@ -200,6 +240,25 @@ export class Editor {
         CM.lintGutter(), campoPiscar, campoClaude, extensaoOrtografia(this),
         keymap.of([...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap, ...CM.foldKeymap, ...CM.lintKeymap]),
         EditorView.updateListener.of((u) => this._atualizou(u)),
+        EditorView.domEventHandlers({
+          // imagem colada ou arrastada: vira figura (arquivo na pasta de imagens + ambiente figure no cursor)
+          paste: (e) => {
+            const arqs = imagensDe(e.clipboardData);
+            if (!arqs.length) return false;
+            e.preventDefault();
+            inserirFigura(this.app, arqs[0]);
+            return true;
+          },
+          drop: (e, v) => {
+            const arqs = imagensDe(e.dataTransfer);
+            if (!arqs.length) return false;
+            e.preventDefault();
+            const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
+            if (pos != null) v.dispatch({ selection: { anchor: pos } });
+            (async () => { for (const a of arqs) await inserirFigura(this.app, a); })();
+            return true;
+          },
+        }),
         EditorView.domEventHandlers({ scroll: () => {
           if (!this.atual) return;
           this.docs.get(this.atual).rolagem = this.view.scrollDOM.scrollTop;
@@ -268,41 +327,90 @@ export class Editor {
 
   // O arquivo mudou no disco por obra do Claude: troca só o trecho diferente (cursor e rolagem ficam onde estão),
   // destaca as linhas novas e deixa no histórico (Ctrl+Z desfaz). Devolve a primeira linha mudada.
-  aplicarExterno(c, novo, { rolar = false } = {}) {
+  aplicarExterno(c, novo, { rolar = false, base: baseDada = null } = {}) {
     const d = this.docs.get(c);
     if (!d || !d.estado || d.tipo !== 'texto') return null;
     const atual = c === this.atual;
     const est = atual ? this.view.state : d.estado;
     const velho = est.doc.toString();
-    if (velho === novo) { this.marcarSalvo(c, novo); return null; }
-    const base = est.field(campoClaude, false)?.base ?? velho;      // a versão de antes da primeira mudança dele
-    const max = Math.min(velho.length, novo.length);
-    let i = 0;
-    while (i < max && velho.charCodeAt(i) === novo.charCodeAt(i)) i++;
-    let j = 0;
-    while (j < max - i && velho.charCodeAt(velho.length - 1 - j) === novo.charCodeAt(novo.length - 1 - j)) j++;
-    const tr = { changes: { from: i, to: velho.length - j, insert: novo.slice(i, novo.length - j) }, annotations: CM.Transaction.addToHistory.of(true), userEvent: 'input.claude' };
+    const base = est.field(campoClaude, false)?.base ?? baseDada ?? velho;     // a versão de antes da primeira mudança dele
+    if (velho === novo && base === novo) { this.marcarSalvo(c, novo); return null; }
     const aplicar = (spec) => { if (atual) { this.view.dispatch(spec); d.estado = this.view.state; } else d.estado = d.estado.update(spec).state; };
-    aplicar(tr);
+    if (velho !== novo) aplicar({ changes: this._mudancaMinima(velho, novo), annotations: CM.Transaction.addToHistory.of(true), userEvent: 'input.claude' });
     const doc = d.estado.doc;
-    // o diff inteiro de novo, contra a base: verde nas linhas novas, vermelho (bloco) acima de cada trecho
-    const marcas = [];
-    let primeira = null;
-    for (const t of diffLinhas(base.split('\n'), novo.split('\n'))) {
-      const n0 = t.ini + 1;                                         // linha (a partir de 1) no texto novo
-      if (primeira == null) primeira = Math.min(n0, doc.lines);
-      if (t.antigas.length) {
-        const pos = n0 <= doc.lines ? doc.line(n0).from : doc.length;
-        marcas.push(Decoration.widget({ widget: new LinhasAntigas(t.antigas.slice(0, 300)), block: true, side: n0 <= doc.lines ? -1 : 1 }).range(pos));
-      }
-      for (let k = 0; k < Math.min(t.novas, 400); k++) if (n0 + k <= doc.lines) marcas.push(linhaClaude.range(doc.line(n0 + k).from));
-    }
-    const efeitos = [definirClaude.of({ base, deco: Decoration.set(marcas, true) })];
+    const { deco, trechos } = marcasClaude(doc, base, novo);
+    const primeira = trechos.length ? Math.min(trechos[0].ini, doc.lines) : null;
+    const efeitos = [definirClaude.of(trechos.length ? { base, deco, trechos } : VAZIO_CLAUDE)];
     if (rolar && atual && primeira != null) efeitos.push(EditorView.scrollIntoView(doc.line(primeira).from, { y: 'center' }));
     aplicar({ effects: efeitos });
     d.salvo = doc;
     if (d.sujo) { d.sujo = false; this.app.aoMudarSujo(c, false); }
     return primeira;
+  }
+
+  _mudancaMinima(velho, novo) {
+    const max = Math.min(velho.length, novo.length);
+    let i = 0;
+    while (i < max && velho.charCodeAt(i) === novo.charCodeAt(i)) i++;
+    let j = 0;
+    while (j < max - i && velho.charCodeAt(velho.length - 1 - j) === novo.charCodeAt(novo.length - 1 - j)) j++;
+    return { from: i, to: velho.length - j, insert: novo.slice(i, novo.length - j) };
+  }
+
+  // uma transação num arquivo (na tela ou não); fora da tela, o "não salvo" é conferido aqui (o listener do
+  // CodeMirror só vê o arquivo da tela)
+  _aplicarEm(c, spec) {
+    const d = this.docs.get(c);
+    if (c === this.atual) { this.view.dispatch(spec); d.estado = this.view.state; return; }
+    d.estado = d.estado.update(spec).state;
+    const sujo = !d.estado.doc.eq(d.salvo);
+    if (sujo !== d.sujo) { d.sujo = sujo; this.app.aoMudarSujo(c, sujo); }
+  }
+
+  // quantos trechos do Claude ainda esperam "Aceitar" ou "Recusar" neste arquivo
+  pendentesClaude(c) {
+    const d = this.docs.get(c);
+    const est = c === this.atual ? this.view.state : d?.estado;
+    return est?.field(campoClaude, false)?.trechos.length || 0;
+  }
+
+  // Aceitar: o trecho fica como está e sai do diff (entra na base). Recusar: volta ao texto antigo e o arquivo é
+  // salvo (no disco estava a versão do Claude).
+  decidirClaude(id, aceitar, c = this.atual) {
+    const d = this.docs.get(c);
+    const atual = c === this.atual;
+    const est = atual ? this.view.state : d?.estado;
+    const campo = est?.field(campoClaude, false);
+    const t = campo?.trechos.find((x) => x.id === id);
+    if (!t) return;
+    const texto = est.doc.toString();
+    const aplicar = (spec) => this._aplicarEm(c, spec);
+    let base = campo.base, novo = texto;
+    if (aceitar) base = reverter(texto, campo.trechos.filter((x) => x.id !== id));
+    else {
+      novo = reverter(texto, [t]);
+      aplicar({ changes: this._mudancaMinima(texto, novo), annotations: CM.Transaction.addToHistory.of(true), userEvent: 'input.claude' });
+    }
+    const { deco, trechos } = marcasClaude(d.estado.doc, base, novo);
+    aplicar({ effects: definirClaude.of(trechos.length ? { base, deco, trechos } : VAZIO_CLAUDE) });
+    if (!aceitar) this.app.salvar({ apenas: [c], recuar: false });
+    if (atual) this.view.focus();
+  }
+
+  // todos os trechos de um arquivo de uma vez
+  decidirTudoClaude(c, aceitar) {
+    const d = this.docs.get(c);
+    const atual = c === this.atual;
+    const est = atual ? this.view.state : d?.estado;
+    const campo = est?.field(campoClaude, false);
+    if (!campo?.trechos.length) return false;
+    const aplicar = (spec) => this._aplicarEm(c, spec);
+    if (!aceitar) {
+      const texto = est.doc.toString();
+      aplicar({ changes: this._mudancaMinima(texto, campo.base), annotations: CM.Transaction.addToHistory.of(true), userEvent: 'input.claude' });
+    }
+    aplicar({ effects: definirClaude.of(VAZIO_CLAUDE) });
+    return true;
   }
 
   // confere a ortografia de novo (mudou o idioma, o dicionário ou a configuração)
