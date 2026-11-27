@@ -77,19 +77,66 @@ const campoPiscar = StateField.define({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-// Linhas que o Claude mudou: ficam em destaque até você digitar naquele arquivo.
-const marcarClaude = StateEffect.define();
+// O que o Claude mudou, como num diff: as linhas novas em verde (texto normal, editável) e, logo acima de cada
+// trecho, as linhas antigas em vermelho (um bloco desenhado por cima, fora do texto: não se edita nem vai para o
+// arquivo). A comparação é sempre com a versão de antes da primeira mudança dele (`base`), então várias edições
+// seguidas no mesmo lugar mostram um diff só. Qualquer mudança que não seja do Claude (digitar, apagar, colar,
+// Ctrl+Z) apaga tudo.
+const definirClaude = StateEffect.define();
 const linhaClaude = Decoration.line({ class: 'cm-linha-claude' });
+
+class LinhasAntigas extends CM.WidgetType {
+  constructor(linhas) { super(); this.linhas = linhas; }
+  eq(outro) { return outro.linhas.length === this.linhas.length && outro.linhas.every((l, i) => l === this.linhas[i]); }
+  toDOM() {
+    const div = document.createElement('div');
+    div.className = 'cm-claude-antigo';
+    div.title = 'Versão antiga (antes do Claude). Some quando você digitar; Ctrl+Z volta para ela.';
+    for (const l of this.linhas) {
+      const linha = document.createElement('div');
+      const recuo = /^[ \t]*/.exec(l)[0].length;
+      if (recuo) { linha.style.textIndent = `-${recuo}ch`; linha.style.paddingLeft = `calc(${recuo}ch + 4px)`; }
+      linha.textContent = l || '​';
+      div.append(linha);
+    }
+    return div;
+  }
+  ignoreEvent() { return true; }
+}
+
 const campoClaude = StateField.define({
-  create: () => Decoration.none,
-  update(deco, tr) {
-    if (tr.docChanged && (tr.isUserEvent('input.type') || tr.isUserEvent('delete') || tr.isUserEvent('input.paste'))) return Decoration.none;
-    deco = deco.map(tr.changes);
-    for (const e of tr.effects) if (e.is(marcarClaude)) deco = e.value === null ? Decoration.none : deco.update({ add: e.value, sort: true });
-    return deco;
+  create: () => ({ base: null, deco: Decoration.none }),
+  update(v, tr) {
+    for (const e of tr.effects) if (e.is(definirClaude)) return e.value;
+    if (!tr.docChanged) return v;
+    if (!tr.isUserEvent('input.claude')) return { base: null, deco: Decoration.none };
+    return { base: v.base, deco: v.deco.map(tr.changes) };
   },
-  provide: (f) => EditorView.decorations.from(f),
+  provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
 });
+
+// Diferença por linhas entre `a` e `b` (listas de linhas): trechos {antigas, ini (linha em b, a partir de 0), novas}.
+function diffLinhas(a, b) {
+  let ini = 0;
+  while (ini < a.length && ini < b.length && a[ini] === b[ini]) ini++;
+  let fa = a.length, fb = b.length;
+  while (fa > ini && fb > ini && a[fa - 1] === b[fb - 1]) { fa--; fb--; }
+  const A = a.slice(ini, fa), B = b.slice(ini, fb), n = A.length, m = B.length;
+  if (!n && !m) return [];
+  if (!n || !m || n * m > 400000) return [{ antigas: A, ini, novas: m }];
+  const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const trechos = [];
+  let atual = null, i = 0, j = 0;
+  const fechar = () => { if (atual) { trechos.push(atual); atual = null; } };
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { fechar(); i++; j++; continue; }
+    if (!atual) atual = { antigas: [], ini: ini + j, novas: 0 };
+    if (j < m && (i >= n || dp[i][j + 1] >= dp[i + 1][j])) { atual.novas++; j++; } else { atual.antigas.push(A[i]); i++; }
+  }
+  fechar();
+  return trechos;
+}
 
 export class Editor {
   constructor(app) {
@@ -228,25 +275,34 @@ export class Editor {
     const est = atual ? this.view.state : d.estado;
     const velho = est.doc.toString();
     if (velho === novo) { this.marcarSalvo(c, novo); return null; }
+    const base = est.field(campoClaude, false)?.base ?? velho;      // a versão de antes da primeira mudança dele
     const max = Math.min(velho.length, novo.length);
     let i = 0;
     while (i < max && velho.charCodeAt(i) === novo.charCodeAt(i)) i++;
     let j = 0;
     while (j < max - i && velho.charCodeAt(velho.length - 1 - j) === novo.charCodeAt(novo.length - 1 - j)) j++;
-    const insert = novo.slice(i, novo.length - j);
-    const tr = { changes: { from: i, to: velho.length - j, insert }, annotations: CM.Transaction.addToHistory.of(true), userEvent: 'input.claude' };
+    const tr = { changes: { from: i, to: velho.length - j, insert: novo.slice(i, novo.length - j) }, annotations: CM.Transaction.addToHistory.of(true), userEvent: 'input.claude' };
     const aplicar = (spec) => { if (atual) { this.view.dispatch(spec); d.estado = this.view.state; } else d.estado = d.estado.update(spec).state; };
     aplicar(tr);
     const doc = d.estado.doc;
-    const l1 = doc.lineAt(i).number, l2 = doc.lineAt(Math.max(i, i + insert.length - (insert.endsWith('\n') ? 1 : 0))).number;
+    // o diff inteiro de novo, contra a base: verde nas linhas novas, vermelho (bloco) acima de cada trecho
     const marcas = [];
-    for (let n = l1; n <= Math.min(l2, l1 + 400); n++) marcas.push(linhaClaude.range(doc.line(n).from));
-    const efeitos = [marcarClaude.of(marcas)];
-    if (rolar && atual) efeitos.push(EditorView.scrollIntoView(doc.line(l1).from, { y: 'center' }));
+    let primeira = null;
+    for (const t of diffLinhas(base.split('\n'), novo.split('\n'))) {
+      const n0 = t.ini + 1;                                         // linha (a partir de 1) no texto novo
+      if (primeira == null) primeira = Math.min(n0, doc.lines);
+      if (t.antigas.length) {
+        const pos = n0 <= doc.lines ? doc.line(n0).from : doc.length;
+        marcas.push(Decoration.widget({ widget: new LinhasAntigas(t.antigas.slice(0, 300)), block: true, side: n0 <= doc.lines ? -1 : 1 }).range(pos));
+      }
+      for (let k = 0; k < Math.min(t.novas, 400); k++) if (n0 + k <= doc.lines) marcas.push(linhaClaude.range(doc.line(n0 + k).from));
+    }
+    const efeitos = [definirClaude.of({ base, deco: Decoration.set(marcas, true) })];
+    if (rolar && atual && primeira != null) efeitos.push(EditorView.scrollIntoView(doc.line(primeira).from, { y: 'center' }));
     aplicar({ effects: efeitos });
     d.salvo = doc;
     if (d.sujo) { d.sujo = false; this.app.aoMudarSujo(c, false); }
-    return l1;
+    return primeira;
   }
 
   // confere a ortografia de novo (mudou o idioma, o dicionário ou a configuração)

@@ -1149,3 +1149,8 @@ body.sem-animacoes #tutorial .tg-cauda, body.sem-animacoes #tutorial .tg-olhos {
 body.claude-editando #editor .cm-content { cursor: progress; }
 #editor .cm-linha-claude { background: color-mix(in srgb, var(--ok) 13%, transparent); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--ok) 70%, transparent); }
 #app.sem-projeto #bt-assistente { display: none; }
+/* versão antiga do trecho que o Claude mudou: bloco fora do texto, logo acima das linhas verdes */
+#editor .cm-claude-antigo { background: color-mix(in srgb, var(--erro) 13%, transparent); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--erro) 70%, transparent);
+  color: color-mix(in srgb, var(--texto) 62%, transparent); user-select: none; -webkit-user-select: none; cursor: default; }
+#editor .cm-claude-antigo > div { padding: 0 8px 0 4px; white-space: pre-wrap; word-break: break-word; }
+#editor .cm-claude-antigo > div::selection { background: transparent; }
