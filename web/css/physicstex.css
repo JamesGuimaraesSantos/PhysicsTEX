@@ -823,11 +823,13 @@ img.logo { display: block; }
 .ajuda-campo code { font-family: 'JetBrains Mono', monospace; color: var(--texto-2); }
 
 /* controles deslizantes das configurações (mínimo e máximo que não quebram o layout) */
-.deslizante { display: flex; align-items: center; gap: 10px; flex: none; }
-.deslizante input[type=range] { width: 200px; accent-color: var(--destaque); }
+.deslizante { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; flex: none; }
+.deslizante-linha { display: flex; align-items: center; gap: 10px; }
+.deslizante input[type=range] { width: 165px; accent-color: var(--destaque); }
 .deslizante .limite { font-size: 11px; color: var(--texto-3); min-width: 30px; text-align: center; font-variant-numeric: tabular-nums; }
 .deslizante .valor-atual { min-width: 54px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--texto); }
-.deslizante .auto { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--texto-2); margin-right: 6px; }
+.deslizante .auto { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--texto-2); margin-left: 38px; cursor: pointer; }
+.deslizante .auto input { accent-color: var(--destaque); }
 
 /* novo projeto: formulário + pré-visualização */
 .modal.novo-projeto { width: min(1080px, 96vw); height: min(760px, 92vh); }
@@ -1342,3 +1344,22 @@ g.rev-pendente rect, g.rev-pendente polyline:first-child { filter: drop-shadow(0
 #nuvem-corpo .nv-nota, #nuvem-corpo .nv-txt span, .es-prob span, .nv-lista, .rc-info { user-select: text; -webkit-user-select: text; }
 .config-corpo button, .config-corpo .segmentos, .config-corpo .chave, .config-corpo .tema-cartao, .config-corpo input[type=range],
 .config-corpo .deslizante, .config-corpo .cores-destaque { user-select: none; -webkit-user-select: none; }
+
+/* caixas de seleção nas cores do tema (sem o desenho cinza do GTK) */
+.opcao select, .campo select { appearance: none; -webkit-appearance: none; padding-right: 30px; cursor: pointer;
+  background-color: var(--fundo-campo); color: var(--texto); border: 1px solid var(--borda-2);
+  background-image: linear-gradient(45deg, transparent 50%, var(--texto-3) 50%), linear-gradient(135deg, var(--texto-3) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.opcao select:hover, .campo select:hover { border-color: var(--texto-3); }
+.opcao select:focus, .campo select:focus { border-color: var(--destaque); box-shadow: 0 0 0 3px var(--destaque-suave); }
+select option { background: var(--fundo-elev); color: var(--texto); }
+
+/* fonte do editor: cartões com a prévia */
+.opcao-fontes .txt { flex: 1; }
+.fontes-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-top: 10px; }
+.fonte-cartao { display: flex; flex-direction: column; gap: 6px; padding: 9px 11px; border-radius: 10px; text-align: left; background: var(--fundo-campo);
+  border: 1px solid var(--borda-2); transition: border-color .12s, background .12s; }
+.fonte-cartao:hover { border-color: var(--texto-3); background: var(--hover); }
+.fonte-cartao.escolhida { border-color: var(--destaque); box-shadow: 0 0 0 1px var(--destaque); }
+.opcao .txt .fonte-nome { display: block; font-size: 12px; font-weight: 600; color: var(--texto); margin: 0; }
+.opcao .txt .fonte-amostra { display: block; font-size: 13px; line-height: 1.5; color: var(--sx-comando, var(--texto)); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

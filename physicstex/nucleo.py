@@ -330,6 +330,19 @@ class Nucleo:
         return comandos.detectar_tipo(self.projeto.name, amostra)
 
     # ------------------------------------------------------------------ modelos e prévias
+    def rpc_fontes_mono(self):
+        """Fontes monoespaçadas instaladas (para escolher a do editor); a JetBrains Mono vem com o PhysicsTEX."""
+        nomes = []
+        try:
+            r = subprocess.run(['fc-list', ':spacing=mono', 'family'], capture_output=True, text=True, timeout=10)
+            for linha in r.stdout.splitlines():
+                nome = linha.split(',')[0].strip()
+                if nome and not re.search(r'emoji|symbol|dingbat|math', nome, re.I) and nome not in nomes:
+                    nomes.append(nome)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return ['JetBrains Mono'] + sorted((n for n in nomes if n != 'JetBrains Mono'), key=str.casefold)[:15] + ['monospace']
+
     def rpc_fontes(self):
         d = self.rpc_dependencias()
         instalados = {i['id']: i['ok'] for i in d['itens']}

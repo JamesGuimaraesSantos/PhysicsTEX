@@ -99,7 +99,7 @@ class App {
           };
     for (const [s, n] of Object.entries(pares)) for (const b of $$(s)) b.insertAdjacentHTML('afterbegin', icone(n));
     $('#bt-proj-novo').innerHTML = icone('mais') + 'Novo projeto';
-    $('#bt-proj-abrir').innerHTML = icone('pastaAbrir') + 'Abrir pasta';
+    $('#bt-proj-abrir').innerHTML = icone('pastaAbrir') + 'Adicionar projeto';
     $('#bt-proj-varios').innerHTML = icone('projetos') + 'Adicionar vários projetos';
     $('#vazio-editor').innerHTML = `<div><div class="vazio-logo">${LOGO}</div><div class="atalhos-vazio">
       <span>Abrir arquivo</span><span><kbd>Ctrl</kbd> <kbd>P</kbd></span>
@@ -356,7 +356,7 @@ class App {
   }
 
   async abrirPasta() {
-    const p = await rpc('escolher_pasta', { titulo: 'Abrir pasta do projeto' });
+    const p = await rpc('escolher_pasta', { titulo: 'Adicionar projeto: escolha a pasta dele' });
     if (p) { await rpc('adicionar_projeto', { caminho: p }); await this.abrirProjeto(p); }
   }
 

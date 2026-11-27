@@ -261,6 +261,11 @@ class Assistente:
                 resultado = e
         proc.wait()
         time.sleep(0.05)
+        for f in (proc.stdout, proc.stderr):
+            try:
+                f.close()
+            except OSError:
+                pass
         stderr = '\n'.join(erros[-8:]).strip()
 
         # a conversa guardada não existe mais (apagada ou de outra máquina): começa uma nova, uma vez

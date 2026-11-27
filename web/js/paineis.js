@@ -85,7 +85,7 @@ export function desenharInicio(app) {
     <div class="ini-topo">${LOGO}<div><h1>Physics<b>TEX</b></h1><p class="saudacao">${saudacao(app)}</p></div>
       <div class="acoes">
         <button class="botao" data-a="nuvem">${icone('trazerNuvem')}Baixar da nuvem</button>
-        <button class="botao" data-a="abrir">${icone('pastaAbrir')}Abrir pasta</button>
+        <button class="botao" data-a="abrir" title="Escolher a pasta de um projeto que já existe neste computador">${icone('pastaAbrir')}Adicionar projeto</button>
         <button class="botao primario" data-a="novo">${icone('mais')}Novo projeto</button>
       </div>
     </div>
@@ -95,8 +95,7 @@ export function desenharInicio(app) {
       <span class="quando">Aberto ${haQuanto(destaque.aberto_em)}; ${tempoDedicado(destaque.tempo)}</span>
       <span class="botao primario">${icone('compilar')}${destaque.caminho === atual ? 'Voltar a escrever' : 'Abrir'}</span></div></button>` : ''}
     <div class="ini-secao"><h3>Projetos${projetos.length ? ` (${projetos.length})` : ''}</h3><span class="linha"></span>
-      ${projetos.length > 4 ? '<input class="ini-busca" placeholder="Buscar projeto…" spellcheck="false">' : ''}
-      <button class="botao" data-a="varios">${icone('projetos')}Adicionar vários</button></div>
+      ${projetos.length > 4 ? '<input class="ini-busca" placeholder="Buscar projeto…" spellcheck="false">' : ''}</div>
     <div class="grade-projetos"></div>
     <div class="ini-secao"><h3>Atalhos</h3><span class="linha"></span></div>
     <div class="ini-atalhos">
@@ -135,7 +134,6 @@ export function desenharInicio(app) {
   $('[data-a=abrir]', ini).onclick = () => app.abrirPasta();
   $('[data-a=nuvem]', ini).onclick = () => app.baixarDaNuvem();
   $('[data-a=novo]', ini).onclick = () => app.novoProjeto();
-  $('[data-a=varios]', ini).onclick = () => app.adicionarVarios();
   const cont = $('.continuar', ini);
   if (cont) {
     cont.onclick = () => app.abrirProjeto(destaque.caminho);

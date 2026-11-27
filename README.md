@@ -145,7 +145,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
   - PDF normal, escuro ou sépia;
   - barra de zoom do PDF sempre visível, ao passar o mouse ou escondida;
   - animações ligadas ou desligadas.
-- **Projetos:** abrir pasta e adicionar de uma vez uma pasta com vários projetos. Para criar um projeto há **12 modelos**:
+- **Projetos:** adicionar um projeto (a pasta dele) e, no painel Projetos, adicionar de uma vez uma pasta com vários projetos. Para criar um projeto há **12 modelos**:
   - notas de estudo, notas de aula e livro;
   - artigo, artigo em duas colunas e resumo para congresso;
   - dissertação/tese;

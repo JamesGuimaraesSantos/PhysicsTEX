@@ -60,11 +60,30 @@ function previaTema(id) {
     <div class="t-pdf" style="background:${pdf}"><div></div></div></div>`;
 }
 
+// Fonte do editor: um cartão por fonte monoespaçada instalada, cada um escrito na própria fonte (prévia)
+const AMOSTRA_FONTE = ['\\section{Introdução}', '$\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}$'];
+function fontesEditor(app, salvar) {
+  const o = el(`<div class="opcao opcao-fontes"><div class="txt"><b>Fonte</b><span>A letra do código. Cada cartão já mostra como ela fica; a JetBrains Mono vem junto com o PhysicsTEX.</span><div class="fontes-grade"><i class="as-girando"></i></div></div></div>`);
+  rpc('fontes_mono').then((lista) => {
+    const grade = $('.fontes-grade', o);
+    grade.innerHTML = '';
+    const atual = app.cfg.fonte_editor || 'JetBrains Mono';
+    for (const nome of lista.includes(atual) ? lista : [atual, ...lista]) {
+      const familia = nome === 'monospace' ? 'monospace' : `'${nome.replace(/'/g, '')}', monospace`;
+      const b = el(`<button class="fonte-cartao${nome === atual ? ' escolhida' : ''}"><span class="fonte-nome">${esc(nome === 'monospace' ? 'Monoespaçada do sistema' : nome)}</span>
+        <span class="fonte-amostra" style="font-family:${esc(familia)}">${AMOSTRA_FONTE.map(esc).join('<br>')}</span></button>`);
+      b.onclick = () => salvar({ fonte_editor: nome });
+      grade.append(b);
+    }
+  }).catch(() => {});
+  return o;
+}
+
 export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) {
   const cfg = app.cfg;
   const secoes = [
     ['aparencia', 'Aparência', 'lua'], ['editor', 'Editor', 'soCodigo'], ['compilacao', 'Compilação', 'compilar'],
-    ['pdf', 'PDF', 'soPdf'], ['interface', 'Interface', 'lado'], ['comandos', 'Comandos', 'sigma'], ['assistente', 'Claude', 'assistente'], ['nuvem', 'Nuvem', 'nuvem'], ['dependencias', 'Dependências', 'baixar'],
+    ['pdf', 'PDF', 'soPdf'], ['interface', 'Interface', 'lado'], ['comandos', 'Comandos', 'sigma'], ['assistente', 'Agentes de IA', 'assistente'], ['nuvem', 'Nuvem', 'nuvem'], ['dependencias', 'Dependências', 'baixar'],
     ['atalhos', 'Atalhos', 'teclado'], ['sobre', 'Sobre', 'info'],
   ];
   const raiz = el(`<div class="config">
@@ -97,9 +116,9 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
     const ehZero = zero && !atual;
     const v = ehAuto || ehZero ? (zero ? min : (auto?.padrao ?? min)) : +atual;
     const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div>
-      <div class="deslizante">${auto || zero ? `<label class="auto"><input type="checkbox"${ehAuto || ehZero ? ' checked' : ''}>${auto ? 'Automático' : zero}</label>` : ''}
-      <span class="limite">${formato(min)}</span><input type="range" min="${min}" max="${max}" step="${passo}" value="${v}"${ehAuto || ehZero ? ' disabled' : ''}>
-      <span class="limite">${formato(max)}</span><span class="valor-atual">${ehAuto ? 'auto' : ehZero ? '—' : formato(v)}</span></div></div>`);
+      <div class="deslizante"><div class="deslizante-linha"><span class="limite">${formato(min)}</span><input type="range" min="${min}" max="${max}" step="${passo}" value="${v}"${ehAuto || ehZero ? ' disabled' : ''}>
+      <span class="limite">${formato(max)}</span><span class="valor-atual">${ehAuto ? 'auto' : ehZero ? '—' : formato(v)}</span></div>
+      ${auto || zero ? `<label class="auto"><input type="checkbox"${ehAuto || ehZero ? ' checked' : ''}>${auto ? 'Automático' : zero}</label>` : ''}</div></div>`);
     const faixa = $('input[type=range]', o), mostra = $('.valor-atual', o), caixa = $('input[type=checkbox]', o);
     let tempo;
     faixa.addEventListener('input', () => {
@@ -171,7 +190,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(temas(true, 'tema_escuro'));
       h('Tema claro');
       corpo.append(temas(false, 'tema_claro'));
-      const pers = el(`<div class="opcao"><div class="txt"><b>Visual personalizado</b><span>Escolha você a cor de cada tipo de código (comandos, ambientes, matemática, comentários…) num seletor de cores, partindo de um dos temas acima. Ao salvar, você dá um nome e diz se ele é escuro ou claro; ele aparece na lista daquele modo, com um lápis para editar e uma lixeira para apagar.</span></div><button class="botao">${icone('mais')}Criar visual personalizado</button></div>`);
+      const pers = el(`<div class="opcao"><div class="txt"><b>Visual personalizado</b><span>Escolha você a cor de cada tipo de código (comandos, ambientes, matemática, comentários…) num seletor de cores, partindo de um dos temas acima.</span></div><button class="botao">${icone('mais')}Criar visual personalizado</button></div>`);
       $('button', pers).onclick = async () => { const y = corpo.scrollTop; await editarTemaPersonalizado(app, TEMAS); abrirConfiguracoes(app, 'aparencia', y); };
       corpo.append(pers);
       h('Cor de destaque');
@@ -183,7 +202,6 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       }
       corpo.append(cores);
       h('Tamanhos');
-      p('Cada tamanho tem um mínimo e um máximo que não quebram a tela.');
       corpo.append(deslizante('escala_interface', 'Tamanho da interface', 'Aumenta ou diminui tudo de uma vez: barras, painéis, editor e PDF (como o zoom de um navegador).', { passo: 0.05, formato: (v) => Math.round(v * 100) + '%' }));
       corpo.append(deslizante('tamanho_botoes_janela', 'Botões da janela', 'Os botões redondos do canto de cima: mostrar a barra de ícones, minimizar, maximizar e fechar.', { formato: (v) => v + ' px' }));
       corpo.append(deslizante('tamanho_icones', 'Ícones das barras', 'Ícones e botões da barra de ícones, das abas, da barra do PDF e da barra de comandos.', { formato: (v) => v + ' px' }));
@@ -192,7 +210,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(chave('animacoes', 'Animações', 'Transições suaves ao abrir painéis, menus e janelas. Desligado, tudo aparece na hora.'));
     } else if (s === 'editor') {
       h('Texto');
-      corpo.append(lista('fonte_editor', 'Fonte', 'A letra do código. A JetBrains Mono vem junto com o PhysicsTEX.', [['JetBrains Mono', 'JetBrains Mono'], ['DejaVu Sans Mono', 'DejaVu Sans Mono'], ['Adwaita Mono', 'Adwaita Mono'], ['Liberation Mono', 'Liberation Mono'], ['monospace', 'Monoespaçada do sistema']]));
+      corpo.append(fontesEditor(app, salvar));
       corpo.append(deslizante('tamanho_fonte', 'Tamanho da letra', 'O tamanho do código. Também muda com Ctrl+= e Ctrl+- (com o editor em foco).', { formato: (v) => v + ' px' }));
       corpo.append(deslizante('altura_linha', 'Altura da linha', 'O espaço entre uma linha e outra do código. Valores maiores deixam o texto mais arejado.', { passo: 0.1, formato: (v) => (+v).toFixed(1).replace('.', ',') }));
       corpo.append(chave('quebra_linha', 'Quebrar linhas longas', 'Uma linha maior que a tela continua embaixo, sem precisar rolar para o lado. Só muda a tela, não o arquivo.'));
@@ -208,7 +226,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(escolha('cursor', 'Formato', 'O desenho do cursor de texto.', [['linha', 'Linha'], ['bloco', 'Bloco'], ['sublinhado', 'Sublinhado']]));
       corpo.append(chave('cursor_pisca', 'Cursor piscando', 'Desligado, o cursor fica parado.'));
       h('Corretor ortográfico');
-      corpo.append(escolha('ortografia', 'Idioma do corretor', 'Sublinha em vermelho as palavras escritas errado, só no texto: comandos, fórmulas, rótulos, citações e o preâmbulo ficam de fora. Clique com o botão direito numa palavra sublinhada para ver as sugestões ou adicioná-la ao seu dicionário. Em "Automático", o idioma vem do \\usepackage[…]{babel} do arquivo principal (sem babel: português).', [['auto', 'Automático'], ['pt_BR', 'Português'], ['en_US', 'Inglês'], ['desligado', 'Desligado']]));
+      corpo.append(escolha('ortografia', 'Idioma do corretor', 'Sublinha em vermelho as palavras escritas errado no texto (comandos e fórmulas ficam de fora). Botão direito na palavra mostra as sugestões. Em "Automático", vale o idioma do documento.', [['auto', 'Automático'], ['pt_BR', 'Português'], ['en_US', 'Inglês'], ['desligado', 'Desligado']]));
       corpo.append(chave('ortografia_ingles', 'Aceitar palavras em inglês no texto em português', 'Termos como spin, loop e bulk, comuns em física, não ficam sublinhados. Desligado, só o dicionário de português vale. Termos de física (hamiltoniana, autoestado, Schrödinger…) já são aceitos de qualquer jeito.'));
       const dic = el(`<div class="opcao opcao-dicionario"><div class="txt"><b>Seu dicionário</b><span>As palavras que você adicionou pelo botão direito. Clique no × para tirar uma delas (ela volta a ser sublinhada se estiver errada).</span><div class="palavras-dic"><i>Carregando…</i></div></div></div>`);
       corpo.append(dic);
@@ -251,7 +269,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(escolha('pdf_zoom', 'Zoom ao abrir', 'Como o PDF aparece ao ser aberto: ocupando a largura toda ou mostrando a página inteira de uma vez.', [['largura', 'Largura da página'], ['pagina', 'Página inteira']]));
       corpo.append(escolha('pdf_barra', 'Barra do PDF (zoom, página, cores)', 'Fica no topo do PDF. Clique no PDF e use as setas, PageUp/PageDown, Home/End; as setas para os lados pulam de página; Ctrl+G digita a página.', [['sempre', 'Sempre visível'], ['mouse', 'Ao passar o mouse'], ['nunca', 'Escondida']]));
       h('Revisão');
-      corpo.append(chave('revisao_ativa', 'Revisão do PDF', 'O botão Revisar, na barra do PDF, cria uma cópia fixa do PDF para ler o trabalho de uma vez marcando com caneta, marca-texto, texto e notas, e depois corrigir (sozinho ou com o Claude). Desligado, o botão, a aba da revisão e as ferramentas somem; as marcas já feitas ficam guardadas e voltam se você ligar de novo.'));
+      corpo.append(chave('revisao_ativa', 'Revisão do PDF', 'O botão Revisar, na barra do PDF, cria uma cópia fixa do PDF para ler o trabalho de uma vez marcando com caneta, marca-texto, texto e notas, e depois corrigir (sozinho ou com um agente de IA: Claude, Antigravity, Codex). Desligado, o botão, a aba da revisão e as ferramentas somem; as marcas já feitas ficam guardadas e voltam se você ligar de novo.'));
       if (app.cfg.revisao_ativa !== false) corpo.append(chave('revisao_resumo', 'Página de anotações ao salvar a revisão', 'O PDF de revisão salvo ganha no fim uma página que lista, página por página, todas as notas, textos escritos e trechos marcados. Nos leitores de PDF as notas são post-its que só mostram o comentário com um clique; modelos de IA (Claude, Codex…) e buscas de texto nem sempre leem esses post-its, mas sempre leem essa página.'));
       h('Lado a lado');
       corpo.append(escolha('pdf_lado', 'Lado do PDF', 'No modo lado a lado (Ctrl+2), de que lado da tela fica o PDF.', [['direita', 'Direita'], ['esquerda', 'Esquerda']]));
@@ -265,7 +283,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       $('input', autor).onchange = (e) => salvar({ autor: e.target.value });
       corpo.append(autor);
     } else if (s === 'assistente') {
-      h('Claude no PhysicsTEX');
+      h('Agentes de IA');
       p('O botão ✦ no canto das abas (ou <b>Ctrl+K</b>) abre, embaixo do código, um campo para pedir ao Claude mudanças nos arquivos do projeto. O arquivo aberto, a linha do cursor e o trecho selecionado vão junto. Quem faz o trabalho é o <b>Claude Code</b> instalado neste computador, com a sua conta: o PhysicsTEX não guarda senha nem chave nenhuma.');
       const conta = el(`<div class="opcao"><div class="txt"><b>Conta</b><span>Verificando…</span></div><div class="as-botoes"></div></div>`);
       corpo.append(conta);

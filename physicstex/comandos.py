@@ -171,17 +171,28 @@ COMUNS = [
     ('casos', 'casos', 'Função por partes', '\\begin{cases}\n\t${} & \\text{se } ${} \\\\\n\t${} & \\text{caso contrário}\n\\end{cases}'),
     ('itemize', '• lista', 'Lista com marcadores', '\\begin{itemize}\n\t\\item ${}\n\\end{itemize}'),
     ('secao', '§ seção', 'Seção com \\label', '\\section{${título}}\\label{sec:${rotulo}}\n'),
+    ('subsecao', '§§ subseção', 'Subseção com \\label', '\\subsection{${título}}\\label{sec:${rotulo}}\n'),
+    ('subsubsecao', '§§§ subsubseção', 'Subsubseção com \\label', '\\subsubsection{${título}}\\label{sec:${rotulo}}\n'),
+]
+
+# matemática de uso geral: fica nos tipos (e não nos comuns, que são só o que serve em qualquer projeto)
+MATEMATICA = [
     ('parcial', '∂f/∂x', 'Derivada parcial', r'\frac{\partial ${f}}{\partial ${x}}'),
     ('integral', '∫ₐᵇ', 'Integral definida', r'\int_{${a}}^{${b}} ${f}\, \mathrm{d}${x}'),
     ('soma', 'Σ', 'Somatório', r'\sum_{${n=0}}^{${\infty}}'),
 ]
 
+def _com_matematica(lista):
+    tem = {c[0] for c in lista}
+    return lista + [c for c in MATEMATICA if c[0] not in tem]
+
+
 TIPOS = [
-    ('t:newtoniana', 'Mecânica Newtoniana', 'nw', NEWTONIANA),
-    ('t:relatividade', 'Relatividade Geral', 'rg', RELATIVIDADE),
-    ('t:quantica', 'Mecânica Quântica', 'mq', QUANTICA),
-    ('t:estatistica', 'Física Estatística', 'fe', ESTATISTICA),
-    ('t:campos', 'Teoria Quântica de Campos', 'tc', CAMPOS),
+    ('t:newtoniana', 'Mecânica Newtoniana', 'nw', _com_matematica(NEWTONIANA)),
+    ('t:relatividade', 'Relatividade Geral', 'rg', _com_matematica(RELATIVIDADE)),
+    ('t:quantica', 'Mecânica Quântica', 'mq', _com_matematica(QUANTICA)),
+    ('t:estatistica', 'Física Estatística', 'fe', _com_matematica(ESTATISTICA)),
+    ('t:campos', 'Teoria Quântica de Campos', 'tc', _com_matematica(CAMPOS)),
 ]
 
 
@@ -199,7 +210,7 @@ def padrao():
 
 
 # padrões que saíram (somem também das listas já salvas)
-RETIRADOS = {'p:mq:ket-puro'}
+RETIRADOS = {'p:mq:ket-puro', 'p:comum:parcial', 'p:comum:integral', 'p:comum:soma'}
 
 
 def _limpar_cmd(c):
