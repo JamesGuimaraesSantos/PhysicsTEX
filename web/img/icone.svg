@@ -1,47 +1,77 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <defs>
-    <linearGradient id="fundo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3486"/><stop offset="1" stop-color="#16143d"/></linearGradient>
-    <radialGradient id="brilho" cx=".5" cy=".42" r=".5"><stop offset="0" stop-color="#9d8cff" stop-opacity=".5"/><stop offset="1" stop-color="#9d8cff" stop-opacity="0"/></radialGradient>
-    <linearGradient id="pelo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf8f2"/><stop offset="1" stop-color="#e4ddd2"/></linearGradient>
-    <clipPath id="placa"><rect x="4" y="4" width="120" height="120" rx="28"/></clipPath>
+    <path id="silh" transform="translate(0 800) scale(0.1 -0.1)" d="M5771 6896 c-32 -51 -51 -111 -71 -224 -33 -183 -51 -181 -285 21 -175 152 -233 182 -278 147 -73 -57 -65 -205 38 -695 44 -210 61 -391 41 -424 -15 -24 -36 -285 -36 -448 0 -100 -4 -193 -10 -208 -11 -29 -29 -38 -255 -130 -333 -136 -745 -356 -1011 -542 -869 -604 -1187 -1268 -1172 -2452 3 -309 11 -289 -128 -367 -159 -89 -310 -119 -564 -110 -640 23 -984 143 -1205 419 -281 352 -310 814 -82 1323 52 115 97 256 97 300 -1 83 -120 121 -203 64 -48 -33 -126 -138 -173 -232 -194 -388 -241 -939 -112 -1328 147 -446 537 -780 1026 -879 324 -66 577 -73 2842 -69 1737 3 1858 4 1882 20 66 44 57 72 -143 434 -249 448 -299 565 -351 823 -24 120 -22 132 44 341 43 135 87 231 121 268 32 34 75 26 242 -46 193 -82 233 -94 590 -162 327 -63 487 -100 535 -125 61 -31 112 -137 129 -265 32 -239 130 -332 292 -275 191 68 186 333 -10 659 -65 107 -165 222 -232 268 -33 22 -113 57 -204 88 -289 100 -567 220 -642 276 -47 36 -173 372 -173 463 0 11 18 85 40 163 124 437 136 645 64 1148 -13 96 -27 213 -30 260 -8 109 -3 120 151 305 175 211 205 259 215 338 4 37 14 89 21 116 16 63 4 106 -48 181 -56 79 -72 87 -227 115 -164 31 -164 30 -211 94 -40 56 -72 68 -148 57 -27 -4 -61 -1 -92 9 -28 8 -65 15 -82 15 -43 0 -57 23 -94 156 -44 159 -59 175 -98 110z m-701 -4296 c22 -12 31 -49 75 -324 60 -372 61 -374 217 -699 60 -126 107 -235 104 -243 -7 -19 -32 -18 -100 6 -54 18 -61 18 -142 3 -105 -19 -123 -13 -262 94 -52 40 -104 73 -116 74 -12 0 -53 0 -93 -1 -100 -2 -107 12 -53 113 46 85 110 273 135 396 21 104 16 181 -14 244 -23 47 -23 47 62 185 96 155 130 183 187 152z"/>
+    <clipPath id="corpo"><use href="#silh"/></clipPath>
+    <linearGradient id="pelo" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#f7b56a"/><stop offset=".55" stop-color="#ee9a4c"/><stop offset="1" stop-color="#dc7f36"/>
+    </linearGradient>
+    <radialGradient id="sombraCostas" cx="0.36" cy="0.62" r="0.62">
+      <stop offset="0.55" stop-color="#a54d1d" stop-opacity="0"/><stop offset="1" stop-color="#a54d1d" stop-opacity=".55"/>
+    </radialGradient>
+    <radialGradient id="brilho" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe2b8" stop-opacity=".45"/><stop offset="1" stop-color="#ffe2b8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="chao" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#fundo)"/>
-  <g clip-path="url(#placa)">
-    <circle cx="64" cy="56" r="58" fill="url(#brilho)"/>
-    <g fill="#fff" opacity=".75"><circle cx="20" cy="24" r="1.4"/><circle cx="106" cy="20" r="1.7"/><circle cx="112" cy="48" r="1"/><circle cx="16" cy="60" r="1.1"/><circle cx="96" cy="10" r="1"/><circle cx="30" cy="12" r="0.9"/></g>
-    <text x="104" y="40" font-family="DejaVu Serif, Georgia, serif" font-style="italic" font-size="15" fill="#c9c0ff" opacity=".55">ψ</text>
-    <ellipse cx="64" cy="114" rx="36" ry="4.5" fill="#0b0a24" opacity=".45"/>
+  <g transform="translate(0.4 0.3) scale(0.1592)">
+    <ellipse cx="430" cy="694" rx="330" ry="22" fill="url(#chao)"/>
+    <!-- contorno marrom (por baixo) e pelo -->
+    <use href="#silh" fill="#5b2c12" stroke="#5b2c12" stroke-width="75" stroke-linejoin="round"/>
+    <use href="#silh" fill="url(#pelo)"/>
+    <g clip-path="url(#corpo)">
+      <!-- sombra nas costas, na coxa e no rabo; luz no ombro -->
+      <rect x="0" y="0" width="800" height="800" fill="url(#sombraCostas)"/>
+      <ellipse cx="560" cy="330" rx="95" ry="120" fill="url(#brilho)"/>
+      <!-- peito e garganta claros -->
+      <path d="M628 236 C650 262 662 318 655 380 C650 430 640 462 622 488 C606 470 597 430 596 380 C595 318 604 262 628 236 Z" fill="#fde7c6"/>
+      <!-- focinho claro -->
+      <path d="M640 168 C652 150 676 152 684 170 C688 186 678 206 660 214 C646 214 634 196 640 168 Z" fill="#fde7c6"/>
+      <!-- coxa: contorno suave da perna de trás -->
+      <path d="M292 560 C318 470 420 448 486 500" fill="none" stroke="#b8622a" stroke-width="10" stroke-linecap="round" opacity=".55"/>
+      <path d="M470 690 C478 650 500 630 520 640" fill="none" stroke="#b8622a" stroke-width="8" stroke-linecap="round" opacity=".5"/>
+      <!-- listras -->
+      <g fill="none" stroke="#c2652a" stroke-linecap="round" opacity=".8">
+        <path d="M350 420 C372 440 380 470 372 500" stroke-width="13"/>
+        <path d="M400 380 C420 402 428 430 420 458" stroke-width="13"/>
+        <path d="M455 345 C470 365 476 392 470 418" stroke-width="12"/>
+        <path d="M330 590 C360 580 395 586 420 606" stroke-width="12"/>
+        <path d="M320 640 C350 630 385 636 410 655" stroke-width="12"/>
+        <path d="M520 170 C536 186 540 206 534 226" stroke-width="9"/>
+        <path d="M545 158 C560 172 566 190 562 208" stroke-width="9"/>
+        <path d="M672 520 C680 540 680 556 672 568" stroke-width="10"/>
+        <path d="M712 532 C720 550 720 566 712 578" stroke-width="10"/>
+        <path d="M585 590 C600 596 612 596 622 590" stroke-width="10"/>
+        <path d="M592 630 C606 636 618 636 628 630" stroke-width="10"/>
+        <path d="M228 610 L238 650" stroke-width="14"/>
+        <path d="M168 610 L172 650" stroke-width="14"/>
+        <path d="M110 610 L104 645" stroke-width="13"/>
+        <path d="M70 560 L44 566" stroke-width="12"/>
+        <path d="M66 500 L40 498" stroke-width="12"/>
+      </g>
+      <!-- pontinha do rabo mais escura -->
+      <ellipse cx="72" cy="452" rx="26" ry="30" fill="#b85d26" opacity=".55"/>
+    </g>
+    <!-- orelhas por dentro -->
+    <path d="M522 130 C520 146 524 160 532 168 C540 164 548 158 552 152 C542 144 532 136 522 130 Z" fill="#f2a0ad"/>
+    <path d="M581 118 C576 134 574 146 576 156 C584 152 590 142 586 124 Z" fill="#f2a0ad"/>
+    <!-- olho olhando para cima -->
+    <g transform="rotate(-32 624 178)">
+      <ellipse cx="622" cy="178" rx="20" ry="13.5" fill="#86e3a6" stroke="#3a1a08" stroke-width="5.5"/>
+      <ellipse cx="627" cy="177" rx="4.6" ry="11.5" fill="#1d0e05"/>
+      <circle cx="616" cy="172" r="4" fill="#fff"/>
+    </g>
+    <!-- nariz e boca -->
+    <path d="M668 158 C676 154 686 158 685 166 C683 172 676 176 671 174 C667 170 665 163 668 158 Z" fill="#e9748f" stroke="#5b2c12" stroke-width="3"/>
+    <path d="M675 175 C675 184 671 190 664 193" fill="none" stroke="#5b2c12" stroke-width="3.6" stroke-linecap="round"/>
+    <!-- bigodes -->
+    <g fill="none" stroke="#fff7ea" stroke-width="3.2" stroke-linecap="round" opacity=".95">
+      <path d="M662 186 C696 170 724 160 752 156"/>
+      <path d="M664 194 C700 188 730 188 758 192"/>
+      <path d="M660 202 C692 206 718 214 742 226"/>
+    </g>
+    <!-- dedinhos da pata levantada -->
+    <path d="M748 578 C752 586 752 592 748 598 M732 584 C736 592 736 598 732 604" fill="none" stroke="#5b2c12" stroke-width="3.5" stroke-linecap="round" opacity=".6"/>
   </g>
-  <!-- rabo (contorno + pelo) -->
-  <path d="M84 106 C102 108 110 94 105 82 C101 73 104 64 112 61" fill="none" stroke="#1d1a3f" stroke-width="13" stroke-linecap="round"/>
-  <path d="M84 106 C102 108 110 94 105 82 C101 73 104 64 112 61" fill="none" stroke="#efe9df" stroke-width="7" stroke-linecap="round"/>
-  <path d="M106.5 66 L110.5 62.5" stroke="#8f8798" stroke-width="3" stroke-linecap="round"/>
-  <!-- corpo sentado -->
-  <path d="M64 50 C47 50 39 66 37 82 C35 97 40 109 52 111 L76 111 C88 109 93 97 91 82 C89 66 81 50 64 50 Z" fill="url(#pelo)" stroke="#1d1a3f" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M42 92 C44 99 49 104 54 104 M86 92 C84 99 79 104 74 104" fill="none" stroke="#b9b0c4" stroke-width="2" stroke-linecap="round"/>
-  <ellipse cx="64" cy="72" rx="10" ry="11" fill="#fffdf9"/>
-  <!-- patas da frente -->
-  <path d="M52.5 80 C52 92 52 101 52.5 108.5 L63 108.5 C63.4 101 63.4 92 63 80" fill="#f7f3ec" stroke="#1d1a3f" stroke-width="2.4" stroke-linejoin="round"/>
-  <path d="M65 80 C64.6 92 64.6 101 65 108.5 L75.5 108.5 C76 101 76 92 75.5 80" fill="#f7f3ec" stroke="#1d1a3f" stroke-width="2.4" stroke-linejoin="round"/>
-  <ellipse cx="57.8" cy="109.5" rx="6.6" ry="3.4" fill="#fbf8f2" stroke="#1d1a3f" stroke-width="2.4"/>
-  <ellipse cx="70.2" cy="109.5" rx="6.6" ry="3.4" fill="#fbf8f2" stroke="#1d1a3f" stroke-width="2.4"/>
-  <path d="M55.5 110.5 L55.8 108 M58.3 110.8 L58.3 108.2 M68 110.5 L68 108 M70.8 110.8 L70.6 108.2" stroke="#1d1a3f" stroke-width="1.1" stroke-linecap="round" opacity=".6"/>
-  <!-- cabeça -->
-  <path d="M45 30 L41 10 L57 22 Z M83 30 L87 10 L71 22 Z" fill="#fbf8f2" stroke="#1d1a3f" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M46 25 L44 15 L52.5 21.5 Z M82 25 L84 15 L75.5 21.5 Z" fill="#f2a7c3"/>
-  <ellipse cx="64" cy="38" rx="23" ry="19" fill="url(#pelo)" stroke="#1d1a3f" stroke-width="3"/>
-  <path d="M60 22.5 L60.8 28 M64 21.5 L64 27.5 M68 22.5 L67.2 28" stroke="#a79fb3" stroke-width="2" stroke-linecap="round"/>
-  <!-- olhos vivos -->
-  <ellipse cx="55.5" cy="38" rx="5.2" ry="6.2" fill="#8fe3a8" stroke="#1d1a3f" stroke-width="2.2"/>
-  <ellipse cx="72.5" cy="38" rx="5.2" ry="6.2" fill="#8fe3a8" stroke="#1d1a3f" stroke-width="2.2"/>
-  <ellipse cx="55.5" cy="38.5" rx="1.7" ry="4.6" fill="#1d1a3f"/>
-  <ellipse cx="72.5" cy="38.5" rx="1.7" ry="4.6" fill="#1d1a3f"/>
-  <circle cx="54" cy="35.5" r="1.3" fill="#fff"/><circle cx="71" cy="35.5" r="1.3" fill="#fff"/>
-  <path d="M61 45 L67 45 L64 48.5 Z" fill="#f08fb2" stroke="#1d1a3f" stroke-width="1.6" stroke-linejoin="round"/>
-  <path d="M64 48.5 C64 51.5 60.5 52.5 59 50.5 M64 48.5 C64 51.5 67.5 52.5 69 50.5" fill="none" stroke="#1d1a3f" stroke-width="1.8" stroke-linecap="round"/>
-  <path d="M49 45 L33 42 M49 48 L33 50 M79 45 L95 42 M79 48 L95 50" stroke="#1d1a3f" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>
-  <!-- coleira com a plaquinha ψ -->
-  <path d="M48.5 54 C56 59 72 59 79.5 54" fill="none" stroke="#e9b267" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="64" cy="61.5" r="5.6" fill="#e9b267" stroke="#6e3d14" stroke-width="1.6"/>
-  <text x="64" y="64.6" text-anchor="middle" font-family="DejaVu Serif, Georgia, serif" font-style="italic" font-weight="700" font-size="8.5" fill="#4a250a">ψ</text>
 </svg>

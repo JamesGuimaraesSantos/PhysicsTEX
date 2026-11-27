@@ -95,8 +95,11 @@ export async function perguntar(titulo, rotulo, valor = '', { selecionar = null,
 }
 
 // ---------------------------------------------------------------- menu de contexto
-export function menu(x, y, itens) {
+// `dono` identifica quem abriu o menu: o mesmo botão clicado de novo recolhe o menu em vez de reabrir
+let menuDono = null, fechouEm = { dono: null, t: 0 };
+export function menu(x, y, itens, dono = null) {
   const m = $('#menu-contexto');
+  menuDono = dono;
   m.innerHTML = '';
   for (const it of itens) {
     if (!it) continue;
@@ -110,8 +113,17 @@ export function menu(x, y, itens) {
   m.style.left = Math.min(x, innerWidth - r.width - 8) + 'px';
   m.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
 }
-export function fecharMenu() { $('#menu-contexto').classList.remove('aberto'); }
-addEventListener('mousedown', (e) => { if (!e.target.closest('#menu-contexto')) fecharMenu(); }, true);
+export function fecharMenu() {
+  const m = $('#menu-contexto');
+  if (m.classList.contains('aberto')) fechouEm = { dono: menuDono, t: performance.now() };
+  m.classList.remove('aberto');
+  menuDono = null;
+}
+// o menu deste dono está aberto, ou acabou de fechar (o clique que fechou foi no próprio botão dele)?
+export function menuDe(dono) {
+  return ($('#menu-contexto').classList.contains('aberto') && menuDono === dono) || (fechouEm.dono === dono && performance.now() - fechouEm.t < 350);
+}
+addEventListener('mousedown', (e) => { if (!e.target?.closest?.('#menu-contexto')) fecharMenu(); }, true);
 addEventListener('blur', fecharMenu);
 
 // ---------------------------------------------------------------- tempo relativo

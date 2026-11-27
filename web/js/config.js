@@ -2,23 +2,24 @@
 import { icone, LOGO } from './icones.js';
 import { $, $$, el, esc, modal, fimModal, avisar, confirmar, perguntar } from './ui.js';
 import { rpc, ouvir } from './ponte.js';
+import { editarTemaPersonalizado } from './cores.js';
 
 export const TEMAS = {
-  grafite: { nome: 'Grafite', escuro: true, cores: ['#121418', '#17191e', '#1b1d23', '#82aaff', '#c792ea', '#f0b86e', '#121317'] },
+  grafite: { nome: 'Grafite', escuro: true, cores: ['#121418', '#17191e', '#1b1d23', '#6fb3ff', '#ff9e64', '#c3e88d', '#121317'] },
   lousa: { nome: 'Lousa', escuro: true, cores: ['#151e1a', '#1a2420', '#1e2925', '#f2d388', '#f4a6a6', '#9fd3f2', '#131b18'] },
-  'meia-noite': { nome: 'Meia-noite', escuro: true, cores: ['#0c0e1a', '#111322', '#141627', '#7fb4ff', '#d38cff', '#ffcf7a', '#0b0c17'] },
-  nord: { nome: 'Nord', escuro: true, cores: ['#242933', '#2a2f3a', '#2e3440', '#81a1c1', '#8fbcbb', '#ebcb8b', '#222730'] },
+  'meia-noite': { nome: 'Meia-noite', escuro: true, cores: ['#0c0e1a', '#111322', '#141627', '#9d8cff', '#5ce1e6', '#ff9ad5', '#0b0c17'] },
+  nord: { nome: 'Nord', escuro: true, cores: ['#242933', '#2a2f3a', '#2e3440', '#88c0d0', '#b48ead', '#a3be8c', '#222730'] },
   dracula: { nome: 'Dracula', escuro: true, cores: ['#191a21', '#21222c', '#282a36', '#ff79c6', '#8be9fd', '#f1fa8c', '#1b1c24'] },
-  gruvbox: { nome: 'Gruvbox', escuro: true, cores: ['#1d2021', '#232323', '#282828', '#83a598', '#d3869b', '#fabd2f', '#1b1b1b'] },
-  catppuccin: { nome: 'Catppuccin', escuro: true, cores: ['#11111b', '#181825', '#1e1e2e', '#89b4fa', '#cba6f7', '#fab387', '#13131d'] },
-  tokyo: { nome: 'Tokyo Night', escuro: true, cores: ['#111118', '#16161e', '#1a1b26', '#7aa2f7', '#bb9af7', '#e0af68', '#13131b'] },
-  solarized: { nome: 'Solarized', escuro: true, cores: ['#001f27', '#00252f', '#002b36', '#268bd2', '#6c71c4', '#b58900', '#001d25'] },
-  'rose-pine': { nome: 'Rosé Pine', escuro: true, cores: ['#12101a', '#16141f', '#191724', '#9ccfd8', '#c4a7e7', '#f6c177', '#110f19'] },
-  claro: { nome: 'Claro', escuro: false, cores: ['#eceef2', '#f6f7f9', '#ffffff', '#0550ae', '#8250df', '#a6560f', '#e4e7ec'] },
-  papel: { nome: 'Papel', escuro: false, cores: ['#ebe4d4', '#f3eee2', '#fbf8f1', '#1f5f8b', '#8a3f8f', '#a1601b', '#e3dccb'] },
-  'catppuccin-latte': { nome: 'Catppuccin Latte', escuro: false, cores: ['#dce0e8', '#e6e9ef', '#eff1f5', '#1e66f5', '#8839ef', '#fe640b', '#d5d9e2'] },
-  'gruvbox-claro': { nome: 'Gruvbox Claro', escuro: false, cores: ['#ebdbb2', '#f2e5bc', '#fbf1c7', '#076678', '#8f3f71', '#b57614', '#e0d0a6'] },
-  'solarized-claro': { nome: 'Solarized Claro', escuro: false, cores: ['#eee8d5', '#f5efdc', '#fdf6e3', '#268bd2', '#6c71c4', '#b58900', '#e4ddc8'] },
+  gruvbox: { nome: 'Gruvbox', escuro: true, cores: ['#1d2021', '#232323', '#282828', '#fb4934', '#fabd2f', '#8ec07c', '#1b1b1b'] },
+  catppuccin: { nome: 'Catppuccin', escuro: true, cores: ['#11111b', '#181825', '#1e1e2e', '#cba6f7', '#fab387', '#94e2d5', '#13131d'] },
+  tokyo: { nome: 'Tokyo Night', escuro: true, cores: ['#111118', '#16161e', '#1a1b26', '#7dcfff', '#9ece6a', '#bb9af7', '#13131b'] },
+  solarized: { nome: 'Solarized', escuro: true, cores: ['#001f27', '#00252f', '#002b36', '#859900', '#268bd2', '#b58900', '#001d25'] },
+  'rose-pine': { nome: 'Rosé Pine', escuro: true, cores: ['#12101a', '#16141f', '#191724', '#ebbcba', '#9ccfd8', '#c4a7e7', '#110f19'] },
+  claro: { nome: 'Claro', escuro: false, cores: ['#eceef2', '#f6f7f9', '#ffffff', '#0550ae', '#953800', '#116329', '#e4e7ec'] },
+  papel: { nome: 'Papel', escuro: false, cores: ['#ebe4d4', '#f3eee2', '#fbf8f1', '#8b2f2f', '#1f5f8b', '#2e6b3a', '#e3dccb'] },
+  'catppuccin-latte': { nome: 'Catppuccin Latte', escuro: false, cores: ['#dce0e8', '#e6e9ef', '#eff1f5', '#8839ef', '#fe640b', '#179299', '#d5d9e2'] },
+  'gruvbox-claro': { nome: 'Gruvbox Claro', escuro: false, cores: ['#ebdbb2', '#f2e5bc', '#fbf1c7', '#9d0006', '#b57614', '#427b58', '#e0d0a6'] },
+  'solarized-claro': { nome: 'Solarized Claro', escuro: false, cores: ['#eee8d5', '#f5efdc', '#fdf6e3', '#268bd2', '#6c71c4', '#cb4b16', '#e4ddc8'] },
 };
 
 export const DESTAQUES = [
@@ -39,6 +40,14 @@ export const ATALHOS = [
   ['Zoom do PDF', 'Ctrl+roda do mouse'], ['Tamanho da letra do editor', 'Ctrl+= / Ctrl+-'], ['Configurações', 'Ctrl+,'], ['Tela cheia', 'F11'],
 ];
 
+function previaPersonalizado(pers) {
+  const c = pers.cores || {}, t = TEMAS[pers.base].cores;
+  return `<div class="previa" style="background:${c['--fundo'] || t[2]}">
+    <div class="t-trilho" style="background:${t[0]}"></div><div class="t-painel" style="background:${t[1]}"></div>
+    <div class="t-cod"><i style="width:70%;background:${c['--sx-comando']}"></i><i style="width:45%;background:${c['--sx-ambiente']}"></i><i style="width:80%;background:${c['--sx-matematica']};opacity:.8"></i><i style="width:55%;background:${c['--sx-comando']};opacity:.7"></i><i style="width:35%;background:${c['--sx-comentario']};opacity:.8"></i></div>
+    <div class="t-pdf" style="background:${t[6]}"><div></div></div></div>`;
+}
+
 function previaTema(id) {
   const t = TEMAS[id];
   const [trilho, painel, fundo, a, b, c, pdf] = t.cores;
@@ -48,7 +57,7 @@ function previaTema(id) {
     <div class="t-pdf" style="background:${pdf}"><div></div></div></div>`;
 }
 
-export async function abrirConfiguracoes(app, secao = 'aparencia') {
+export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) {
   const cfg = app.cfg;
   const secoes = [
     ['aparencia', 'Aparência', 'lua'], ['editor', 'Editor', 'soCodigo'], ['compilacao', 'Compilação', 'compilar'],
@@ -61,7 +70,8 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
     <div class="config-corpo"></div></div>`);
   const corpo = $('.config-corpo', raiz);
 
-  const salvar = async (mud) => { await app.mudarConfig(mud); desenhar(atual); };
+  // mudar uma opção redesenha a seção, mas a rolagem fica onde estava (nada de a tela pular para o topo)
+  const salvar = async (mud) => { const y = corpo.scrollTop; await app.mudarConfig(mud); desenhar(atual, y); };
   const chave = (k, titulo, desc) => {
     const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div><button class="chave${app.cfg[k] ? ' ligada' : ''}" role="switch"></button></div>`);
     $('.chave', o).onclick = () => salvar({ [k]: !app.cfg[k] });
@@ -108,10 +118,18 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
   };
   const temas = (escuros, k) => {
     const g = el('<div class="temas"></div>');
+    const modo = app.cfg.tema_modo === 'sistema' ? 'sistema' : (escuros ? 'escuro' : 'claro');
     for (const [id, t] of Object.entries(TEMAS)) {
       if (t.escuro !== escuros) continue;
       const b = el(`<button class="tema-cartao${app.cfg[k] === id ? ' escolhido' : ''}">${previaTema(id)}<div class="nome-tema">${t.nome}</div></button>`);
-      b.onclick = () => salvar({ [k]: id, tema_modo: escuros ? (app.cfg.tema_modo === 'sistema' ? 'sistema' : 'escuro') : (app.cfg.tema_modo === 'sistema' ? 'sistema' : 'claro') });
+      b.onclick = () => salvar({ [k]: id, tema_modo: modo });
+      g.append(b);
+    }
+    // o tema personalizado aparece na lista do tipo (claro/escuro) do tema em que ele se baseia
+    const pers = app.cfg.tema_personalizado;
+    if (pers && TEMAS[pers.base] && TEMAS[pers.base].escuro === escuros) {
+      const b = el(`<button class="tema-cartao${app.cfg[k] === 'personalizado' ? ' escolhido' : ''}">${previaPersonalizado(pers)}<div class="nome-tema">Personalizado</div></button>`);
+      b.onclick = () => salvar({ [k]: 'personalizado', tema_modo: modo });
       g.append(b);
     }
     return g;
@@ -119,21 +137,27 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
 
   let atual = secao;
   let tipoEd = app._tipoAtual?.()?.id || null;
-  const desenhar = (s) => {
+  const desenhar = (s, rolagem = 0) => {
     atual = s;
     $$('.config-nav button', raiz).forEach((b) => b.classList.toggle('ativo', b.dataset.s === s));
     corpo.innerHTML = '';
     corpo.scrollTop = 0;
+    requestAnimationFrame(() => { corpo.scrollTop = rolagem; });
+    const p = (t) => corpo.append(el(`<p class="config-nota">${t}</p>`));
     const h = (t) => corpo.append(el(`<h3>${t}</h3>`));
     if (s === 'aparencia') {
       h('Modo');
-      corpo.append(escolha('tema_modo', 'Claro ou escuro', 'Em "Sistema" o PhysicsTEX acompanha o tema do computador.', [['escuro', 'Escuro'], ['claro', 'Claro'], ['sistema', 'Sistema']]));
+      corpo.append(escolha('tema_modo', 'Claro ou escuro', 'Qual dos dois temas abaixo fica em uso. Em "Sistema", o PhysicsTEX troca sozinho junto com o tema do computador.', [['escuro', 'Escuro'], ['claro', 'Claro'], ['sistema', 'Sistema']]));
       h('Tema escuro');
+      p('Cada tema muda as cores da janela e tem a sua própria paleta para o código.');
       corpo.append(temas(true, 'tema_escuro'));
       h('Tema claro');
       corpo.append(temas(false, 'tema_claro'));
+      const pers = el(`<div class="opcao"><div class="txt"><b>Tema personalizado</b><span>Escolha você a cor de cada tipo de código (comandos, ambientes, matemática, comentários…) num seletor de cores, partindo de um dos temas acima.</span></div><button class="botao">${icone(app.cfg.tema_personalizado ? 'lapis' : 'mais')}${app.cfg.tema_personalizado ? 'Editar o personalizado' : 'Criar personalizado'}</button></div>`);
+      $('button', pers).onclick = async () => { const y = corpo.scrollTop; await editarTemaPersonalizado(app, TEMAS); abrirConfiguracoes(app, 'aparencia', y); };
+      corpo.append(pers);
       h('Cor de destaque');
-      const cores = el(`<div class="opcao"><div class="txt"><b>Destaque</b><span>Cursor, aba ativa, botões e seleção. "Tema" usa a cor do tema escolhido.</span></div><div class="cores-destaque"></div></div>`);
+      const cores = el(`<div class="opcao"><div class="txt"><b>Destaque</b><span>A cor dos detalhes que mostram onde você está: o cursor, o traço em cima da aba aberta, o texto selecionado, os botões ligados e o botão principal de cada janela. O primeiro círculo ("Tema") usa a cor que vem com o tema.</span></div><div class="cores-destaque"></div></div>`);
       for (const [nome, cor] of DESTAQUES) {
         const b = el(`<button class="cor-destaque${cor ? '' : ' tema'}${(app.cfg.cor_destaque || '') === cor ? ' escolhida' : ''}" title="${nome}" style="${cor ? 'background:' + cor : ''}"></button>`);
         b.onclick = () => salvar({ cor_destaque: cor });
@@ -141,42 +165,44 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
       }
       corpo.append(cores);
       h('Tamanhos');
-      corpo.append(el('<p style="color:var(--texto-3);font-size:12px;margin:0 0 4px">Cada tamanho tem um mínimo e um máximo que não quebram a tela.</p>'));
-      corpo.append(deslizante('escala_interface', 'Tamanho da interface', 'Aumenta ou diminui tudo (barras, painéis, editor e PDF).', { passo: 0.05, formato: (v) => Math.round(v * 100) + '%' }));
-      corpo.append(deslizante('tamanho_botoes_janela', 'Botões da janela', 'Minimizar, maximizar e fechar, na barra fina de cima.', { formato: (v) => v + ' px' }));
-      corpo.append(deslizante('tamanho_icones', 'Ícones e botões das barras', 'Barra de ícones, abas, barra do PDF e barra de comandos.', { formato: (v) => v + ' px' }));
-      corpo.append(deslizante('tamanho_arvore', 'Arquivos na barra lateral', 'Em "Automático", crescem junto com a largura da barra. Com a barra lateral em foco, Ctrl+= e Ctrl+- também mudam.', { auto: { padrao: 13 }, formato: (v) => v + ' px' }));
+      p('Cada tamanho tem um mínimo e um máximo que não quebram a tela.');
+      corpo.append(deslizante('escala_interface', 'Tamanho da interface', 'Aumenta ou diminui tudo de uma vez: barras, painéis, editor e PDF (como o zoom de um navegador).', { passo: 0.05, formato: (v) => Math.round(v * 100) + '%' }));
+      corpo.append(deslizante('tamanho_botoes_janela', 'Botões da janela', 'Os botões redondos do canto de cima: mostrar a barra de ícones, minimizar, maximizar e fechar.', { formato: (v) => v + ' px' }));
+      corpo.append(deslizante('tamanho_icones', 'Ícones das barras', 'Ícones e botões da barra de ícones, das abas, da barra do PDF e da barra de comandos.', { formato: (v) => v + ' px' }));
+      corpo.append(deslizante('tamanho_arvore', 'Arquivos na barra lateral', 'Tamanho do texto da árvore de arquivos. Em "Automático", ele cresce junto com a largura da barra. Com a barra em foco, Ctrl+= e Ctrl+- também mudam.', { auto: { padrao: 13 }, formato: (v) => v + ' px' }));
       h('Movimento');
-      corpo.append(chave('animacoes', 'Animações', 'Transições suaves ao abrir painéis, menus e diálogos.'));
+      corpo.append(chave('animacoes', 'Animações', 'Transições suaves ao abrir painéis, menus e janelas. Desligado, tudo aparece na hora.'));
     } else if (s === 'editor') {
       h('Texto');
-      corpo.append(lista('fonte_editor', 'Fonte', 'A JetBrains Mono vem junto com o PhysicsTEX.', [['JetBrains Mono', 'JetBrains Mono'], ['DejaVu Sans Mono', 'DejaVu Sans Mono'], ['Adwaita Mono', 'Adwaita Mono'], ['Liberation Mono', 'Liberation Mono'], ['monospace', 'Monoespaçada do sistema']]));
-      corpo.append(deslizante('tamanho_fonte', 'Tamanho da letra', 'Também com Ctrl+= e Ctrl+-.', { formato: (v) => v + ' px' }));
-      corpo.append(deslizante('altura_linha', 'Altura da linha', '', { passo: 0.1, formato: (v) => (+v).toFixed(1).replace('.', ',') }));
-      corpo.append(chave('quebra_linha', 'Quebrar linhas longas', 'Parágrafos inteiros ficam visíveis sem rolar para o lado.'));
-      corpo.append(deslizante('largura_texto', 'Largura máxima do texto', 'Limita o comprimento das linhas, bom para ler parágrafos longos.', { passo: 5, zero: 'Sem limite', formato: (v) => v + ' col' }));
-      corpo.append(chave('numeros_linha', 'Números de linha'));
-      corpo.append(chave('linha_atual', 'Realçar a linha do cursor'));
+      corpo.append(lista('fonte_editor', 'Fonte', 'A letra do código. A JetBrains Mono vem junto com o PhysicsTEX.', [['JetBrains Mono', 'JetBrains Mono'], ['DejaVu Sans Mono', 'DejaVu Sans Mono'], ['Adwaita Mono', 'Adwaita Mono'], ['Liberation Mono', 'Liberation Mono'], ['monospace', 'Monoespaçada do sistema']]));
+      corpo.append(deslizante('tamanho_fonte', 'Tamanho da letra', 'O tamanho do código. Também muda com Ctrl+= e Ctrl+- (com o editor em foco).', { formato: (v) => v + ' px' }));
+      corpo.append(deslizante('altura_linha', 'Altura da linha', 'O espaço entre uma linha e outra do código. Valores maiores deixam o texto mais arejado.', { passo: 0.1, formato: (v) => (+v).toFixed(1).replace('.', ',') }));
+      corpo.append(chave('quebra_linha', 'Quebrar linhas longas', 'Uma linha maior que a tela continua embaixo, sem precisar rolar para o lado. Só muda a tela, não o arquivo.'));
+      corpo.append(deslizante('largura_texto', 'Largura máxima do texto', 'Até quantos caracteres a linha vai antes de quebrar na tela. Bom para ler parágrafos longos.', { passo: 5, zero: 'Sem limite', formato: (v) => v + ' col' }));
+      corpo.append(chave('numeros_linha', 'Números de linha', 'Mostra o número de cada linha à esquerda do código.'));
+      corpo.append(chave('linha_atual', 'Realçar a linha do cursor', 'Pinta de leve o fundo da linha onde está o cursor, para achá-lo rápido.'));
       corpo.append(chave('chaves_coloridas', 'Chaves coloridas', 'Cada nível de { } e [ ] ganha uma cor: fica fácil achar a chave que falta.'));
-      corpo.append(chave('mostrar_dobras', 'Setas para dobrar ambientes e seções', 'Aparecem ao lado dos números de linha quando o mouse passa.'));
-      corpo.append(escolha('recuo', 'Recuo', 'Espaços por nível. O recuo é automático: depois de \\begin{…} e de { a linha nova já entra recuada, e \\end{…} volta sozinho. Ctrl+Shift+I refaz o recuo da seleção ou do arquivo.', [[2, '2'], [4, '4'], [8, '8']]));
+      corpo.append(chave('mostrar_dobras', 'Setas para dobrar ambientes e seções', 'Passe o mouse à esquerda do código: aparece uma seta que esconde um ambiente ou uma seção inteira na tela (o arquivo não muda).'));
+      h('Recuo');
+      corpo.append(chave('recuar_ao_salvar', 'Arrumar o recuo ao salvar', 'A cada Ctrl+S, o .tex alterado é recuado: o conteúdo de equações, \\[ … \\], listas e outros ambientes entra um nível, e o \\end{…} volta. Só mudam os espaços do começo das linhas, então o PDF fica igual. Ctrl+Z desfaz; Ctrl+Shift+I arruma na hora.'));
+      corpo.append(escolha('recuo', 'Tamanho do recuo', 'Quantos espaços cada nível tem. Ao digitar, a linha nova depois de \\begin{…} ou { já entra recuada.', [[2, '2'], [4, '4'], [8, '8']]));
       h('Cursor');
-      corpo.append(escolha('cursor', 'Formato', '', [['linha', 'Linha'], ['bloco', 'Bloco'], ['sublinhado', 'Sublinhado']]));
-      corpo.append(chave('cursor_pisca', 'Cursor piscando'));
+      corpo.append(escolha('cursor', 'Formato', 'O desenho do cursor de texto.', [['linha', 'Linha'], ['bloco', 'Bloco'], ['sublinhado', 'Sublinhado']]));
+      corpo.append(chave('cursor_pisca', 'Cursor piscando', 'Desligado, o cursor fica parado.'));
       h('Sugestões');
       corpo.append(chave('autocompletar', 'Sugerir enquanto digito', 'Comandos depois de \\, rótulos em \\ref{, citações em \\cite{… Com isto desligado, use Ctrl+Espaço.'));
       corpo.append(chave('enter_aceita', 'Enter também aceita a sugestão', 'Desligado: só o Tab aceita, e o Enter sempre quebra a linha.'));
     } else if (s === 'compilacao') {
       h('Quando compilar');
-      corpo.append(chave('compilar_ao_salvar', 'Compilar ao salvar', 'Ctrl+S salva todos os arquivos alterados e compila.'));
-      corpo.append(chave('compilar_ao_abrir', 'Compilar ao abrir um projeto', 'Só quando ainda não há compilação guardada (liga o clique no PDF ao código).'));
+      corpo.append(chave('compilar_ao_salvar', 'Compilar ao salvar', 'Ctrl+S salva todos os arquivos alterados e já gera o PDF. Desligado, só salva (compile com Ctrl+Enter).'));
+      corpo.append(chave('compilar_ao_abrir', 'Compilar ao abrir um projeto', 'Compila logo ao abrir um projeto que o PhysicsTEX ainda não compilou. Isso deixa pronto o clique no PDF que leva ao código.'));
       h('Como compilar');
-      corpo.append(lista('motor', 'Motor padrão', 'Em "Automático", um comentário % !TEX program = xelatex no arquivo principal decide; fontspec/unicode-math escolhem XeLaTeX.', [['auto', 'Automático'], ['pdflatex', 'pdfLaTeX'], ['xelatex', 'XeLaTeX'], ['lualatex', 'LuaLaTeX']]));
-      corpo.append(chave('pdf_na_pasta', 'Guardar o PDF na pasta do projeto', 'Os arquivos temporários ficam fora do projeto (em ~/.cache/physicstex); só o PDF vai para a pasta.'));
-      corpo.append(chave('pdf_com_erros', 'Mostrar o PDF mesmo com erros', 'Desligado: com erro, continua aparecendo o último PDF bom.'));
+      corpo.append(lista('motor', 'Motor padrão', 'O programa que transforma o .tex em PDF. Em "Automático", um comentário % !TEX program = xelatex no arquivo principal decide, e os pacotes fontspec/unicode-math escolhem XeLaTeX; senão, pdfLaTeX.', [['auto', 'Automático'], ['pdflatex', 'pdfLaTeX'], ['xelatex', 'XeLaTeX'], ['lualatex', 'LuaLaTeX']]));
+      corpo.append(chave('pdf_na_pasta', 'Guardar o PDF na pasta do projeto', 'O PDF pronto é copiado para junto do .tex. Os temporários (.aux, .log…) nunca vão para o projeto: ficam em ~/.cache/physicstex.'));
+      corpo.append(chave('pdf_com_erros', 'Mostrar o PDF mesmo com erros', 'Quando a compilação tem erro, o LaTeX às vezes gera um PDF incompleto. Desligado, continua aparecendo o último PDF bom.'));
       h('Problemas');
-      corpo.append(chave('mostrar_avisos', 'Mostrar avisos', 'Referências indefinidas, pacotes etc.'));
-      corpo.append(chave('mostrar_caixas', 'Mostrar caixas cheias/vazias', 'Overfull/Underfull \\hbox: linhas que passaram da margem.'));
+      corpo.append(chave('mostrar_avisos', 'Mostrar avisos', 'Lista também os avisos (referência indefinida, citação faltando, pacote desatualizado…), não só os erros.'));
+      corpo.append(chave('mostrar_caixas', 'Mostrar caixas cheias/vazias', 'Avisos de linha que passou da margem (Overfull \\hbox) ou ficou espaçada demais (Underfull). São muitos e quase sempre inofensivos.'));
       const limpar = el(`<div class="opcao"><div class="txt"><b>Limpar a compilação guardada</b><span>Apaga os temporários deste projeto e compila do zero.</span></div><button class="botao">${icone('lixeira')}Limpar</button></div>`);
       $('button', limpar).onclick = async () => { if (!app.projeto) return; await rpc('limpar', {}); avisar('Temporários apagados. Compilando do zero…', 'ok'); app.compilar(); };
       corpo.append(limpar);
@@ -184,17 +210,17 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
       h('Ir do PDF para o código');
       corpo.append(escolha('clique_pdf', 'Como ir', 'Ao clicar num trecho do PDF, o cursor vai para a linha correspondente no .tex.', [['simples', 'Um clique'], ['duplo', 'Duplo clique'], ['ctrl', 'Ctrl+clique']]));
       h('Leitura');
-      corpo.append(escolha('pdf_cor', 'Cores das páginas', 'Só muda a tela, nunca o arquivo. Também no botão da lua na barra do PDF.', [['normal', 'Normal'], ['escuro', 'Escuro'], ['sepia', 'Sépia']]));
-      corpo.append(escolha('pdf_zoom', 'Zoom ao abrir', '', [['largura', 'Largura da página'], ['pagina', 'Página inteira']]));
+      corpo.append(escolha('pdf_cor', 'Cores das páginas', 'Escuro inverte as cores para ler à noite; sépia deixa o papel amarelado. Só muda a tela, nunca o arquivo. O botão da lua, na barra do PDF, alterna normal e escuro.', [['normal', 'Normal'], ['escuro', 'Escuro'], ['sepia', 'Sépia']]));
+      corpo.append(escolha('pdf_zoom', 'Zoom ao abrir', 'Como o PDF aparece ao ser aberto: ocupando a largura toda ou mostrando a página inteira de uma vez.', [['largura', 'Largura da página'], ['pagina', 'Página inteira']]));
       corpo.append(escolha('pdf_barra', 'Barra do PDF (zoom, página, cores)', 'Fica no topo do PDF. Clique no PDF e use as setas, PageUp/PageDown, Home/End; as setas para os lados pulam de página; Ctrl+G digita a página.', [['sempre', 'Sempre visível'], ['mouse', 'Ao passar o mouse'], ['nunca', 'Escondida']]));
-      corpo.append(escolha('pdf_lado', 'Lado do PDF', '', [['direita', 'Direita'], ['esquerda', 'Esquerda']]));
+      corpo.append(escolha('pdf_lado', 'Lado do PDF', 'No modo lado a lado (Ctrl+2), de que lado da tela fica o PDF.', [['direita', 'Direita'], ['esquerda', 'Esquerda']]));
     } else if (s === 'interface') {
       h('Barras');
-      corpo.append(chave('barra_sistema', 'Usar a barra de título do sistema', 'Desligado: uma barra fina na cor do tema (arraste para mover, duplo clique para maximizar).'));
-      corpo.append(chave('mostrar_ocultos', 'Mostrar arquivos ocultos e auxiliares', '.git, .vscode, .aux, .log…'));
+      corpo.append(chave('barra_sistema', 'Usar a barra de título do sistema', 'Troca a barra fina na cor do tema (arraste para mover, duplo clique para maximizar) pela barra padrão do Linux. Nela não cabem os botões de tipo, de comandos e da barra de ícones: o tipo vai para a barra de comandos e a barra de ícones fica sempre à vista.'));
+      corpo.append(chave('mostrar_ocultos', 'Mostrar arquivos ocultos e auxiliares', 'Mostra na árvore o que normalmente fica escondido: pastas como .git e .vscode e os temporários da compilação (.aux, .log…).'));
       h('Projetos');
-      corpo.append(escolha('ao_abrir', 'Ao abrir o PhysicsTEX', '', [['ultimo', 'Último projeto'], ['inicio', 'Tela inicial']]));
-      const autor = el(`<div class="opcao"><div class="txt"><b>Seu nome</b><span>Usado como autor nos projetos novos.</span></div><input class="entrada" style="width:240px" value="${esc(app.cfg.autor || '')}"></div>`);
+      corpo.append(escolha('ao_abrir', 'Ao abrir o PhysicsTEX', 'Abrir direto o último projeto em que você trabalhou ou começar pela tela inicial.', [['ultimo', 'Último projeto'], ['inicio', 'Tela inicial']]));
+      const autor = el(`<div class="opcao"><div class="txt"><b>Seu nome</b><span>Vai como autor nos projetos novos.</span></div><input class="entrada" style="width:240px" value="${esc(app.cfg.autor || '')}"></div>`);
       $('input', autor).onchange = (e) => salvar({ autor: e.target.value });
       corpo.append(autor);
     } else if (s === 'dependencias') {
@@ -272,14 +298,14 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
         dos atalhos de teclado: Ctrl+S para compilar, Ctrl+P para abrir arquivos, Ctrl+B para a barra lateral, Ctrl+1/2/3
         para escolher o que fica na tela (a lista completa está em <b>Atalhos</b>).</p>
         <p>Por dentro: compila com <b>latexmk</b>, desenha o PDF com <b>pdf.js</b>, liga PDF e código com <b>SyncTeX</b> e edita
-        com <b>CodeMirror</b>. O ícone é o gato de Schrödinger — vivo, fora da caixa, com a plaquinha ψ na coleira. Licença MIT.</p></div>`));
+        com <b>CodeMirror</b>. O ícone é o gato de Schrödinger — vivo e fora da caixa. Licença MIT.</p></div>`));
       const bNov = el(`<button class="botao" style="margin-top:8px">${icone('info')}Ver as novidades desta versão</button>`);
       bNov.onclick = () => novidades(app);
       corpo.append(bNov);
     }
   };
   $$('.config-nav button', raiz).forEach((b) => { b.onclick = () => desenhar(b.dataset.s); });
-  desenhar(secao);
+  desenhar(secao, rolagem);
   await modal({ corpo: raiz, classe: 'largo' });
 }
 
@@ -293,11 +319,11 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('sigma', 'Comandos por tipo de física', 'Na barra de cima, antes de <b>∑ Comandos</b>, escolha o tipo: Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística ou Teoria Quântica de Campos. Cada projeto lembra o seu. Depois do traço vêm os comandos comuns (equações, figura, tabela…). Dá para criar tipos novos no mesmo menu.')}
-    ${item('lado', 'Barra de ícones à direita', 'Longe da árvore de arquivos, para não abrir nada sem querer. O último botão dela a oculta; oculta, ela aparece ao passar o mouse na borda direita.')}
-    ${item('duasPaginas', 'Duas páginas no PDF', 'Botão na barra do PDF. O botão da lua agora alterna claro/escuro com um clique.')}
-    ${item('mais', 'Projetos novos', '12 modelos (dissertação, notas de aula, lista de exercícios, relatório, pôster…), 20 fontes científicas e <b>pré-visualização</b> antes de criar.')}
-    <p style="color:var(--texto-3);font-size:12px">Também: o botão de PDF em tela cheia e o de buscar no projeto saíram (o de lado a lado já alterna; a busca continua em <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>). Todos os atalhos: Configurações → Atalhos.</p>
+    ${item('recuo', 'Recuo automático ao salvar', 'A cada <kbd>Ctrl</kbd>+<kbd>S</kbd>, o .tex é arrumado: o conteúdo de equações, <code>\\[ … \\]</code>, listas e outros ambientes entra um nível. Só os espaços do começo das linhas mudam; o PDF fica igual. Desliga em Configurações → Editor.')}
+    ${item('lado', 'Barra de ícones', 'Agora ela fica logo abaixo das barras do topo. O botão redondo com a seta, antes do minimizar, mostra e oculta a barra.')}
+    ${item('lua', 'Cores novas', 'Cada tema tem a sua própria paleta para o código, e dá para <b>criar um tema personalizado</b> escolhendo a cor de cada tipo de código num seletor de cores (quadrado, triângulo ou disco). Fica em Configurações → Aparência.')}
+    ${item('sigma', 'Comandos', 'O botão do tipo recolhe o menu se clicado de novo; o tipo e o ∑ Comandos só aparecem com um projeto aberto. A janela de criar comando ficou maior.')}
+    <p style="color:var(--texto-3);font-size:12px">Também: a janela abre maximizada, as barras de rolagem ficaram mais grossas (e engrossam ao passar o mouse), os textos da tela inicial cresceram e cada configuração ganhou uma explicação.</p>
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });
@@ -322,7 +348,7 @@ export async function editarComando(app, c, gid) {
     e.stopPropagation();
   });
   const ok = await modal({
-    titulo: novo ? 'Novo comando' : 'Editar comando', corpo,
+    titulo: novo ? 'Novo comando' : 'Editar comando', corpo, classe: 'editor-comando',
     botoes: [{ texto: 'Cancelar', valor: false }, {
       texto: novo ? 'Criar' : 'Salvar', classe: 'primario', acao: async (m) => {
         const rotulo = $('#cmd-rotulo', corpo).value.trim(), modelo = area.value;

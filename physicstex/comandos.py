@@ -77,7 +77,6 @@ QUANTICA = [
     ('ket', '|ψ⟩', 'Ket (pacote physics ou braket)', r'\ket{${\psi}}'),
     ('bra', '⟨ψ|', 'Bra', r'\bra{${\psi}}'),
     ('braket', '⟨φ|ψ⟩', 'Produto interno', r'\braket{${\phi}}{${\psi}}'),
-    ('ket-puro', '|ψ⟩ sem pacote', 'Ket só com \\rangle', r'\left| ${\psi} \right\rangle'),
     ('valor-esperado', '⟨Ô⟩', 'Valor esperado', r'\left\langle ${\hat\{O\}} \right\rangle'),
     ('elemento', '⟨m|Ĥ|n⟩', 'Elemento de matriz', r'\left\langle ${m} \middle| ${\hat\{H\}} \middle| ${n} \right\rangle'),
     ('projetor', '|ψ⟩⟨ψ|', 'Projetor', r'\left| ${\psi} \right\rangle \left\langle ${\psi} \right|'),
@@ -199,6 +198,10 @@ def padrao():
     }
 
 
+# padrões que saíram (somem também das listas já salvas)
+RETIRADOS = {'p:mq:ket-puro'}
+
+
 def _limpar_cmd(c):
     return {'id': str(c.get('id') or ''), 'rotulo': str(c.get('rotulo') or c.get('nome') or '?')[:40],
             'nome': str(c.get('nome') or '')[:120], 'modelo': str(c.get('modelo') or '')}
@@ -213,10 +216,10 @@ def normalizar(salvo):
         return None
     return {
         'tipos': [{'id': str(t.get('id')), 'nome': str(t.get('nome') or 'Tipo')[:60],
-                   'comandos': [_limpar_cmd(c) for c in t.get('comandos') or [] if c.get('id')]}
+                   'comandos': [_limpar_cmd(c) for c in t.get('comandos') or [] if c.get('id') and c.get('id') not in RETIRADOS]}
                   for t in salvo.get('tipos') or [] if t.get('id')],
-        'comuns': [_limpar_cmd(c) for c in salvo.get('comuns') or [] if c.get('id')],
-        'removidos': [str(x) for x in salvo.get('removidos') or []],
+        'comuns': [_limpar_cmd(c) for c in salvo.get('comuns') or [] if c.get('id') and c.get('id') not in RETIRADOS],
+        'removidos': [str(x) for x in salvo.get('removidos') or [] if x not in RETIRADOS],
     }
 
 

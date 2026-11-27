@@ -41,8 +41,8 @@ PADRAO = {
     'barra_sistema': False,
     'mostrar_ocultos': False,
     'cor_destaque': '',               # '' = a do tema
-    'escala_interface': 1.0,
-    'tamanho_arvore': 'auto',         # 'auto' (acompanha a largura do painel) ou px
+    'escala_interface': 1.25,
+    'tamanho_arvore': 18,             # 'auto' (acompanha a largura do painel) ou px
     'animacoes': True,
     'linha_atual': True,
     'chaves_coloridas': True,
@@ -53,15 +53,17 @@ PADRAO = {
     'pdf_cor': 'normal',              # normal | escuro | sepia
     'pdf_barra': 'sempre',            # sempre (fixa no topo do PDF) | mouse (aparece no topo ao passar o mouse) | nunca
     'novidades_vistas': '',
-    'versao_config': 3,
+    'versao_config': 5,
     'pdf_zoom': 'largura',            # largura | pagina
     'ao_abrir': 'ultimo',             # ultimo | inicio
-    'tamanho_botoes_janela': 22,      # px dos botões minimizar/maximizar/fechar
-    'tamanho_icones': 20,             # px dos ícones das barras
+    'tamanho_botoes_janela': 26,      # px dos botões minimizar/maximizar/fechar
+    'tamanho_icones': 22,             # px dos ícones das barras
     'comandos': None,                 # None = só os padrões (physicstex/comandos.py)
     'comandos_removidos': [],
     'comandos_visiveis': False,
     'pdf_duas': False,                 # PDF com duas páginas lado a lado
+    'recuar_ao_salvar': True,          # refaz o recuo dos .tex a cada Ctrl+S
+    'tema_personalizado': None,        # {'base': id do tema, 'cores': {variável: '#rrggbb'}}
     'comandos_quebra': False,          # barra de comandos em várias linhas
     'autor': '',
     'projetos': [],
@@ -89,6 +91,15 @@ def limitar(chave, valor):
         return PADRAO[chave]
     v = max(minimo, min(maximo, v))
     return int(round(v)) if isinstance(minimo, int) else round(v, 2)
+
+
+def _tema_limpo(t):
+    """Tema personalizado: só aceita {'base': id, 'cores': {'--variável': '#rrggbb'}}."""
+    if not isinstance(t, dict) or not isinstance(t.get('base'), str):
+        return None
+    cores = {k: v.lower() for k, v in (t.get('cores') or {}).items()
+             if isinstance(k, str) and re.fullmatch(r'--(fundo|sx-[a-z]+)', k) and isinstance(v, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', v)}
+    return {'base': t['base'][:40], 'cores': cores}
 
 
 OCULTAR_PASTAS = {'.git', '__pycache__', 'node_modules', '.vscode', '.idea', '.physicstex'}
@@ -142,7 +153,9 @@ class Nucleo:
                 cfg['pdf_barra'] = 'sempre'
         if salvo and salvo.get('versao_config', 1) < 3:   # 1.3: a barra de ícones (agora à direita) aparece por padrão
             cfg['barra_auto'] = False
-        cfg['versao_config'] = 3
+        if salvo and salvo.get('versao_config', 1) < 5:   # 1.4: barra horizontal, só o botão antes do minimizar a oculta
+            cfg['barra_auto'] = False
+        cfg['versao_config'] = 5
         for k in LIMITES:
             if k in cfg:
                 cfg[k] = limitar(k, cfg[k])
@@ -282,7 +295,7 @@ class Nucleo:
         with self.lock:
             for k, v in (valores or {}).items():
                 if k in PADRAO and k not in proibidas | {'comandos', 'comandos_removidos'}:
-                    self.cfg[k] = limitar(k, v)
+                    self.cfg[k] = _tema_limpo(v) if k == 'tema_personalizado' else limitar(k, v)
             self._salvar_cfg()
         if self.ui and 'barra_sistema' in (valores or {}):
             self.ui.decoracao(bool(self.cfg['barra_sistema']))

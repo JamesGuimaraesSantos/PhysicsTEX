@@ -73,7 +73,7 @@ export function desenharInicio(app) {
   const destaque = projetos.find((p) => p.aberto_em) || null;
   ini.innerHTML = `<div class="ini-fundo">${EQUACOES.map(([t, x, y, r]) => `<span style="left:${x}%;top:${y}%;transform:rotate(${r}deg)">${esc(t)}</span>`).join('')}</div>
   <div class="ini-conteudo">
-    <div class="ini-topo">${LOGO}<div><h1>Physics<b>TEX</b></h1><p class="saudacao">${saudacao(app)}</p><p class="lema">Só o código e o PDF — o resto fica a um atalho de distância.</p></div>
+    <div class="ini-topo">${LOGO}<div><h1>Physics<b>TEX</b></h1><p class="saudacao">${saudacao(app)}</p></div>
       <div class="acoes">
         <button class="botao" data-a="abrir">${icone('pastaAbrir')}Abrir pasta</button>
         <button class="botao primario" data-a="novo">${icone('mais')}Novo projeto</button>
@@ -82,7 +82,7 @@ export function desenharInicio(app) {
     ${destaque ? `<div class="ini-secao"><h3>Continuar</h3><span class="linha"></span></div>
     <button class="continuar" data-c="${esc(destaque.caminho)}"><div class="capa">${capa(destaque)}</div>
       <div class="info"><span class="rotulo">${destaque.caminho === atual ? 'Aberto agora' : 'Último projeto'}</span><span class="nome">${esc(destaque.nome)}</span>
-      <span class="caminho">${esc(casa(destaque.caminho))}</span><span class="quando">Aberto ${haQuanto(destaque.aberto_em)}${destaque.principal ? ' · ' + esc(destaque.principal) : ''}</span>
+      <span class="quando">Aberto ${haQuanto(destaque.aberto_em)}</span>
       <span class="botao primario">${icone('compilar')}${destaque.caminho === atual ? 'Voltar a escrever' : 'Abrir'}</span></div></button>` : ''}
     <div class="ini-secao"><h3>Projetos${projetos.length ? ` (${projetos.length})` : ''}</h3><span class="linha"></span>
       ${projetos.length > 4 ? '<input class="ini-busca" placeholder="Buscar projeto…" spellcheck="false">' : ''}

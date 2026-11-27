@@ -1,5 +1,5 @@
 // Editor de código: um EditorView do CodeMirror que troca de estado conforme a aba ativa.
-import { latex, dobrasLatex, fonteLatex, recuoLatex } from './latex.js';
+import { latex, dobrasLatex, fonteLatex, recuoLatex, mudancasRecuo } from './latex.js';
 import { $ } from './ui.js';
 
 const CM = window.CM;
@@ -264,6 +264,20 @@ export class Editor {
     d.estado = c === this.atual ? this.view.state : d.estado;
     d.salvo = d.estado.doc;
     d.sujo = false;
+  }
+
+  // Recuo do arquivo inteiro (ao salvar). Fica no histórico: Ctrl+Z desfaz. O cursor acompanha o texto.
+  recuarDoc(c) {
+    const d = this.docs.get(c);
+    if (!d || d.tipo !== 'texto' || !d.estado) return false;
+    const atual = c === this.atual;
+    const estado = atual ? this.view.state : d.estado;
+    const mud = mudancasRecuo(estado, ' '.repeat(this.cfg.recuo || 4));
+    if (!mud.length) return false;
+    const tr = { changes: mud, userEvent: 'input.indent' };
+    if (atual) { this.view.dispatch(tr); d.estado = this.view.state; }
+    else d.estado = estado.update(tr).state;
+    return true;
   }
 
   // Refaz o recuo da seleção (ou do arquivo todo, se nada estiver selecionado).

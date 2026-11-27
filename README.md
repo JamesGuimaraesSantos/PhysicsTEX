@@ -1,6 +1,6 @@
 # PhysicsTEX
 
-<img src="dados/icone.svg" width="96" align="right" alt="Ícone do PhysicsTEX: o gato de Schrödinger, vivo, com a plaquinha ψ">
+<img src="dados/icone.svg" width="96" align="right" alt="Ícone do PhysicsTEX: o gato de Schrödinger, vivo, sentado e olhando para cima">
 
 Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S** e o PDF se atualiza. Um clique no PDF leva ao trecho do código que o gerou.
 
@@ -16,6 +16,8 @@ Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S*
 
 ![Novo projeto: 12 modelos, 20 fontes e pré-visualização](docs/captura-novo-projeto.png)
 
+![Tema personalizado: a cor de cada tipo de código num seletor de cores](docs/captura-tema.png)
+
 ## O que tem
 
 - **Código e PDF em abas:** o código ocupa todo o espaço e o PDF é a primeira aba (**Ctrl+3** alterna). Se precisar, **lado a lado** (**Ctrl+2**, ou o botão de duas colunas no canto das abas); arraste o divisor para mudar a proporção. O PDF pode ficar à direita ou à esquerda.
@@ -24,17 +26,18 @@ Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S*
 - **PDF ↔ código (SyncTeX).** Um clique no PDF leva o código para a linha certa, e o foco continua no PDF, então as setas rolam o PDF. **Ctrl+Alt+J** faz o caminho inverso e destaca no PDF a linha do cursor ou o ambiente selecionado (uma equação inteira, por exemplo).
 - **Barra do PDF no topo:** zoom, **duas páginas lado a lado**, PDF escuro (um clique liga, outro desliga) e **Página [ ] de N**, onde você digita a página e aperta Enter (**Ctrl+G**).
 - **PDF pelo teclado:** clique nele e use ↑ ↓, PageUp/PageDown, Home/End; ← e → pulam de página.
-- **Comandos por tipo de física.** Na barra de cima, antes de **∑ Comandos**, você escolhe o tipo do projeto: **Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística ou Teoria Quântica de Campos**. São 132 comandos prontos, de Euler–Lagrange e Christoffel a Schrödinger, partição de Boltzmann e Yang–Mills. Cada projeto lembra o seu tipo, adivinhado pelo nome na primeira vez. Depois de um traço vêm os comuns a todos: equação com `\label` ou sem número, `align`, figura, tabela, matriz… Um clique insere no cursor, e texto selecionado entra no lugar certo. As setas percorrem a lista, e a quebra de linha mostra tudo. Dá para criar tipos e comandos, editar, remover, reordenar e **restaurar os padrões** sem perder os seus.
-- **Recuo automático:** depois de `\begin{…}` e de `{` a linha nova já entra recuada; `\end{…}` volta sozinho. **Ctrl+Shift+I** refaz o recuo da seleção ou do arquivo.
+- **Comandos por tipo de física.** Na barra de cima, antes de **∑ Comandos**, você escolhe o tipo do projeto: **Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística ou Teoria Quântica de Campos**. São 131 comandos prontos, de Euler–Lagrange e Christoffel a Schrödinger, partição de Boltzmann e Yang–Mills. Cada projeto lembra o seu tipo, adivinhado pelo nome na primeira vez. Depois de um traço vêm os comuns a todos: equação com `\label` ou sem número, `align`, figura, tabela, matriz… Um clique insere no cursor, e texto selecionado entra no lugar certo. As setas percorrem a lista, e a quebra de linha mostra tudo. Dá para criar tipos e comandos, editar, remover, reordenar e **restaurar os padrões** sem perder os seus.
+- **Recuo automático ao salvar:** a cada Ctrl+S o `.tex` alterado é arrumado. O conteúdo de equações, `\[ … \]`, listas e outros ambientes entra um nível, e o `\end{…}` volta. Só os espaços do começo das linhas mudam: o PDF fica idêntico (conferido compilando projetos reais antes e depois). `verbatim`, `lstlisting` e `minted` ficam intactos. Ctrl+Z desfaz, **Ctrl+Shift+I** arruma na hora, e ao digitar a linha nova já entra recuada.
 - **Árvore de arquivos** (botão no canto direito das abas ou **Ctrl+B** para esconder) com ícone próprio para cada tipo (`.tex`, `.bib`, `.sty`, imagens, PDF…) e pastas especiais. O tamanho das letras e ícones acompanha a largura da barra lateral (ou é fixo, como preferir). Dá para criar, renomear (F2), mover arrastando e mandar para a lixeira.
 - **Abas como no Code OSS:** prévia em itálico, duplo clique fixa, botão do meio fecha, arrastar reordena.
 - **Autocompletar com Tab:** comandos (inclusive os seus `\newcommand`), ambientes com o `\end` automático, rótulos em `\ref`/`\eqref` (mostrando a fórmula), citações em `\cite` (com título e autor do `.bib`), arquivos e pacotes.
-- **Tela limpa, um botão por função:** uma barra de título fina na cor do tema (arraste para mover, duplo clique para maximizar) e uma barra de ícones **à direita**, longe da árvore de arquivos. O último botão dela a oculta; oculta, ela aparece ao passar o mouse na borda.
+- **Tela limpa, um botão por função:** a janela abre maximizada, com uma barra de título fina na cor do tema (arraste para mover, duplo clique para maximizar). Logo abaixo fica uma faixa horizontal de ícones (início, arquivos, problemas, projetos, compilar, configurações), longe da árvore de arquivos e das barras de rolagem. O botão redondo com a seta, antes do minimizar, mostra e oculta essa faixa. O tipo de física e o **∑ Comandos** só aparecem com um projeto aberto.
 - **Tela inicial** com os projetos (capa do PDF de cada um), "continuar de onde parei", busca e atalhos (**Ctrl+Shift+H**).
-- **15 temas:** Grafite, Lousa, Meia-noite, Nord, Dracula, Gruvbox, Catppuccin, Tokyo Night, Solarized e Rosé Pine (escuros), além de Claro, Papel, Catppuccin Latte, Gruvbox Claro e Solarized Claro. Também há modo "sistema".
+- **15 temas, cada um com a sua paleta de código:** Grafite, Lousa, Meia-noite, Nord, Dracula, Gruvbox, Catppuccin, Tokyo Night, Solarized e Rosé Pine (escuros), além de Claro, Papel, Catppuccin Latte, Gruvbox Claro e Solarized Claro. Também há modo "sistema".
+- **Tema personalizado:** escolha a cor de cada tipo de código (comandos, ambientes, matemática, rótulos, títulos, comentários, números, símbolos, chaves, texto e fundo) num seletor de cores em **quadrado**, **triângulo** ou **disco**, arrastando para variar o tom, com prévia ao vivo.
 - **Personalização:**
-  - cor de destaque;
-  - tamanhos com mínimo e máximo, para não quebrar a tela: interface (80–150%), botões da janela (16–32 px), ícones das barras (16–26 px), arquivos da barra lateral (11–22 px ou automático), letra do editor (10–28 px);
+  - cor de destaque (cursor, aba aberta, seleção e botões ligados);
+  - tamanhos com mínimo e máximo, para não quebrar a tela: interface (80–150%, padrão 125%), botões da janela (16–32 px, padrão 26), ícones das barras (16–26 px, padrão 22), arquivos da barra lateral (11–22 px ou automático, padrão 18), letra do editor (10–28 px);
   - fonte, tamanho e altura da linha do editor;
   - largura máxima do texto;
   - chaves coloridas por nível;
@@ -100,7 +103,7 @@ O instalador conhece `pacman` (Arch), `apt` (Debian/Ubuntu), `dnf` (Fedora) e `z
 
 Criado por **James Guimaraes Santos**. Projeto **100% criado utilizando o Claude, da Anthropic**.
 
-A intenção do PhysicsTEX é ser minimalista: o criador queria deixar na tela somente o código `.tex` e o PDF, com o resto a um atalho de distância, e nunca dois botões fazendo a mesma coisa. O ícone é o gato de Schrödinger — vivo, fora da caixa, com a plaquinha ψ.
+A intenção do PhysicsTEX é ser minimalista: o criador queria deixar na tela somente o código `.tex` e o PDF, com o resto a um atalho de distância, e nunca dois botões fazendo a mesma coisa. O ícone é o gato de Schrödinger — vivo e fora da caixa, sentado, olhando para cima e esticando a pata.
 
 ## Como funciona
 

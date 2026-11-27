@@ -1,5 +1,20 @@
 # Mudanças
 
+## 1.4 — 2026-11-27
+
+- **Recuo automático ao salvar.** A cada Ctrl+S o `.tex` alterado é recuado: conteúdo de equações, `\[ … \]`, listas e outros ambientes entra um nível, `\end{…}` volta. Só os espaços do começo das linhas mudam: conferido em 185 arquivos de projetos reais (conteúdo idêntico) e compilando um projeto de 83 páginas antes e depois (mesmo PDF). `verbatim`/`lstlisting`/`minted` ficam intactos; uma chave esquecida não empurra o arquivo todo. Ctrl+Z desfaz; dá para desligar em Configurações → Editor.
+- **Cores:** cada um dos 15 temas ganhou uma paleta de código própria. Novo **tema personalizado**: a cor de cada tipo de código num seletor de cores (quadrado, triângulo ou disco), com prévia ao vivo.
+- **"equation" com uma cor só:** o nome do ambiente saía com a cor de matemática no `\begin` e com a de ambiente no `\end`.
+- **Barra de ícones:** o botão de fixar saiu; quem mostra e oculta a barra é um botão redondo com seta, antes do minimizar. Oculta, ela não volta mais com o mouse.
+- **Barra de cima:** o tipo de física e o ∑ Comandos só aparecem com um projeto aberto no editor (na tela inicial somem, junto com a barra de comandos). Clicar de novo no botão do tipo recolhe o menu.
+- **Comandos:** saiu o "|ψ⟩ sem pacote". A janela de criar/editar comando ficou maior, com letra maior.
+- **Janela:** abre maximizada. Padrões novos: interface 125%, botões da janela 26 px, ícones 22 px, arquivos 18 px.
+- **Alinhamento:** os botões da direita das três barras (comandos, ícones e abas) ficam na mesma coluna; o código começa mais perto da borda esquerda.
+- **Barras de rolagem** com o dobro da grossura, e o triplo com o mouse em cima.
+- **Configurações:** todas as opções têm explicação; a cor de destaque explica o que pinta; mudar uma opção não faz mais a tela pular para o topo.
+- **Tela inicial:** letras maiores, sem a frase de efeito; o "Continuar" mostra há quanto tempo o projeto foi aberto, sem caminho nem arquivo.
+- **Ícone novo:** só o gato (sem o ψ), sentado de perfil, olhando para cima e esticando a pata.
+
 ## 1.3 — 2026-11-26
 
 - **Comandos por tipo de física.** Um seletor na barra de cima, antes de "∑ Comandos", escolhe o tipo do projeto: Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística ou Teoria Quântica de Campos. São 132 comandos ao todo, cada tipo com os seus, mais os comuns a todos. Cada projeto lembra o tipo (adivinhado pelo nome na primeira vez). Dá para criar tipos, mover comandos entre tipos e restaurar os padrões sem perder os seus. Os botões do tipo e de Comandos ficaram retangulares.

@@ -9,15 +9,17 @@ const ARQUIVOS = /^\\(usepackage|RequirePackage|documentclass|input|include|incl
 const NEGRITO = /^\\(textbf|mathbf|bm|boldsymbol)$/;
 const ITALICO = /^\\(emph|textit|textsl)$/;
 
-function novoEstado() { return { mat: null, pend: null, pilha: [], amb: null }; }
+function novoEstado() { return { mat: null, pend: null, pilha: [], amb: null, nomeAmb: false }; }
 
 const linguagemLatex = StreamLanguage.define({
   name: 'latex',
   startState: novoEstado,
-  copyState: (s) => ({ mat: s.mat, pend: s.pend, pilha: s.pilha.map((p) => ({ ...p })), amb: s.amb }),
+  copyState: (s) => ({ mat: s.mat, pend: s.pend, pilha: s.pilha.map((p) => ({ ...p })), amb: s.amb, nomeAmb: s.nomeAmb }),
   blankLine(s) { s.pend = null; s.pilha = []; if (s.mat === '$') s.mat = null; },
   token(stream, s) {
     const estiloArg = () => (s.pilha.length ? s.pilha[s.pilha.length - 1].estilo : null);
+    // nome do ambiente em \begin{…}/\end{…}: sempre a cor de ambiente, dentro ou fora de matemática
+    if (s.nomeAmb) { s.nomeAmb = false; if (stream.match(/^[A-Za-z@*]+/)) return 'className'; }
     if (stream.match(/^%.*/)) return 'comment';
 
     // comandos
@@ -58,6 +60,7 @@ const linguagemLatex = StreamLanguage.define({
           else if (s.pend === 'amb-fim' && s.mat === 'env' && nome[0] === s.amb) { s.mat = null; s.amb = null; }
           s.pilha.push({ estilo: 'className', prof: 1, nome: true });
           s.pend = null;
+          s.nomeAmb = true;
           stream.backUp(nome[0].length);
           return 'brace';
         }
@@ -113,39 +116,90 @@ export const estiloRealce = HighlightStyle.define([
 export const latex = [linguagemLatex, syntaxHighlighting(estiloRealce)];
 
 // ---------------------------------------------------------------- recuo automático
-// Profundidade de uma linha = ambientes abertos (\begin…\end, exceto document) + \[ … \] + chaves { } abertas
-// nas linhas anteriores. Linhas que começam com \end, \] ou } voltam um nível. A conta é guardada por documento.
+// O nível de uma linha é o tamanho da pilha do que está aberto antes dela: ambientes (\begin…\end, exceto
+// document), \[ … \] e chaves { }. Uma linha em branco fecha chaves e \[ esquecidas no topo da pilha (assim um erro
+// não empurra o arquivo todo), mas não mexe no que está dentro de um ambiente. \end{X}, \] e } no começo da linha
+// ficam no nível de quem abriu. Dentro de verbatim, lstlisting, minted e afins nada muda.
+// A conta é guardada por documento. Usada ao digitar (Enter), no Ctrl+Shift+I e ao salvar.
+const LITERAIS = /^(verbatim|Verbatim|BVerbatim|LVerbatim|lstlisting|minted|comment|filecontents|alltt)\*?$/;
 const RX_SALDO = /\\\\|\\(begin|end)\{([^}]*)\}|\\\[|\\\]|\\[{}]|[{}]/g;
-function saldo(t) {
-  t = t.replace(/(^|[^\\])%.*$/, '$1');
-  let s = 0;
-  for (const m of t.matchAll(RX_SALDO)) {
-    if (m[1]) { if (m[2] !== 'document') s += m[1] === 'begin' ? 1 : -1; }
-    else if (m[0] === '\\[') s++;
-    else if (m[0] === '\\]') s--;
-    else if (m[0] === '{') s++;
-    else if (m[0] === '}') s--;
+const semComentario = (t) => t.replace(/(^|[^\\])%.*$/, '$1');
+
+// estado: { p: pilha (['e:nome' | '[' | '{']), lit: ambiente literal aberto ou null }
+function avancar(est, texto, linhaInteira = true) {
+  if (est.lit) {
+    const i = texto.indexOf('\\end{' + est.lit + '}');
+    if (i < 0) return est;
+    return avancar({ p: est.p.slice(0, est.p.lastIndexOf('e:' + est.lit)), lit: null }, texto.slice(i + est.lit.length + 6), false);
   }
-  return s;
+  let p = est.p;
+  if (linhaInteira && !texto.trim()) {
+    let n = p.length;
+    while (n && (p[n - 1] === '{' || p[n - 1] === '[')) n--;
+    return n === p.length ? est : { p: p.slice(0, n), lit: null };
+  }
+  let mudou = false;
+  const copia = () => { if (!mudou) { p = p.slice(); mudou = true; } };
+  const fechar = (marca) => { const i = p.lastIndexOf(marca); if (i >= 0) { copia(); p.length = i; } };
+  for (const m of semComentario(texto).matchAll(RX_SALDO)) {
+    if (m[1]) {
+      if (m[2] === 'document') continue;
+      if (m[1] === 'begin') {
+        copia(); p.push('e:' + m[2]);
+        if (LITERAIS.test(m[2])) {
+          const resto = texto.slice(m.index + m[0].length);
+          return resto.includes('\\end{' + m[2] + '}') ? avancar({ p, lit: m[2] }, resto, false) : { p, lit: m[2] };
+        }
+      } else fechar('e:' + m[2]);
+    } else if (m[0] === '\\[') { copia(); p.push('['); }
+    else if (m[0] === '{') { copia(); p.push('{'); }
+    else if (m[0] === '\\]') fechar('[');
+    else if (m[0] === '}') { if (p[p.length - 1] === '{') { copia(); p.pop(); } }
+  }
+  return mudou ? { p, lit: null } : (est.lit ? { p, lit: null } : est);
 }
-const profundidades = new WeakMap();
-function profundidadeAntes(doc, numero) {
-  let cache = profundidades.get(doc);
-  if (!cache) { cache = [0, 0]; profundidades.set(doc, cache); }    // cache[n] = profundidade no início da linha n
-  for (let n = cache.length; n <= numero; n++) cache[n] = Math.max(0, cache[n - 1] + saldo(doc.line(n - 1).text));
+const INICIO = { p: [], lit: null };
+const estados = new WeakMap();
+function estadoAntes(doc, numero) {
+  let cache = estados.get(doc);
+  if (!cache) { cache = [INICIO, INICIO]; estados.set(doc, cache); }    // cache[n] = estado no início da linha n
+  for (let n = cache.length; n <= numero; n++) cache[n] = avancar(cache[n - 1], doc.line(n - 1).text);
   return cache[numero];
 }
-export const recuoLatex = indentService.of((ctx, pos) => {
-  const doc = ctx.state.doc;
+export function nivelLinha(doc, pos, textoDepois) {
   const linha = doc.lineAt(pos);
   if (linha.number > 30000) return null;
-  let prof = profundidadeAntes(doc, linha.number);
+  let est = estadoAntes(doc, linha.number);
+  if (est.lit) return null;                                   // dentro de verbatim: deixa como está
   // Enter no meio/fim de uma linha: o que vem antes do cursor nessa linha também conta (ex.: \begin{itemize}⏎)
-  if (pos > linha.from) prof = Math.max(0, prof + saldo(doc.sliceString(linha.from, pos)));
-  const depois = ctx.textAfterPos(pos).trimStart();
-  if (/^(\\end\b|\\\]|\})/.test(depois)) prof--;
-  return Math.max(0, prof) * ctx.unit;
+  if (pos > linha.from) { est = avancar(est, doc.sliceString(linha.from, pos), false); if (est.lit) return null; }
+  const p = est.p;
+  const t = textoDepois.trimStart();
+  const fim = /^\\end\{([^}]*)\}/.exec(t);
+  if (fim) { const i = p.lastIndexOf('e:' + fim[1]); return i >= 0 ? i : p.length; }
+  if (t.startsWith('\\]')) { const i = p.lastIndexOf('['); return i >= 0 ? i : p.length; }
+  if (t.startsWith('}') && p[p.length - 1] === '{') return p.length - 1;
+  return p.length;
+}
+export const recuoLatex = indentService.of((ctx, pos) => {
+  const n = nivelLinha(ctx.state.doc, pos, ctx.textAfterPos(pos));
+  return n == null ? null : n * ctx.unit;
 });
+
+// Mudanças que deixam o recuo de todas as linhas certo (só espaços no começo; o resto da linha não muda).
+export function mudancasRecuo(estado, unidade) {
+  const doc = estado.doc, mud = [];
+  for (let n = 1; n <= doc.lines; n++) {
+    const l = doc.line(n);
+    const atual = /^[ \t]*/.exec(l.text)[0];
+    if (atual.length === l.length) { if (atual) mud.push({ from: l.from, to: l.to, insert: '' }); continue; }   // linha em branco
+    const nivel = nivelLinha(doc, l.from, l.text);
+    if (nivel == null) continue;
+    const certo = unidade.repeat(nivel);
+    if (atual !== certo) mud.push({ from: l.from, to: l.from + atual.length, insert: certo });
+  }
+  return mud;
+}
 
 // ---------------------------------------------------------------- dobras: \begin…\end e seções
 const NIVEL = { part: 0, chapter: 1, section: 2, subsection: 3, subsubsection: 4, paragraph: 5 };

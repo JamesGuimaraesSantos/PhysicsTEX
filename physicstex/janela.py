@@ -109,6 +109,7 @@ class PhysicsTEX(Gtk.Application):
 
         janela.set_child(web)
         self.janela, self.web = janela, web
+        janela.maximize()                      # abre ocupando todo o espaço disponível
 
         web.load_uri(ORIGEM + '/index.html' + ('#' + self.hash if self.hash else ''))
         janela.present()
@@ -236,9 +237,13 @@ class PhysicsTEX(Gtk.Application):
             self._cores_barra(dados or {})
         elif acao == 'comandos':
             (self.bt_comandos.add_css_class if dados else self.bt_comandos.remove_css_class)('ativo')
-        elif acao == 'tipo':
+        elif acao == 'tipo':                   # sem tipo (tela inicial, sem projeto): os dois botões somem
             self.rotulo_tipo.set_label((dados or 'Tipo') + '  ▾')
             self.bt_tipo.set_visible(bool(dados))
+            self.bt_comandos.set_visible(bool(dados))
+        elif acao == 'trilho':                 # barra de ícones visível? a seta aponta para onde ela vai
+            self.img_trilho.set_from_icon_name('pan-up-symbolic' if dados else 'pan-down-symbolic')
+            self.bt_trilho.set_tooltip_text('Ocultar a barra de ícones' if dados else 'Mostrar a barra de ícones')
         elif acao == 'zoom':
             self.zoom = max(0.6, min(2.0, float(dados or 1.0)))
             self.web.set_zoom_level(self.zoom)
@@ -279,9 +284,26 @@ class PhysicsTEX(Gtk.Application):
         inicio = Gtk.Box(spacing=6)
         inicio.append(self.bt_tipo)
         inicio.append(self.bt_comandos)
+        self.bt_tipo.set_visible(False)
+        self.bt_comandos.set_visible(False)
         caixa.set_start_widget(inicio)
         caixa.set_center_widget(self.titulo)
-        caixa.set_end_widget(controles)
+        # mostra/oculta a barra de ícones da página; fica antes do minimizar, no mesmo estilo
+        self.bt_trilho = Gtk.Button()
+        self.img_trilho = Gtk.Image.new_from_icon_name('pan-up-symbolic')
+        self.bt_trilho.set_child(self.img_trilho)
+        self.bt_trilho.add_css_class('ptex-bt-trilho')
+        self.bt_trilho.set_focusable(False)
+        self.bt_trilho.set_focus_on_click(False)
+        self.bt_trilho.set_valign(Gtk.Align.CENTER)
+        self.bt_trilho.set_tooltip_text('Ocultar a barra de ícones')
+        self.bt_trilho.connect('clicked', lambda _b: self.web.evaluate_javascript(
+            'window.ptex && window.ptex.alternarTrilho()', -1, None, None, None, None, None))
+        fim = Gtk.Box(spacing=0)
+        fim.append(self.bt_trilho)
+        fim.append(controles)
+        self._fim_barra = fim
+        caixa.set_end_widget(fim)
         alca.set_child(caixa)
         return alca
 
@@ -304,6 +326,10 @@ class PhysicsTEX(Gtk.Application):
             -gtk-icon-size: %(icone)dpx; color: %(texto)s; background: alpha(%(texto)s, 0.16); box-shadow: none; }
         .ptex-barra windowcontrols > button:hover > image { background: alpha(%(texto)s, 0.32); }
         .ptex-barra windowcontrols > button.close:hover > image { background: #e5484d; color: #ffffff; }
+        .ptex-barra button.ptex-bt-trilho { min-height: 0; min-width: 0; padding: 0; margin: 0 %(espaco)dpx 0 0; background: none; box-shadow: none; border: none; outline: none; }
+        .ptex-barra button.ptex-bt-trilho > image { min-width: 0; min-height: 0; padding: %(pad)dpx; margin: 0; border-radius: 9999px;
+            -gtk-icon-size: %(icone)dpx; color: %(texto)s; background: alpha(%(texto)s, 0.16); }
+        .ptex-barra button.ptex-bt-trilho:hover > image { background: alpha(%(texto)s, 0.32); }
         .ptex-barra button.ptex-bt-comandos { min-height: 0; min-width: 0; padding: 1px 10px; margin: 2px 0; border-radius: 2px; border: none; box-shadow: none;
             background: alpha(%(texto)s, 0.12); color: %(texto)s; font-size: %(fonte)dpx; font-weight: 600; }
         .ptex-barra button.ptex-bt-comandos:hover { background: alpha(%(texto)s, 0.26); }

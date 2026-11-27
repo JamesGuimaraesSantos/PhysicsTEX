@@ -202,6 +202,24 @@ class TesteComandosELimites(unittest.TestCase):
         self.assertEqual(comandos.detectar_tipo('TEORIA QUÂNTICA DE CAMPOS'), 't:campos')
         self.assertEqual(comandos.detectar_tipo('Termodinâmica'), 't:estatistica')
 
+    def test_comando_retirado_some_das_listas_salvas(self):
+        salvo = comandos.padrao()
+        mq = next(t for t in salvo['tipos'] if t['id'] == 't:quantica')
+        mq['comandos'].append({'id': 'p:mq:ket-puro', 'rotulo': '|ψ⟩ sem pacote', 'nome': '', 'modelo': 'x'})
+        salvo['removidos'] = ['p:mq:ket-puro']
+        e = comandos.mesclar(salvo)
+        ids = [c['id'] for t in e['tipos'] for c in t['comandos']]
+        self.assertNotIn('p:mq:ket-puro', ids)
+        self.assertNotIn('p:mq:ket-puro', e['removidos'])
+
+    def test_tema_personalizado_limpo(self):
+        from physicstex.nucleo import PADRAO, _tema_limpo
+        t = _tema_limpo({'base': 'nord', 'cores': {'--sx-comando': '#AABBCC', '--fundo': '#000000', 'color': 'red', '--sx-x': 'url(x)'}})
+        self.assertEqual(t, {'base': 'nord', 'cores': {'--sx-comando': '#aabbcc', '--fundo': '#000000'}})
+        self.assertIsNone(_tema_limpo('nada'))
+        self.assertEqual((PADRAO['escala_interface'], PADRAO['tamanho_botoes_janela'], PADRAO['tamanho_icones'], PADRAO['tamanho_arvore']), (1.25, 26, 22, 18))
+        self.assertTrue(PADRAO['recuar_ao_salvar'])
+
     def test_limites(self):
         self.assertEqual(limitar('tamanho_fonte', 99), 28)
         self.assertEqual(limitar('tamanho_botoes_janela', 3), 16)

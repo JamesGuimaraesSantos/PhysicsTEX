@@ -1,7 +1,7 @@
 // PhysicsTEX — orquestra a interface: projeto, abas, editor, PDF, compilação e painéis.
 import { rpc, ouvir, escutar } from './ponte.js';
 import { icone, LOGO } from './icones.js';
-import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, nomeDe, modalAberto, fecharModal, perguntar } from './ui.js';
+import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, menuDe, fecharMenu, nomeDe, modalAberto, fecharModal, perguntar } from './ui.js';
 import { Editor } from './editor.js';
 import { Arvore } from './arvore.js';
 import { Visor } from './visor.js';
@@ -9,6 +9,7 @@ import { Abas, ROTULOS_ESPECIAIS } from './abas.js';
 import { definirDados, definirPacotes } from './latex.js';
 import * as paineis from './paineis.js';
 import * as config from './config.js';
+import { PAPEIS } from './cores.js';
 
 class App {
   constructor() {
@@ -107,7 +108,15 @@ class App {
     const sistema = this.temaSistema || (matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro');
     const escuro = modo === 'escuro' || (modo === 'sistema' && sistema === 'escuro');
     const raiz = document.documentElement;
-    raiz.dataset.tema = escuro ? (this.cfg.tema_escuro || 'grafite') : (this.cfg.tema_claro || 'papel');
+    let tema = escuro ? (this.cfg.tema_escuro || 'grafite') : (this.cfg.tema_claro || 'papel');
+    // tema personalizado: o tema base cuida da janela; as cores escolhidas entram por cima, uma variável por tipo de código
+    for (const [v] of PAPEIS) raiz.style.removeProperty(v);
+    if (tema === 'personalizado') {
+      const pers = this.cfg.tema_personalizado;
+      tema = pers?.base || (escuro ? 'grafite' : 'papel');
+      for (const [v, c] of Object.entries(pers?.cores || {})) if (PAPEIS.some(([x]) => x === v) && /^#[0-9a-f]{6}$/i.test(c)) raiz.style.setProperty(v, c);
+    }
+    raiz.dataset.tema = tema;
     // cor de destaque escolhida pelo usuário (vazia = a do tema)
     const c = this.cfg.cor_destaque;
     for (const k of ['--destaque', '--destaque-suave', '--selecao', '--destaque-texto']) raiz.style.removeProperty(k);
@@ -131,18 +140,23 @@ class App {
     this.aplicarTema();
     this.editor.aplicarConfig();
     this.visor.aplicarConfig();
-    $('#app').classList.toggle('barra-auto', !!this.cfg.barra_auto);
-    const fixar = $('#bt-fixar-trilho');
-    fixar.innerHTML = icone(this.cfg.barra_auto ? 'fixar' : 'ocultarBarra');
-    fixar.title = this.cfg.barra_auto ? 'Fixar esta barra na tela' : 'Ocultar esta barra (ela aparece ao passar o mouse na borda direita)';
+    // a barra de ícones só se oculta pelo botão da barra de cima (antes do minimizar); sem essa barra, fica sempre à vista
+    const podeOcultar = this.janelaNativa && !this.cfg.barra_sistema;
+    const oculta = !!this.cfg.barra_auto && podeOcultar;
+    $('#app').classList.toggle('barra-auto', oculta);
+    if (podeOcultar) rpc('janela', { acao: 'trilho', dados: !oculta }).catch(() => {});
     $('#principal').classList.toggle('pdf-esquerda', this.cfg.pdf_lado === 'esquerda');
     document.body.classList.toggle('sem-animacoes', this.cfg.animacoes === false);
     $('#app').style.setProperty('--ic-tam', (this.cfg.tamanho_icones || 20) + 'px');
+    // as margens laterais da página acompanham as 8 px da barra de cima (que não sofre o zoom da página)
+    $('#app').style.setProperty('--margem-x', (this.janelaNativa && !this.cfg.barra_sistema ? 8 / (this.cfg.escala_interface || 1) : 8).toFixed(2) + 'px');
     $('#bt-comandos-abas').classList.toggle('oculto', this.janelaNativa && !this.cfg.barra_sistema);
     requestAnimationFrame(() => this._altComandos());
     this.arvore.definirTamanho(this.cfg.tamanho_arvore, this.larguraPainel);
     if (this.inicioVisivel) paineis.desenharInicio(this);
   }
+
+  alternarTrilho() { this.mudarConfig({ barra_auto: !this.cfg.barra_auto }); }
 
   // ------------------------------------------------------------------ tela inicial
   mostrarInicio(ver = true) {
@@ -151,6 +165,8 @@ class App {
     $('#inicio').classList.toggle('oculto', !ver);
     $('#app').classList.toggle('no-inicio', ver);
     $('#bt-inicio').classList.toggle('ativo', ver);
+    this._botoesComandos();
+    requestAnimationFrame(() => this._altComandos());
     if (ver) { paineis.desenharInicio(this); rpc('projetos').then((p) => { this.projetos = p; if (this.inicioVisivel) paineis.desenharInicio(this); }).catch(() => {}); }
     else this.editor.focar();
   }
@@ -376,6 +392,10 @@ class App {
   // ------------------------------------------------------------------ salvar e compilar
   async salvar({ apenas = null, compilar = true } = {}) {
     if (!this.projeto) return;
+    // recuo automático: cada .tex alterado é arrumado (ambientes, equações, chaves) antes de ir para o disco
+    if (this.cfg.recuar_ao_salvar !== false) {
+      for (const d of this.editor.sujos()) if (d.tipo === 'texto' && /\.tex$/i.test(d.c) && (!apenas || apenas.includes(d.c))) this.editor.recuarDoc(d.c);
+    }
     const docs = this.editor.sujos().filter((d) => d.tipo === 'texto' && (!apenas || apenas.includes(d.c)));
     const arquivos = docs.map((d) => ({ c: d.c, texto: this.editor.texto(d.c), codificacao: d.codificacao, crlf: d.crlf }));
     const ativo = this.abas.ativa && !this.abas.ativa.startsWith('::') && this.editor.doc(this.abas.ativa)?.tipo === 'texto' ? this.abas.ativa : (this.projeto.principal || null);
@@ -589,6 +609,9 @@ class App {
     this.salvarSessaoDepois();
   }
 
+  // botão de arquivos e Ctrl+B: sempre a árvore de arquivos (não a última vista aberta)
+  alternarArquivos() { this.alternarPainel('arquivos'); }
+
   alternarPainel(nome = this.painel) {
     if (this.painelAberto && this.painel === nome) this.mostrarPainel(nome, false);
     else this.mostrarPainel(nome, true);
@@ -611,13 +634,23 @@ class App {
     const bt = $('#bt-tipo-barra');
     bt.textContent = tipo ? tipo.nome : 'Tipo';
     bt.classList.toggle('oculto', !this.projeto || (this.janelaNativa && !this.cfg.barra_sistema));
-    if (this.janelaNativa) rpc('janela', { acao: 'tipo', dados: this.projeto && tipo ? tipo.nome : '' }).catch(() => {});
+    this._botoesComandos();
     const grupos = [[tipo ? tipo.comandos : [], tipo?.id], [this.comandos?.comuns || [], 'comuns']];
     grupos.forEach(([cmds, gid], i) => {
       if (i === 1 && cmds.length && grupos[0][0].length) lista.append(el('<span class="comandos-sep" title="Comuns a todos os tipos"></span>'));
       cmds.forEach((c, k) => lista.append(this._botaoComando(c, gid, k, cmds.length)));
     });
     requestAnimationFrame(() => this._setasComandos());
+  }
+
+  // tipo e "∑ Comandos" (barra de cima) só aparecem com um projeto aberto no editor, nunca na tela inicial
+  _botoesComandos() {
+    if (!this.janelaNativa) return;
+    const tipo = this._tipoAtual();
+    const nome = this.projeto && tipo && !this.inicioVisivel ? tipo.nome : '';
+    if (nome === this._tipoNaBarra) return;
+    this._tipoNaBarra = nome;
+    rpc('janela', { acao: 'tipo', dados: nome }).catch(() => {});
   }
 
   _botaoComando(c, gid, i, total) {
@@ -672,12 +705,13 @@ class App {
   menuTipos(x = 8, y = 4) {
     const tipos = this.comandos?.tipos || [];
     if (!this.projeto) { avisar('Abra um projeto para escolher o tipo.', 'aviso'); return; }
+    if (menuDe('tipos')) { fecharMenu(); return; }      // clicar de novo no botão recolhe o menu
     menu(x, y, [
       ...tipos.map((t) => ({ texto: t.nome, icone: t.id === this._tipoAtual()?.id ? 'ok' : null, acao: () => this.definirTipo(t.id) })),
       '-',
       { texto: 'Novo tipo…', icone: 'mais', acao: () => this.novoTipo() },
       { texto: 'Editar tipos e comandos…', icone: 'config', acao: () => config.abrirConfiguracoes(this, 'comandos') },
-    ]);
+    ], 'tipos');
   }
 
   async definirTipo(id) {
@@ -760,7 +794,7 @@ class App {
 
   _altComandos() {
     const b = $('#barra-comandos');
-    $('#app').style.setProperty('--alt-comandos', (b.classList.contains('oculto') ? 0 : b.offsetHeight) + 'px');
+    $('#app').style.setProperty('--alt-comandos', (b.classList.contains('oculto') || this.inicioVisivel ? 0 : b.offsetHeight) + 'px');
   }
 
   // ------------------------------------------------------------------ sessão
@@ -804,7 +838,6 @@ class App {
   _eventosInterface() {
     $$('[data-painel]').forEach((b) => { b.onclick = () => this.alternarPainel(b.dataset.painel); });
     $('#bt-lado').onclick = () => this.alternarLado();
-    $('#bt-fixar-trilho').onclick = () => this.mudarConfig({ barra_auto: !this.cfg.barra_auto });
     $('#bt-tipo-barra').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); this.menuTipos(r.left, r.bottom + 4); };
     $('.comandos-lista').addEventListener('contextmenu', (e) => {
       if (e.target.closest('.comando')) return;
@@ -814,7 +847,7 @@ class App {
         tipo ? { texto: `Novo comando em "${tipo.nome}"…`, icone: 'mais', acao: () => config.editarComando(this, null, tipo.id) } : null,
         { texto: 'Novo comando comum (todos os tipos)…', icone: 'mais', acao: () => config.editarComando(this, null, 'comuns') },
       ]);
-    });    $('#bt-painel').onclick = () => this.alternarPainel();
+    });    $('#bt-painel').onclick = () => this.alternarArquivos();
     $('#bt-comandos-abas').onclick = () => this.alternarComandos();
     $('#bt-comandos-gerenciar').onclick = () => config.abrirConfiguracoes(this, 'comandos');
     $('#bt-comandos-ant').onclick = () => this._rolarComandos(-1);
@@ -838,11 +871,6 @@ class App {
     $('#bt-proj-novo').onclick = () => this.novoProjeto();
     $('#bt-proj-abrir').onclick = () => this.abrirPasta();
     $('#bt-proj-varios').onclick = () => this.adicionarVarios();
-    // barra de ícones escondida: aparece ao encostar o mouse na borda
-    let tSai;
-    $('#borda-revelar').addEventListener('mouseenter', () => $('#app').classList.add('mostrar-trilho'));
-    $('#trilho').addEventListener('mouseenter', () => clearTimeout(tSai));
-    $('#trilho').addEventListener('mouseleave', () => { tSai = setTimeout(() => $('#app').classList.remove('mostrar-trilho'), 350); });
 
     // divisores
     this._divisor($('#divisor-pdf'), (x) => {
@@ -917,7 +945,7 @@ class App {
     else if (k === 'e' && e.shiftKey) { pare(); this.mostrarPainel('arquivos'); $('#arvore').focus(); }
     else if (k === 'm' && e.shiftKey) { pare(); this.mostrarPainel('problemas'); }
     else if (k === 'o' && e.shiftKey) { pare(); this.mostrarPainel('projetos'); }
-    else if (k === 'b' && !e.shiftKey) { pare(); this.alternarPainel(); }
+    else if (k === 'b' && !e.shiftKey) { pare(); this.alternarArquivos(); }
     else if (k === 'w' && !e.shiftKey) { pare(); if (this.abas.ativa) this.fecharAba(this.abas.ativa); }
     else if (k === 'tab' || k === 'pagedown' || k === 'pageup') {
       pare();
@@ -962,6 +990,7 @@ class App {
     ouvir('pedido_fechar', () => this._pedidoFechar());
     window.ptex = this;
     this.alternarComandos = this.alternarComandos.bind(this);
+    this.alternarTrilho = this.alternarTrilho.bind(this);
     this.pinca = (x, y, f) => { const r = $('#lado-pdf').getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) this.visor.zoomEm(f, x, y); };
   }
 
