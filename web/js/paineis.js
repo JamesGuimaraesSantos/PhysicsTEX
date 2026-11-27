@@ -84,6 +84,7 @@ export function desenharInicio(app) {
   <div class="ini-conteudo">
     <div class="ini-topo">${LOGO}<div><h1>Physics<b>TEX</b></h1><p class="saudacao">${saudacao(app)}</p></div>
       <div class="acoes">
+        <button class="botao" data-a="nuvem">${icone('trazerNuvem')}Baixar da nuvem</button>
         <button class="botao" data-a="abrir">${icone('pastaAbrir')}Abrir pasta</button>
         <button class="botao primario" data-a="novo">${icone('mais')}Novo projeto</button>
       </div>
@@ -132,6 +133,7 @@ export function desenharInicio(app) {
   desenharGrade();
   $('.ini-busca', ini)?.addEventListener('input', (e) => desenharGrade(e.target.value));
   $('[data-a=abrir]', ini).onclick = () => app.abrirPasta();
+  $('[data-a=nuvem]', ini).onclick = () => app.baixarDaNuvem();
   $('[data-a=novo]', ini).onclick = () => app.novoProjeto();
   $('[data-a=varios]', ini).onclick = () => app.adicionarVarios();
   const cont = $('.continuar', ini);

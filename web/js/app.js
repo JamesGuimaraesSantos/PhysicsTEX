@@ -14,6 +14,7 @@ import { Revisao } from './revisao.js';
 import { Tutorial } from './tutorial.js';
 import { Corretor, erroEm } from './corretor.js';
 import { Assistente } from './assistente.js';
+import { Nuvem, baixarDaNuvem } from './nuvem.js';
 
 class App {
   constructor() {
@@ -49,6 +50,7 @@ class App {
     this.revisao = new Revisao(this);
     this.abas = new Abas(this);
     this.assistente = new Assistente(this);
+    this.nuvem = new Nuvem(this);
     this.busca = paineis.iniciarBusca(this);
     this._eventosInterface();
     this._eventosNucleo();
@@ -85,7 +87,7 @@ class App {
   _icones() {
     const pares = {
       '#bt-inicio': 'inicio', '[data-painel=arquivos]': 'arquivos', '[data-painel=problemas]': 'problemas',
-      '[data-painel=projetos]': 'projetos', '#bt-compilar': 'compilar', '#bt-config': 'config',
+      '[data-painel=projetos]': 'projetos', '[data-painel=nuvem]': 'nuvem', '#bt-compilar': 'compilar', '#bt-config': 'config',
       '#bt-novo-arquivo': 'novoArquivo', '#bt-nova-pasta': 'novaPasta', '#bt-recolher': 'recolher',
       '#busca-maiusculas': 'maiusculas', '#busca-regex': 'regex',
       '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-pdf-duas': 'duasPaginas',
@@ -303,6 +305,7 @@ class App {
     this.visor.posicoes = {};
     this.projeto = { caminho: r.caminho, nome: r.nome, principal: r.principal, somenteLeitura: !!r.somente_leitura };
     if (this.assistente.visivel) this.assistente.carregar();     // a conversa é de cada projeto
+    this.nuvem.atualizar();
     this._tempo.pendente = 0;
     this._tempo.provisorio = 0;                 // o que corria era do projeto anterior
     this.registrarAtividade();
@@ -767,6 +770,7 @@ class App {
     $$('[data-painel]').forEach((b) => b.classList.toggle('ativo', aberto && b.dataset.painel === nome));
     if (nome === 'problemas') paineis.desenharProblemas(this);
     if (nome === 'projetos') paineis.desenharProjetos(this);
+    if (nome === 'nuvem' && aberto) { this.nuvem.desenhar(); this.nuvem.atualizar(); }
     this.aplicarLayout();
     this.salvarSessaoDepois();
   }
@@ -984,6 +988,8 @@ class App {
     this.editor.aplicarExterno(c, dados.texto, { rolar: this.abas.ativa === c });
     this.abas.render();
   }
+
+  baixarDaNuvem() { return baixarDaNuvem(this); }
 
   buscarNoProjeto(texto) { this.mostrarPainel('busca'); this.busca.focar(texto); }
 
@@ -1219,6 +1225,7 @@ class App {
 
   async _pedidoFechar() {
     this.registrarAtividade();                  // fechar é uma ação: a pausa curta antes dela conta
+    rpc('nuvem_fechar').catch(() => {});        // o envio automático que estava esperando sai agora
     const sujos = this.editor.sujos();
     if (!sujos.length) {
       await this.salvarSessao();

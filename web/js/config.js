@@ -3,6 +3,7 @@ import { icone, LOGO } from './icones.js';
 import { $, $$, el, esc, modal, fimModal, avisar, confirmar, perguntar } from './ui.js';
 import { rpc, ouvir } from './ponte.js';
 import { editarTemaPersonalizado } from './cores.js';
+import { secaoConfig as secaoNuvem } from './nuvem.js';
 
 export const TEMAS = {
   grafite: { nome: 'Grafite', escuro: true, cores: ['#121418', '#17191e', '#1b1d23', '#6fb3ff', '#ff9e64', '#c3e88d', '#121317'] },
@@ -63,7 +64,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
   const cfg = app.cfg;
   const secoes = [
     ['aparencia', 'Aparência', 'lua'], ['editor', 'Editor', 'soCodigo'], ['compilacao', 'Compilação', 'compilar'],
-    ['pdf', 'PDF', 'soPdf'], ['interface', 'Interface', 'lado'], ['comandos', 'Comandos', 'sigma'], ['assistente', 'Claude', 'assistente'], ['dependencias', 'Dependências', 'baixar'],
+    ['pdf', 'PDF', 'soPdf'], ['interface', 'Interface', 'lado'], ['comandos', 'Comandos', 'sigma'], ['assistente', 'Claude', 'assistente'], ['nuvem', 'Nuvem', 'nuvem'], ['dependencias', 'Dependências', 'baixar'],
     ['atalhos', 'Atalhos', 'teclado'], ['sobre', 'Sobre', 'info'],
   ];
   const raiz = el(`<div class="config">
@@ -279,6 +280,8 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(chave('assistente_internet', 'Deixar o Claude pesquisar na internet', 'Para pedidos como "ache a referência do artigo X e ponha no .bib". Desligado, ele só lê e edita os arquivos do projeto.'));
       h('Segurança e privacidade');
       p('O Claude só lê e edita arquivos <b>dentro da pasta do projeto</b>: não roda comandos, não mexe em nada fora dela e não usa conectores. Enquanto ele trabalha, o editor fica só para leitura; as linhas que ele muda ficam em destaque e <b>Ctrl+Z</b> desfaz. O pedido, o trecho selecionado e os arquivos que ele abrir vão para a Anthropic, como quando você usa o Claude no terminal. A conversa de cada projeto continua de um pedido para o outro; "Nova conversa", no painel, começa do zero.');
+    } else if (s === 'nuvem') {
+      secaoNuvem(app, corpo, h, p);
     } else if (s === 'dependencias') {
       corpo.append(el('<div style="color:var(--texto-3);font-size:12px;margin:2px 0 8px">Verificando…</div>'));
       rpc('dependencias', { novamente: true }).then((d) => { if (atual === 'dependencias') { corpo.innerHTML = ''; corpo.append(listaDependencias(app, d, true)); } });
@@ -383,9 +386,10 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('lua', 'Visuais personalizados com nome', 'Em Configurações → Aparência, <b>Criar visual personalizado</b>. Ao salvar, você dá um nome (vem sugerido "Visual personalizado #1", #2…) e escolhe se ele é <b>escuro</b> ou <b>claro</b>; ele entra na lista daquele modo. Dá para ter vários: cada cartão tem um lápis para editar e uma lixeira para apagar. O personalizado que você já tinha virou o "Visual personalizado #1".')}
-    ${item('assistente', 'O que o Claude mudou, lado a lado', 'Quando o Claude muda um trecho, a versão antiga aparece em <b>vermelho</b> logo acima das linhas novas, em verde. O vermelho não é editável e não vai para o arquivo; some quando você digitar ou apagar qualquer coisa. Ctrl+Z volta para ela.')}
-    <p style="color:var(--texto-3);font-size:12px">Também: o Esc agora fecha qualquer janela como "Cancelar".</p>
+    ${item('nuvem', 'Seus projetos na nuvem', 'O botão da <b>nuvem</b>, na barra de ícones, guarda o projeto no <b>GitHub</b> (cada versão fica guardada; o melhor para usar em mais de um computador) e/ou no <b>Google Drive</b> (uma cópia da pasta, com o PDF). Nada sai daqui antes de você escolher: o primeiro envio mostra a lista de arquivos. Depois, ele envia sozinho 2 minutos depois do último Ctrl+S, ao trocar de projeto e ao fechar.')}
+    ${item('trazerNuvem', 'Em outro computador', 'Na tela inicial, <b>Baixar da nuvem</b> traz um projeto do GitHub ou do Drive e já o abre. No GitHub, ao abrir um projeto, o PhysicsTEX traz sozinho o que mudou no outro computador; no painel, <b>Trazer da nuvem</b> faz isso quando você quiser.')}
+    ${item('soPdf', 'PDF mais firme', 'As páginas não ficam mais brancas do nada (o desenho saiu da placa de vídeo, e uma página que perder o desenho é refeita sozinha). Os links (\\ref, \\cite) respondem sempre, e o <b>Voltar à p. N</b> fica na barra do PDF, ao lado de "Página inteira", sumindo depois de 1 minuto.')}
+    <p style="color:var(--texto-3);font-size:12px">Os logins são os do GitHub CLI (gh) e do rclone deste computador: o PhysicsTEX não guarda senha. Contas e serviços em Configurações → Nuvem.</p>
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

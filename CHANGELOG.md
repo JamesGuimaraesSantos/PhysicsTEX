@@ -1,5 +1,19 @@
 # Mudanças
 
+## 3.0 — 2026-11-27
+
+- **Projetos na nuvem.** Um botão novo na barra de ícones (a nuvem) abre o painel em que cada projeto escolhe para onde vai:
+  - **GitHub**, pelo git: usa o repositório que o projeto já tem ou cria um privado na sua conta (pelo GitHub CLI), com um `.gitignore` de LaTeX (o PDF compilado fica de fora, a não ser que você marque). Cada envio vira uma versão ("PhysicsTEX: data · arquivos"). Se o GitHub tiver mudanças de outro computador em outras linhas, elas são trazidas e as daqui reaplicadas por cima; se mexerem nas mesmas linhas, o envio para sem perder nada e explica.
+  - **Google Drive** e qualquer outro serviço do rclone (OneDrive, Dropbox, Nextcloud…): uma cópia da pasta (com o PDF, sem os temporários do LaTeX) em `PhysicsTEX/<projeto>`. No Drive, o que você apagar aqui vai para a lixeira de lá; nos outros serviços nada é apagado lá.
+  - Nada sai do computador antes de você escolher: o primeiro envio mostra a lista de arquivos (o que mudou, o que é novo).
+  - **Envio automático** 2 minutos depois do último Ctrl+S, ao trocar de projeto e ao fechar o PhysicsTEX (este num processo à parte, que termina mesmo com a janela fechada); dá para desligar por projeto. Uma bolinha no botão mostra o estado (enviado, esperando, enviando, erro), e o painel mostra a contagem regressiva e o histórico.
+  - **Trazer da nuvem**: traz o que mudou em outro computador. No GitHub isso acontece sozinho ao abrir o projeto, se não houver mudanças daqui por enviar (o PDF compilado não conta); se houver, ele avisa.
+  - **Baixar da nuvem**, na tela inicial: lista os seus repositórios do GitHub e os projetos guardados no Drive, baixa numa pasta à sua escolha e abre, já com a nuvem ligada.
+  - Configurações → Nuvem: a conta do GitHub (entrar ou trocar) e os serviços do rclone (conectar o Google Drive ou outro). Os logins são os do `gh` e do `rclone`; o PhysicsTEX não guarda senha.
+  - Dependências: git, GitHub CLI e rclone (opcionais).
+- **PDF:** as páginas não ficam mais brancas "do nada" (o desenho saiu da placa de vídeo, que podia descartá-lo, e uma página visível que perder o desenho é refeita sozinha); os links (\ref, \cite, sumário) respondem sempre, mesmo logo depois de rolar ou compilar; o "Voltar à p. N" fica na barra do PDF, ao lado de "Página inteira", e some depois de 1 minuto (Alt+← continua valendo).
+- **Tutorial:** um passo novo mostra o botão da nuvem.
+
 ## 2.3 — 2026-11-27
 
 - **Visuais personalizados com nome.** "Criar visual personalizado" (Configurações → Aparência) abre o seletor de cores; ao salvar, uma janela pede o nome (com a sugestão "Visual personalizado #N" já escrita e selecionada) e o modo, **escuro** ou **claro**, explicando onde ele vai aparecer (e avisando se o tema de base é do outro modo, porque as barras seguem a base). Dá para ter vários: cada um vira um cartão na lista do seu modo, com lápis (editar cores, nome e modo) e lixeira. "Voltar às cores" volta ao seletor sem perder nada. O tema personalizado único das versões anteriores vira o "Visual personalizado #1", no mesmo lugar.

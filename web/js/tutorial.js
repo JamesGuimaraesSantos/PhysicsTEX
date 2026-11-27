@@ -41,6 +41,8 @@ function passos(app) {
       : { alvo: '#bt-tipo-barra', antes: () => app.mostrarComandos(true, false), texto: 'O tipo de física do projeto escolhe quais comandos aparecem nesta barra.' },
     nativa ? { fora: { left: innerWidth - 150 / z, top: -30 / z, width: 26 / z, height: 26 / z }, antes: () => app.mostrarComandos(false, false), marcar: [['setinha', 'gtk:trilho']],
       texto: 'E a setinha redonda, antes do minimizar, mostra e esconde a barra de ícones.' } : null,
+    { alvo: '[data-painel=nuvem]', antes: () => app.mostrarComandos(false, false),
+      texto: 'A nuvem guarda o projeto no GitHub ou no Google Drive: nada sai daqui antes de você escolher. Depois, ela envia sozinha pouco depois de você salvar.' },
     { alvo: '#bt-config', antes: () => app.mostrarComandos(false, false),
       texto: 'Em Configurações ficam os temas, as cores, os tamanhos, as fontes e a lista de atalhos. O tutorial também mora lá, se quiser ver de novo.' },
     { antes: () => app.mostrarCodigo(), texto: 'Pronto! O segredo do PhysicsTEX são os atalhos: Ctrl+S, Ctrl+P, Ctrl+B e Ctrl+1, 2, 3. Agora é com você. Bons estudos!' },

@@ -20,7 +20,7 @@ TMP = tempfile.mkdtemp(prefix='ptex-testes-')
 os.environ['PHYSICSTEX_CONFIG'] = os.path.join(TMP, 'config')
 os.environ['PHYSICSTEX_CACHE'] = os.path.join(TMP, 'cache')
 
-from physicstex import assistente, comandos, compilacao, modelos, ortografia, registro, sincronia  # noqa: E402
+from physicstex import assistente, comandos, compilacao, modelos, nuvem, ortografia, registro, sincronia  # noqa: E402
 from physicstex.nucleo import limitar  # noqa: E402
 from physicstex.eventos import Eventos  # noqa: E402
 from physicstex.nucleo import Nucleo  # noqa: E402
@@ -354,6 +354,108 @@ class TesteAssistente(unittest.TestCase):
     def test_fora_do_projeto_nao_conta(self):
         self.assertIsNone(assistente._rel('/etc/passwd', self.proj))
         self.assertEqual(assistente._rel(str(self.proj / 'a' / 'b.tex'), self.proj), 'a/b.tex')
+
+
+@unittest.skipUnless(shutil.which('git'), 'sem git')
+class TesteNuvem(unittest.TestCase):
+    """GitHub e Google Drive de mentira: um repositório "bare" numa pasta e um serviço do rclone que é uma pasta."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='ptex-nuvem-'))
+        self.g = lambda *a, cwd=None: subprocess.run(['git', *a], cwd=cwd, capture_output=True, text=True)
+        self.remoto = self.tmp / 'remoto.git'
+        self.g('init', '-q', '--bare', '-b', 'main', str(self.remoto))
+        self.proj = self.tmp / 'Meu Projeto'
+        self.proj.mkdir()
+        (self.proj / 'main.tex').write_text('linha 1\nlinha 2\nlinha 3\n', encoding='utf-8')
+        (self.proj / 'main.aux').write_text('aux', encoding='utf-8')
+        (self.proj / 'main.pdf').write_text('pdf', encoding='utf-8')
+        self.rclone_antigo = os.environ.get('RCLONE_CONFIG')
+        (self.tmp / 'drive').mkdir()
+        (self.tmp / 'rclone.conf').write_text('[nuvemfalsa]\ntype = alias\nremote = %s\n' % (self.tmp / 'drive'), encoding='utf-8')
+        os.environ['RCLONE_CONFIG'] = str(self.tmp / 'rclone.conf')
+
+    def tearDown(self):
+        if self.rclone_antigo is None:
+            os.environ.pop('RCLONE_CONFIG', None)
+        else:
+            os.environ['RCLONE_CONFIG'] = self.rclone_antigo
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_nome_e_previa(self):
+        self.assertEqual(nuvem.nome_repositorio('ANOTAÇÕES PARA A DISSERTAÇÃO'), 'ANOTACOES-PARA-A-DISSERTACAO')
+        self.assertEqual(nuvem.arquivos_locais(self.proj), [('novo', 'main.pdf'), ('novo', 'main.tex')])
+
+    def test_git_enviar_trazer_e_conflito(self):
+        info = nuvem.git_preparar(self.proj, url=str(self.remoto), incluir_pdf=False, principal='main.tex')
+        self.assertEqual(info['enviados'], 2)                          # .gitignore e main.tex (sem .aux, sem o PDF)
+        self.assertEqual(sorted(self.g('ls-tree', '-r', '--name-only', 'main', cwd=self.remoto).stdout.split()), ['.gitignore', 'main.tex'])
+        (self.proj / 'main.tex').write_text('linha 1 editada\nlinha 2\nlinha 3\n', encoding='utf-8')
+        self.assertEqual(nuvem.git_enviar(self.proj)['arquivos'], 1)
+        self.assertEqual(nuvem.git_enviar(self.proj)['texto'], 'Nada novo para enviar.')
+        outro = self.tmp / 'outro'
+        self.g('clone', '-q', str(self.remoto), str(outro))
+        (outro / 'main.tex').write_text('linha 1 editada\nlinha 2\nlinha 3 do outro\n', encoding='utf-8')
+        self.g('commit', '-qam', 'outro', cwd=outro)
+        self.g('push', '-q', cwd=outro)
+        r = nuvem.git_verificar(self.proj)                             # ao abrir: limpo e atrasado, avança sozinho
+        self.assertEqual(r['trouxe']['mudados'], ['main.tex'])
+        self.assertIn('do outro', (self.proj / 'main.tex').read_text(encoding='utf-8'))
+        (outro / 'main.tex').write_text('CONFLITO A\nlinha 2\nlinha 3 do outro\n', encoding='utf-8')
+        self.g('commit', '-qam', 'o2', cwd=outro)
+        self.g('push', '-q', cwd=outro)
+        (self.proj / 'main.tex').write_text('CONFLITO B\nlinha 2\nlinha 3 do outro\n', encoding='utf-8')
+        with self.assertRaises(RuntimeError):
+            nuvem.git_enviar(self.proj)
+        self.assertTrue((self.proj / 'main.tex').read_text(encoding='utf-8').startswith('CONFLITO B'))   # nada perdido
+
+    def test_pdf_compilado_nao_trava_o_trazer(self):
+        nuvem.git_preparar(self.proj, url=str(self.remoto), incluir_pdf=True, principal='main.tex')
+        outro = self.tmp / 'outro'
+        self.g('clone', '-q', str(self.remoto), str(outro))
+        (outro / 'main.tex').write_text('nova\n', encoding='utf-8')
+        self.g('commit', '-qam', 'outro', cwd=outro)
+        self.g('push', '-q', cwd=outro)
+        (self.proj / 'main.pdf').write_text('pdf recompilado', encoding='utf-8')      # o PDF compilado mudou aqui
+        self.assertTrue(nuvem.git_verificar(self.proj)['trouxe'])
+        self.assertEqual((self.proj / 'main.tex').read_text(encoding='utf-8'), 'nova\n')
+
+    @unittest.skipUnless(shutil.which('rclone'), 'sem rclone')
+    def test_rclone(self):
+        dest = {'tipo': 'rclone', 'remoto': 'nuvemfalsa', 'pasta': 'PhysicsTEX/Meu Projeto'}
+        self.assertEqual(sorted(nuvem.rclone_enviar(self.proj, dest, simular=True)['lista']), ['main.pdf', 'main.tex'])
+        self.assertFalse((self.tmp / 'drive' / 'PhysicsTEX').exists())   # a simulação não envia nada
+        self.assertEqual(nuvem.rclone_enviar(self.proj, dest)['arquivos'], 2)
+        self.assertEqual(nuvem.rclone_enviar(self.proj, dest)['arquivos'], 0)
+        lá = self.tmp / 'drive' / 'PhysicsTEX' / 'Meu Projeto' / 'main.tex'
+        lá.write_text('mudado na nuvem\n', encoding='utf-8')
+        os.utime(lá, (2e9, 2e9))
+        self.assertEqual(nuvem.rclone_trazer(self.proj, dest)['arquivos'], 1)
+        self.assertEqual((self.proj / 'main.tex').read_text(encoding='utf-8'), 'mudado na nuvem\n')
+        self.assertEqual([x['nome'] for x in nuvem.rclone_listar('nuvemfalsa')], ['Meu Projeto'])
+        (self.tmp / 'baixados').mkdir()
+        caminho, d = nuvem.baixar({'tipo': 'rclone', 'remoto': 'nuvemfalsa', 'nome': 'Meu Projeto'}, self.tmp / 'baixados')
+        self.assertEqual(sorted(os.listdir(caminho)), ['main.pdf', 'main.tex'])
+        self.assertTrue(d['confirmado'])
+
+    def test_envio_automatico_agendado(self):
+        nuvem.git_preparar(self.proj, url=str(self.remoto), incluir_pdf=False, principal='main.tex')
+        dados = {'nuvem': {'destinos': [{'tipo': 'git', 'url': str(self.remoto), 'confirmado': True}]}}
+        eventos = []
+        n = nuvem.Nuvem(lambda nome, d: eventos.append(d), lambda p: dados, lambda p, mud: dados.update(mud))
+        antigo, nuvem.ESPERA_AUTO = nuvem.ESPERA_AUTO, 0.3
+        try:
+            (self.proj / 'main.tex').write_text('salvo\n', encoding='utf-8')
+            self.assertTrue(n.agendar(self.proj))
+            for _ in range(60):
+                if any(e.get('estado') == 'ok' for e in eventos):
+                    break
+                time.sleep(0.1)
+        finally:
+            nuvem.ESPERA_AUTO = antigo
+        ok = [e for e in eventos if e.get('estado') == 'ok']
+        self.assertEqual(ok[0]['motivo'], 'automático')
+        self.assertEqual(dados['nuvem']['historico'][-1]['texto'], '1 arquivo enviado')
 
 class TesteTempo(unittest.TestCase):
     def test_tempo_dedicado_soma_e_sobrevive_a_reabrir(self):

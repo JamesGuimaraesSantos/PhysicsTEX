@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, compilacao, dependencias, locais, modelos, ortografia, revisao, sincronia
+from . import VERSAO, assistente, comandos, compilacao, dependencias, locais, modelos, nuvem, ortografia, revisao, sincronia
 from .eventos import Eventos
 
 PADRAO = {
@@ -162,6 +162,8 @@ class Nucleo:
         self.compilador = compilacao.Compilador(self.emitir)
         self.corretor = ortografia.Corretor(locais.pasta_config())
         self.assistente = assistente.Assistente(self.emitir)
+        self.nuvem = nuvem.Nuvem(self.emitir, self._dados_projeto, self._gravar_projeto)
+        threading.Timer(2, lambda: self.nuvem.contas(esperar=0)).start()     # conta do GitHub já verificada ao abrir o painel
         self.ui = None                 # janela GTK: escolher_pasta(), acao_janela()
         self.abrir_inicial = self._alvo(abrir) if abrir else None
         self._assinatura = None
@@ -381,6 +383,10 @@ class Nucleo:
         p = Path(caminho).expanduser().resolve()
         if not p.is_dir():
             raise FileNotFoundError('A pasta não existe mais: %s' % caminho)
+        if self.projeto and self.projeto != p and self.nuvem.pendente(self.projeto):
+            self.nuvem.enviar(self.projeto, 'ao trocar de projeto')
+        if p != self._pasta_tutorial():
+            self.nuvem.ao_abrir(p)
         with self.lock:
             self.projeto = p
             self.abertos = []
@@ -419,6 +425,8 @@ class Nucleo:
 
     def rpc_fechar_projeto(self):
         self.assistente.parar()                # o pedido em andamento era deste projeto
+        if self.projeto and self.nuvem.pendente(self.projeto):
+            self.nuvem.enviar(self.projeto, 'ao fechar o projeto')
         with self.lock:
             era_tutorial = self.projeto == self._pasta_tutorial()
             self.projeto = None
@@ -636,6 +644,8 @@ class Nucleo:
         raiz = None
         if compilar is not None and self.cfg.get('compilar_ao_salvar', True):
             raiz = self.rpc_compilar(compilar)
+        if arquivos and self.projeto != self._pasta_tutorial():
+            self.nuvem.agendar(self.projeto)          # com a nuvem ligada, envia 2 min depois do último salvamento
         return {'mtimes': mtimes, 'raiz': raiz}
 
     def rpc_criar(self, c, pasta=False):
@@ -720,6 +730,127 @@ class Nucleo:
         if not alvo:
             raise LookupError('Este projeto não tem um arquivo .tex principal.')
         return Path(alvo)
+
+    # ------------------------------------------------------------------ nuvem (GitHub, Google Drive e outros)
+    def _projeto_nuvem(self):
+        if not self.projeto:
+            raise LookupError('Nenhum projeto aberto.')
+        if self.projeto == self._pasta_tutorial():
+            raise PermissionError('O projeto do tutorial não vai para a nuvem.')
+        return self.projeto
+
+    def rpc_nuvem_estado(self, contas=False):
+        r = {'contas': self.nuvem.contas(novamente=bool(contas)), 'pasta_nuvem': nuvem.PASTA_NUVEM, 'espera': nuvem.ESPERA_AUTO}
+        if self.projeto and self.projeto != self._pasta_tutorial():
+            r.update(self.nuvem.estado(self.projeto), projeto=str(self.projeto), nome=self.projeto.name,
+                     nome_repo=nuvem.nome_repositorio(self.projeto.name), principal=self._principal())
+            r['destinos'] = [dict(d, nome=nuvem.nome_destino(d)) for d in r['destinos']]
+        return r
+
+    def rpc_nuvem_previa(self, destino):
+        """O que vai no primeiro envio para este destino (para mostrar antes de ligar a nuvem)."""
+        projeto = self._projeto_nuvem()
+        if destino.get('tipo') == 'git':
+            info = nuvem.git_info(projeto)
+            lista = nuvem.git_lista(projeto) if info.get('repo') else nuvem.arquivos_locais(projeto)
+            return {'lista': lista[:2000], 'total': len(lista), 'git': info}
+        d = nuvem.destino_limpo(dict(destino, pasta=destino.get('pasta') or '%s/%s' % (nuvem.PASTA_NUVEM, projeto.name)))
+        if not d:
+            raise ValueError('Destino inválido.')
+        r = nuvem.rclone_enviar(projeto, d, simular=True)
+        return {'lista': [('novo', x) for x in r['lista']] + [('apagado', x) for x in r['lista_apagados']],
+                'total': r['arquivos'] + r['apagados'], 'pasta': d['pasta']}
+
+    def rpc_nuvem_adicionar(self, destino):
+        """Liga a nuvem num destino (já confirmado pela pessoa) e faz o primeiro envio."""
+        projeto = self._projeto_nuvem()
+        cfg = self.nuvem.config(projeto)
+        if destino.get('tipo') == 'git':
+            info = nuvem.git_info(projeto)
+            if info.get('repo') and not info.get('mesma_pasta'):
+                raise ValueError('Este projeto está dentro de outro repositório git (%s); use o GitHub por lá.' % info['raiz'])
+            criar = destino.get('criar')
+            info = nuvem.git_preparar(projeto, criar_github=criar if criar else None, url=destino.get('url') or None,
+                                      incluir_pdf=bool(destino.get('incluir_pdf', True)), principal=self._principal())
+            if not info.get('url'):
+                raise RuntimeError('O projeto ficou sem endereço no GitHub.')
+            novo = {'tipo': 'git', 'url': info['url'], 'confirmado': True}
+            if 'enviados' in info:     # repositório criado agora: a criação já levou tudo
+                destinos = [d for d in cfg['destinos'] if d['tipo'] != 'git'] + [novo]
+                self.nuvem.gravar(projeto, destinos=destinos)
+                n = info['enviados']
+                self.nuvem.registrar(projeto, {'ok': True, 'acao': 'enviar', 'destino': nuvem.nome_destino(novo), 'quando': int(time.time()),
+                                               'motivo': 'primeiro envio', 'texto': 'Repositório criado com %d arquivo%s' % (n, '' if n == 1 else 's')})
+                return self.rpc_nuvem_estado()
+        else:
+            novo = nuvem.destino_limpo({'tipo': 'rclone', 'remoto': destino.get('remoto'), 'confirmado': True,
+                                        'pasta': destino.get('pasta') or '%s/%s' % (nuvem.PASTA_NUVEM, projeto.name)})
+            if not novo:
+                raise ValueError('Destino inválido.')
+        destinos = [d for d in cfg['destinos'] if nuvem.nome_destino(d) != nuvem.nome_destino(novo)] + [novo]
+        self.nuvem.gravar(projeto, destinos=destinos)
+        self.nuvem.enviar(projeto, 'primeiro envio', indices=[len(destinos) - 1])
+        return self.rpc_nuvem_estado()
+
+    def rpc_nuvem_remover(self, indice):
+        """Para de usar um destino (o que já está na nuvem fica lá)."""
+        projeto = self._projeto_nuvem()
+        destinos = self.nuvem.config(projeto)['destinos']
+        if 0 <= int(indice) < len(destinos):
+            destinos.pop(int(indice))
+        self.nuvem.gravar(projeto, destinos=destinos)
+        if not destinos:
+            self.nuvem.cancelar_agendado(projeto)
+        return self.rpc_nuvem_estado()
+
+    def rpc_nuvem_auto(self, ligado):
+        projeto = self._projeto_nuvem()
+        self.nuvem.gravar(projeto, auto=bool(ligado))
+        if not ligado:
+            self.nuvem.cancelar_agendado(projeto)
+        return self.rpc_nuvem_estado()
+
+    def rpc_nuvem_enviar(self):
+        return self.nuvem.enviar(self._projeto_nuvem(), 'pedido por você')
+
+    def rpc_nuvem_trazer(self):
+        return self.nuvem.trazer(self._projeto_nuvem())
+
+    def rpc_nuvem_fechar(self):
+        """A janela vai fechar: o envio automático que estava esperando sai agora, num processo à parte."""
+        if self.projeto and self.projeto != self._pasta_tutorial():
+            return self.nuvem.ao_fechar(self.projeto)
+        return False
+
+    def rpc_nuvem_conectar(self, qual):
+        exe_rclone = shutil.which('rclone') or 'rclone'
+        comandos = {
+            'github': 'echo "Entrando no GitHub (o navegador vai abrir)…"; gh auth login --hostname github.com --web --git-protocol https && gh auth setup-git',
+            'drive': 'echo "Conectando o Google Drive (o navegador vai abrir para você autorizar)…"; %s config create physicstex-drive drive scope=drive.file' % exe_rclone,
+            'outro': 'echo "Assistente do rclone: escolha n (novo), dê um nome e o tipo do serviço."; %s config' % exe_rclone,
+        }
+        if qual not in comandos:
+            raise ValueError('Serviço desconhecido.')
+        if not assistente._terminal(comandos[qual]):
+            raise RuntimeError('Não achei um terminal para abrir.')
+        return True
+
+    def rpc_nuvem_listar(self, origem):
+        """Para "Baixar da nuvem": os repositórios do GitHub ou as pastas de projeto de um serviço do rclone."""
+        if origem == 'github':
+            return nuvem.github_listar()
+        return nuvem.rclone_listar(origem)
+
+    def rpc_nuvem_baixar(self, origem, pasta_mae):
+        """Traz um projeto da nuvem para uma pasta nova e o registra (a nuvem já fica ligada nele)."""
+        mae = Path(pasta_mae).expanduser()
+        if not mae.is_dir():
+            raise FileNotFoundError('A pasta não existe: %s' % pasta_mae)
+        caminho, destino = nuvem.baixar(origem, mae)
+        p = Path(caminho).resolve()
+        self._gravar_projeto(p, {'nuvem': {'destinos': [destino], 'auto': True, 'historico': [], 'ultimo': {}}})
+        self._registrar(p)
+        return str(p)
 
     # ------------------------------------------------------------------ Claude (assistente)
     def _conversa(self, projeto=None):
