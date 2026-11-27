@@ -69,6 +69,8 @@ export function fecharModal() {
   modalAtual = null;
 }
 export const modalAberto = () => !!modalAtual;
+// Esc: fecha a janela como "Cancelar" (quem esperava a resposta recebe undefined, como num clique fora)
+export function cancelarModal() { if (modalAtual?._fim) modalAtual._fim(undefined); else fecharModal(); }
 export const fimModal = (v) => modalAtual && modalAtual._fim(v);
 
 export function confirmar(titulo, texto, { sim = 'Confirmar', nao = 'Cancelar', perigo = false } = {}) {

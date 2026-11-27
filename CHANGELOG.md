@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2.3 — 2026-11-27
+
+- **Visuais personalizados com nome.** "Criar visual personalizado" (Configurações → Aparência) abre o seletor de cores; ao salvar, uma janela pede o nome (com a sugestão "Visual personalizado #N" já escrita e selecionada) e o modo, **escuro** ou **claro**, explicando onde ele vai aparecer (e avisando se o tema de base é do outro modo, porque as barras seguem a base). Dá para ter vários: cada um vira um cartão na lista do seu modo, com lápis (editar cores, nome e modo) e lixeira. "Voltar às cores" volta ao seletor sem perder nada. O tema personalizado único das versões anteriores vira o "Visual personalizado #1", no mesmo lugar.
+- **Claude: a versão antiga em vermelho.** O trecho que o Claude mudou aparece como num diff: as linhas antigas em vermelho logo acima das novas em verde. O vermelho não é editável, não tem número de linha e não vai para o arquivo; a comparação é com o texto de antes da primeira mudança dele (várias edições seguidas no mesmo lugar mostram um diff só). Digitar, apagar, colar ou Ctrl+Z apaga as marcas.
+- **Esc** fecha qualquer janela como "Cancelar" (antes algumas ficavam esperando uma resposta que não vinha).
+
 ## 2.2 — 2026-11-27
 
 - **Claude dentro do editor.** O botão ✦ no canto das abas (ou Ctrl+K) abre, embaixo do código, um campo para pedir mudanças nos arquivos do projeto. O arquivo aberto, a linha do cursor e o trecho selecionado (no código ou no PDF) vão junto. Quem trabalha é o Claude Code instalado no computador, com a conta do usuário: o PhysicsTEX não tem login próprio nem guarda chave; sem conta, o painel abre um terminal com `claude auth login` (e, sem o Claude Code, com o instalador oficial).

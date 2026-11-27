@@ -1,7 +1,7 @@
 // PhysicsTEX — orquestra a interface: projeto, abas, editor, PDF, compilação e painéis.
 import { rpc, ouvir, escutar } from './ponte.js';
 import { icone, LOGO } from './icones.js';
-import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, menuDe, fecharMenu, nomeDe, modalAberto, fecharModal, perguntar } from './ui.js';
+import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, menuDe, fecharMenu, nomeDe, modalAberto, fecharModal, cancelarModal, perguntar } from './ui.js';
 import { Editor } from './editor.js';
 import { Arvore } from './arvore.js';
 import { Visor } from './visor.js';
@@ -125,8 +125,9 @@ class App {
     let tema = escuro ? (this.cfg.tema_escuro || 'grafite') : (this.cfg.tema_claro || 'papel');
     // tema personalizado: o tema base cuida da janela; as cores escolhidas entram por cima, uma variável por tipo de código
     for (const [v] of PAPEIS) raiz.style.removeProperty(v);
-    if (tema === 'personalizado') {
-      const pers = this.cfg.tema_personalizado;
+    if (tema.startsWith('p:') || tema === 'personalizado') {
+      const lista = this.cfg.temas_personalizados || [];
+      const pers = lista.find((t) => 'p:' + t.id === tema) || (tema === 'personalizado' ? lista[0] : null);
       tema = pers?.base || (escuro ? 'grafite' : 'papel');
       for (const [v, c] of Object.entries(pers?.cores || {})) if (PAPEIS.some(([x]) => x === v) && /^#[0-9a-f]{6}$/i.test(c)) raiz.style.setProperty(v, c);
     }
@@ -1123,7 +1124,7 @@ class App {
   _teclas(e) {
     const ctrl = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
-    if (e.key === 'Escape' && modalAberto()) { fecharModal(); e.preventDefault(); return; }
+    if (e.key === 'Escape' && modalAberto()) { cancelarModal(); e.preventDefault(); return; }
     if (e.key === 'Escape' && this.inicioVisivel && this.projeto && !$('#paleta').classList.contains('aberta')) { this.mostrarInicio(false); e.preventDefault(); return; }
     if (modalAberto()) {
       if (ctrl && k === ',') { e.preventDefault(); }

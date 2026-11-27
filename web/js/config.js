@@ -127,11 +127,26 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       b.onclick = () => salvar({ [k]: id, tema_modo: modo });
       g.append(b);
     }
-    // o tema personalizado aparece na lista do tipo (claro/escuro) do tema em que ele se baseia
-    const pers = app.cfg.tema_personalizado;
-    if (pers && TEMAS[pers.base] && TEMAS[pers.base].escuro === escuros) {
-      const b = el(`<button class="tema-cartao${app.cfg[k] === 'personalizado' ? ' escolhido' : ''}">${previaPersonalizado(pers)}<div class="nome-tema">Personalizado</div></button>`);
-      b.onclick = () => salvar({ [k]: 'personalizado', tema_modo: modo });
+    // os visuais personalizados aparecem na lista do modo (escuro/claro) escolhido ao salvar, com lápis e lixeira
+    for (const pers of app.cfg.temas_personalizados || []) {
+      if (!TEMAS[pers.base] || !!pers.escuro !== escuros) continue;
+      const valor = 'p:' + pers.id;
+      const b = el(`<div class="tema-cartao pessoal${app.cfg[k] === valor ? ' escolhido' : ''}" role="button" tabindex="0">${previaPersonalizado(pers)}
+        <div class="nome-tema"><span title="${esc(pers.nome)}">${esc(pers.nome)}</span><button class="bt-mini" data-a="editar" title="Editar as cores e o nome">${icone('lapis')}</button><button class="bt-mini" data-a="apagar" title="Apagar este visual">${icone('lixeira')}</button></div></div>`);
+      b.onclick = async (e) => {
+        const a = e.target.closest('[data-a]')?.dataset.a;
+        const y = corpo.scrollTop;
+        if (a === 'editar') { await editarTemaPersonalizado(app, TEMAS, pers.id); abrirConfiguracoes(app, 'aparencia', y); return; }
+        if (a === 'apagar') {
+          if (!(await confirmar('Apagar visual', `Apagar o visual <b>${esc(pers.nome)}</b>? Não dá para desfazer.`, { sim: 'Apagar', perigo: true }))) { abrirConfiguracoes(app, 'aparencia', y); return; }
+          const mud = { temas_personalizados: (app.cfg.temas_personalizados || []).filter((t) => t.id !== pers.id) };
+          for (const slot of ['tema_escuro', 'tema_claro']) if (app.cfg[slot] === valor) mud[slot] = slot === 'tema_escuro' ? 'grafite' : 'papel';
+          await app.mudarConfig(mud);
+          abrirConfiguracoes(app, 'aparencia', y);
+          return;
+        }
+        salvar({ [k]: valor, tema_modo: modo });
+      };
       g.append(b);
     }
     return g;
@@ -155,7 +170,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(temas(true, 'tema_escuro'));
       h('Tema claro');
       corpo.append(temas(false, 'tema_claro'));
-      const pers = el(`<div class="opcao"><div class="txt"><b>Tema personalizado</b><span>Escolha você a cor de cada tipo de código (comandos, ambientes, matemática, comentários…) num seletor de cores, partindo de um dos temas acima.</span></div><button class="botao">${icone(app.cfg.tema_personalizado ? 'lapis' : 'mais')}${app.cfg.tema_personalizado ? 'Editar o personalizado' : 'Criar personalizado'}</button></div>`);
+      const pers = el(`<div class="opcao"><div class="txt"><b>Visual personalizado</b><span>Escolha você a cor de cada tipo de código (comandos, ambientes, matemática, comentários…) num seletor de cores, partindo de um dos temas acima. Ao salvar, você dá um nome e diz se ele é escuro ou claro; ele aparece na lista daquele modo, com um lápis para editar e uma lixeira para apagar.</span></div><button class="botao">${icone('mais')}Criar visual personalizado</button></div>`);
       $('button', pers).onclick = async () => { const y = corpo.scrollTop; await editarTemaPersonalizado(app, TEMAS); abrirConfiguracoes(app, 'aparencia', y); };
       corpo.append(pers);
       h('Cor de destaque');
@@ -368,9 +383,9 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('assistente', 'Claude dentro do editor', 'O botão <b>✦</b> no canto das abas (ou <b>Ctrl+K</b>) abre, embaixo do código, um campo para pedir ao Claude mudanças nos arquivos: <i>corrija o parágrafo selecionado</i>, <i>transforme esta lista numa tabela</i>… O arquivo aberto, a linha e o trecho selecionado vão junto. Ele usa o Claude Code deste computador, com a sua conta.')}
-    ${item('lapis', 'Mudanças à vista', 'Enquanto ele trabalha, o painel mostra o que está lendo e editando, e o editor fica só para leitura. As linhas mudadas ficam em destaque, <b>Ctrl+Z</b> desfaz e o PDF é compilado de novo. A conversa continua de um pedido para o outro; "Nova conversa" começa do zero.')}
-    ${item('config', 'Configurações → Claude', 'Conta, modelo (Haiku é o mais rápido), compilar depois e pesquisar na internet. Ele só mexe em arquivos dentro do projeto e não roda comandos.')}
+    ${item('lua', 'Visuais personalizados com nome', 'Em Configurações → Aparência, <b>Criar visual personalizado</b>. Ao salvar, você dá um nome (vem sugerido "Visual personalizado #1", #2…) e escolhe se ele é <b>escuro</b> ou <b>claro</b>; ele entra na lista daquele modo. Dá para ter vários: cada cartão tem um lápis para editar e uma lixeira para apagar. O personalizado que você já tinha virou o "Visual personalizado #1".')}
+    ${item('assistente', 'O que o Claude mudou, lado a lado', 'Quando o Claude muda um trecho, a versão antiga aparece em <b>vermelho</b> logo acima das linhas novas, em verde. O vermelho não é editável e não vai para o arquivo; some quando você digitar ou apagar qualquer coisa. Ctrl+Z volta para ela.')}
+    <p style="color:var(--texto-3);font-size:12px">Também: o Esc agora fecha qualquer janela como "Cancelar".</p>
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

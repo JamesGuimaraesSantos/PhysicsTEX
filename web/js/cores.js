@@ -265,15 +265,28 @@ const AMOSTRA = (c) => `<div class="tema-amostra" style="background:${c['--fundo
 <div>com energias <span style="color:${c['--sx-especial']}">$</span><span style="color:${c['--sx-matematica']}">E</span><span style="color:${c['--sx-especial']}">_</span><span style="color:${c['--sx-matematica']}">n = </span><b style="color:${c['--sx-matematica']}">\\hbar\\omega</b><span style="color:${c['--sx-matematica']}">(n + </span><span style="color:${c['--sx-numero']}">1/2</span><span style="color:${c['--sx-matematica']}">)</span><span style="color:${c['--sx-especial']}">$</span>, veja <span style="color:${c['--sx-comando']}">\\eqref</span><span style="color:${c['--sx-colchete']}">{</span><span style="color:${c['--sx-chave']}">eq:oscilador</span><span style="color:${c['--sx-colchete']}">}</span>.</div>
 </div>`;
 
-export async function editarTemaPersonalizado(app, TEMAS) {
-  const salvo = app.cfg.tema_personalizado;
-  let base = salvo?.base && TEMAS[salvo.base] ? salvo.base : (app.cfg.tema_modo === 'claro' ? app.cfg.tema_claro : app.cfg.tema_escuro) || 'grafite';
+// próximo nome livre: "Visual personalizado #N"
+function nomeSugerido(lista) {
+  const usados = new Set(lista.map((t) => t.nome));
+  let n = lista.length + 1;               // o terceiro visual sugere "#3", mesmo que o segundo tenha outro nome
+  for (const t of lista) { const m = /#(\d+)\s*$/.exec(t.nome); if (m) n = Math.max(n, +m[1] + 1); }
+  while (usados.has(`Visual personalizado #${n}`)) n++;
+  return `Visual personalizado #${n}`;
+}
+
+// Criar (id = null) ou editar um visual personalizado. Ao salvar, pede o nome e se ele é escuro ou claro.
+export async function editarTemaPersonalizado(app, TEMAS, id = null) {
+  const lista = app.cfg.temas_personalizados || [];
+  const salvo = id ? lista.find((t) => t.id === id) : null;
+  // começa do tema em uso (se ele for um visual personalizado, da base dele)
+  const emUso = (app.cfg.tema_modo === 'claro' ? app.cfg.tema_claro : app.cfg.tema_escuro) || 'grafite';
+  let base = salvo?.base && TEMAS[salvo.base] ? salvo.base : (lista.find((t) => 'p:' + t.id === emUso)?.base || emUso);
   if (!TEMAS[base]) base = 'grafite';
   let cores = { ...coresDoTema(base), ...(salvo?.cores || {}) };
   let papel = '--sx-comando';
   const corpo = el(`<div class="tema-editor-grade">
     <div class="tema-coluna">
-      <div class="campo"><label>Começar a partir do tema</label><select id="te-base">${Object.entries(TEMAS).map(([id, t]) => `<option value="${id}"${id === base ? ' selected' : ''}>${esc(t.nome)} (${t.escuro ? 'escuro' : 'claro'})</option>`).join('')}</select>
+      <div class="campo"><label>Começar a partir do tema</label><select id="te-base">${Object.entries(TEMAS).map(([i, t]) => `<option value="${i}"${i === base ? ' selected' : ''}>${esc(t.nome)} (${t.escuro ? 'escuro' : 'claro'})</option>`).join('')}</select>
         <div class="ajuda-campo">O resto da janela (barras, painéis) segue esse tema. Trocar aqui recomeça as cores a partir dele.</div></div>
       <div class="tema-papeis"></div>
     </div>
@@ -294,23 +307,73 @@ export async function editarTemaPersonalizado(app, TEMAS) {
       b.onclick = () => { papel = v; seletor.definir(cores[v]); desenharPapeis(); };
       l.append(b);
     }
-    const p = PAPEIS.find(([v]) => v === papel);
-    $('.tema-escolhendo', corpo).innerHTML = `Cor de <b>${esc(p[1])}</b>`;
+    const pp = PAPEIS.find(([v]) => v === papel);
+    $('.tema-escolhendo', corpo).innerHTML = `Cor de <b>${esc(pp[1])}</b>`;
   };
   const desenharPrevia = () => { $('.tema-previa', corpo).innerHTML = AMOSTRA(cores); };
   $('#te-base', corpo).onchange = (e) => { base = e.target.value; cores = coresDoTema(base); seletor.definir(cores[papel]); desenharPapeis(); desenharPrevia(); };
   desenharPapeis(); desenharPrevia(); seletor.definir(cores[papel]);
-  const ok = await modal({
-    titulo: salvo ? 'Editar tema personalizado' : 'Criar tema personalizado', corpo, classe: 'largo tema-editor', fecharFora: false,
-    botoes: [{ texto: 'Cancelar', valor: false }, { texto: 'Salvar e usar', classe: 'primario', valor: true }],
-  });
-  if (!ok) return false;
-  const escuro = !!TEMAS[base].escuro;
-  await app.mudarConfig({
-    tema_personalizado: { base, cores },
-    [escuro ? 'tema_escuro' : 'tema_claro']: 'personalizado',
-    tema_modo: app.cfg.tema_modo === 'sistema' ? 'sistema' : (escuro ? 'escuro' : 'claro'),
-  });
-  avisar('Tema personalizado em uso.', 'ok');
+
+  let nome = salvo?.nome || nomeSugerido(lista);
+  let escuro = salvo ? !!salvo.escuro : !!TEMAS[base].escuro;
+  let baseDoModo = base;                 // se o tema de base mudar, o modo sugerido acompanha
+  for (;;) {
+    const ok = await modal({
+      titulo: salvo ? `Editar "${salvo.nome}"` : 'Criar visual personalizado', corpo, classe: 'largo tema-editor', fecharFora: false,
+      botoes: [{ texto: 'Cancelar', valor: false }, { texto: 'Salvar…', classe: 'primario', valor: true }],
+    });
+    if (!ok) return false;
+    if (base !== baseDoModo) { escuro = !!TEMAS[base].escuro; baseDoModo = base; }
+    const r = await pedirNome(nome, escuro, TEMAS[base]);
+    if (r === 'voltar') continue;          // volta para as cores, do jeito que estavam
+    if (!r) return false;
+    nome = r.nome;
+    escuro = r.escuro;
+    break;
+  }
+  // nome repetido (de outro visual) ganha um número
+  let final = nome, k = 2;
+  while (lista.some((t) => t.nome === final && t.id !== salvo?.id)) final = `${nome} (${k++})`;
+  const novoId = salvo?.id || (() => { let n = lista.length + 1; while (lista.some((t) => t.id === 'p' + n)) n++; return 'p' + n; })();
+  const item = { id: novoId, nome: final, base, cores, escuro };
+  const nova = salvo ? lista.map((t) => (t.id === salvo.id ? item : t)) : [...lista, item];
+  const mud = { temas_personalizados: nova, [escuro ? 'tema_escuro' : 'tema_claro']: 'p:' + novoId,
+    tema_modo: app.cfg.tema_modo === 'sistema' ? 'sistema' : (escuro ? 'escuro' : 'claro') };
+  // editado e trocado de modo: sai do lugar antigo
+  const outro = escuro ? 'tema_claro' : 'tema_escuro';
+  if (app.cfg[outro] === 'p:' + novoId) mud[outro] = escuro ? 'papel' : 'grafite';
+  await app.mudarConfig(mud);
+  avisar(`"${final}" em uso (modo ${escuro ? 'escuro' : 'claro'}).`, 'ok');
   return true;
+}
+
+// O passo do "Salvar": nome (com uma sugestão já escrita) e se o visual é escuro ou claro.
+function pedirNome(sugestao, escuro, base) {
+  const corpo = el(`<div class="tema-nome">
+    <div class="campo"><label>Nome</label><input class="entrada" id="tn-nome" maxlength="60" spellcheck="false" autofocus>
+      <div class="ajuda-campo">É assim que ele aparece na lista de temas, nas Configurações.</div></div>
+    <div class="campo"><label>Modo</label><div class="segmentos" id="tn-modo"><button data-m="escuro">Escuro</button><button data-m="claro">Claro</button></div>
+      <div class="ajuda-campo" id="tn-ajuda"></div></div>
+  </div>`);
+  const entrada = $('#tn-nome', corpo);
+  entrada.value = sugestao;
+  const desenhar = () => {
+    $$('#tn-modo button', corpo).forEach((b) => b.classList.toggle('ativo', (b.dataset.m === 'escuro') === escuro));
+    const diverge = !!base.escuro !== escuro;
+    $('#tn-ajuda', corpo).innerHTML = `Ele entra na lista de temas ${escuro ? 'escuros' : 'claros'} e é usado quando o PhysicsTEX está no modo ${escuro ? 'escuro' : 'claro'}
+      (ou quando o computador está ${escuro ? 'escuro' : 'claro'}, no modo "Sistema"). ${diverge ? `<b>Atenção:</b> ele começou do tema ${esc(base.nome)}, que é ${base.escuro ? 'escuro' : 'claro'}, então as barras e os painéis continuam ${base.escuro ? 'escuros' : 'claros'}.` : `Ele começou do tema ${esc(base.nome)}, que também é ${escuro ? 'escuro' : 'claro'}.`}`;
+  };
+  $$('#tn-modo button', corpo).forEach((b) => { b.onclick = () => { escuro = b.dataset.m === 'escuro'; desenhar(); }; });
+  desenhar();
+  const ler = () => ({ nome: entrada.value.trim().replace(/\s+/g, ' ').slice(0, 60) || sugestao, escuro });
+  let fechar = null;
+  return modal({
+    titulo: 'Salvar visual personalizado', corpo, classe: 'tema-nome-modal', fecharFora: false,
+    botoes: [{ texto: 'Voltar às cores', valor: 'voltar' }, { texto: 'Salvar e usar', classe: 'primario', acao: () => { fechar(ler()); return false; } }],
+    aoAbrir: (m, fim) => {
+      fechar = fim;
+      setTimeout(() => { entrada.focus(); entrada.select(); }, 40);
+      entrada.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); fim(ler()); } });
+    },
+  });
 }

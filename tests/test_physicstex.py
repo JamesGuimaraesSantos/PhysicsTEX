@@ -222,6 +222,31 @@ class TesteComandosELimites(unittest.TestCase):
         self.assertEqual((PADRAO['escala_interface'], PADRAO['tamanho_botoes_janela'], PADRAO['tamanho_icones'], PADRAO['tamanho_arvore']), (1.25, 26, 22, 18))
         self.assertTrue(PADRAO['recuar_ao_salvar'])
 
+    def test_visuais_personalizados(self):
+        from physicstex.nucleo import _temas_limpos
+        lista = _temas_limpos([
+            {'id': 'p1', 'nome': '  Noite   azul ', 'base': 'nord', 'cores': {'--sx-comando': '#ABCDEF'}, 'escuro': True},
+            {'id': 'p1', 'nome': 'repetido', 'base': 'nord', 'cores': {}},          # id repetido: fora
+            {'id': 'X!', 'nome': 'id ruim', 'base': 'nord', 'cores': {}},            # id inválido: fora
+            {'id': 'p3', 'nome': '', 'base': 'papel', 'cores': {}},                  # sem nome e sem modo: claro pela base
+        ])
+        self.assertEqual([(t['id'], t['nome'], t['escuro']) for t in lista], [('p1', 'Noite azul', True), ('p3', 'Visual personalizado', False)])
+        self.assertEqual(lista[0]['cores'], {'--sx-comando': '#abcdef'})
+
+    def test_migra_tema_personalizado_antigo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            antigo = os.environ['PHYSICSTEX_CONFIG']
+            os.environ['PHYSICSTEX_CONFIG'] = tmp
+            try:
+                Path(tmp, 'config.json').write_text(json.dumps({'versao_config': 6, 'tema_claro': 'personalizado',
+                    'tema_personalizado': {'base': 'papel', 'cores': {'--fundo': '#ffffff'}}}), encoding='utf-8')
+                cfg = Nucleo().cfg
+            finally:
+                os.environ['PHYSICSTEX_CONFIG'] = antigo
+        self.assertEqual(cfg['tema_claro'], 'p:p1')
+        self.assertIsNone(cfg['tema_personalizado'])
+        self.assertEqual([(t['nome'], t['escuro']) for t in cfg['temas_personalizados']], [('Visual personalizado #1', False)])
+
     def test_limites(self):
         self.assertEqual(limitar('tamanho_fonte', 99), 28)
         self.assertEqual(limitar('tamanho_botoes_janela', 3), 16)

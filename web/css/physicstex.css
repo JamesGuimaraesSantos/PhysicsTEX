@@ -1154,3 +1154,18 @@ body.claude-editando #editor .cm-content { cursor: progress; }
   color: color-mix(in srgb, var(--texto) 62%, transparent); user-select: none; -webkit-user-select: none; cursor: default; }
 #editor .cm-claude-antigo > div { padding: 0 8px 0 4px; white-space: pre-wrap; word-break: break-word; }
 #editor .cm-claude-antigo > div::selection { background: transparent; }
+
+/* ---------------------------------------------------------------- visuais personalizados (com nome) */
+.tema-cartao.pessoal { cursor: pointer; }
+.tema-cartao.pessoal .nome-tema { display: flex; align-items: center; gap: 2px; padding: 3px 4px 3px 10px; }
+.tema-cartao.pessoal .nome-tema span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tema-cartao.pessoal .bt-mini { width: 24px; height: 24px; flex: none; color: var(--texto-3); }
+.tema-cartao.pessoal .bt-mini .ic { width: 15px; height: 15px; }
+.tema-cartao.pessoal .bt-mini:hover { background: var(--hover); color: var(--texto); }
+.tema-cartao.pessoal .bt-mini[data-a=apagar]:hover { color: var(--erro); }
+.modal.tema-nome-modal { width: min(500px, 92vw); }
+.tema-nome .campo { margin-bottom: 14px; }
+.tema-nome .campo label { display: block; margin-bottom: 6px; color: var(--texto); font-weight: 600; font-size: 12.5px; }
+.tema-nome .entrada { width: 100%; }
+.tema-nome .segmentos { display: inline-flex; align-self: flex-start; }
+.tema-nome .ajuda-campo { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--texto-3); }

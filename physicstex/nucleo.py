@@ -53,7 +53,7 @@ PADRAO = {
     'pdf_cor': 'normal',              # normal | escuro | sepia
     'pdf_barra': 'sempre',            # sempre (fixa no topo do PDF) | mouse (aparece no topo ao passar o mouse) | nunca
     'novidades_vistas': '',
-    'versao_config': 6,
+    'versao_config': 7,
     'pdf_zoom': 'largura',            # largura | pagina
     'ao_abrir': 'ultimo',             # ultimo | inicio
     'tamanho_botoes_janela': 26,      # px dos botões minimizar/maximizar/fechar
@@ -66,7 +66,8 @@ PADRAO = {
     'revisao_resumo': True,            # PDF de revisão salvo com uma página final listando as notas
     'tutorial_estado': 'pendente',     # pendente (aparece na tela inicial) | feito
     'tutorial_ate': 0,                 # pedido de novo nas configurações: fica na tela inicial até este instante
-    'tema_personalizado': None,        # {'base': id do tema, 'cores': {variável: '#rrggbb'}}
+    'tema_personalizado': None,        # (até a 2.2: um só, sem nome; migra para temas_personalizados)
+    'temas_personalizados': [],        # [{'id', 'nome', 'base', 'cores', 'escuro'}]; escolhido como 'p:<id>'
     'comandos_quebra': False,          # barra de comandos em várias linhas
     'ortografia': 'auto',              # auto (pelo babel do projeto) | pt_BR | en_US | desligado
     'ortografia_ingles': True,         # no texto em português, aceitar também palavras em inglês
@@ -99,6 +100,25 @@ def limitar(chave, valor):
         return PADRAO[chave]
     v = max(minimo, min(maximo, v))
     return int(round(v)) if isinstance(minimo, int) else round(v, 2)
+
+
+TEMAS_CLAROS = {'claro', 'papel', 'catppuccin-latte', 'gruvbox-claro', 'solarized-claro'}
+
+
+def _temas_limpos(lista):
+    """Visuais personalizados: cada um com id, nome, tema de base, cores e se é escuro ou claro."""
+    saida, ids = [], set()
+    for t in (lista if isinstance(lista, list) else [])[:40]:
+        limpo = _tema_limpo(t)
+        ident = str((t or {}).get('id', '')) if isinstance(t, dict) else ''
+        if not limpo or not re.fullmatch(r'[a-z0-9]{1,16}', ident) or ident in ids:
+            continue
+        ids.add(ident)
+        nome = ' '.join(str(t.get('nome') or '').split())[:60] or 'Visual personalizado'
+        escuro = t.get('escuro')
+        saida.append(dict(limpo, id=ident, nome=nome,
+                          escuro=bool(escuro) if isinstance(escuro, bool) else limpo['base'] not in TEMAS_CLAROS))
+    return saida
 
 
 def _tema_limpo(t):
@@ -167,7 +187,23 @@ class Nucleo:
             cfg['barra_auto'] = False
         if salvo and salvo.get('versao_config', 1) < 6:   # 2.0: o tutorial aparece uma vez também para quem já usava
             cfg['tutorial_estado'] = 'pendente'
-        cfg['versao_config'] = 6
+        if cfg.get('tema_personalizado') and not cfg.get('temas_personalizados'):
+            # 2.3: o tema personalizado único (sem nome) vira o primeiro "visual personalizado" da lista
+            antigo = _tema_limpo(cfg['tema_personalizado'])
+            if antigo:
+                if cfg.get('tema_escuro') == 'personalizado':
+                    escuro = True
+                elif cfg.get('tema_claro') == 'personalizado':
+                    escuro = False
+                else:
+                    escuro = antigo['base'] not in TEMAS_CLAROS
+                cfg['temas_personalizados'] = [dict(antigo, id='p1', nome='Visual personalizado #1', escuro=escuro)]
+        cfg['tema_personalizado'] = None
+        for k in ('tema_escuro', 'tema_claro'):
+            if cfg.get(k) == 'personalizado':
+                cfg[k] = 'p:p1' if cfg.get('temas_personalizados') else PADRAO[k]
+        cfg['temas_personalizados'] = _temas_limpos(cfg.get('temas_personalizados'))
+        cfg['versao_config'] = 7
         for k in LIMITES:
             if k in cfg:
                 cfg[k] = limitar(k, cfg[k])
@@ -307,7 +343,8 @@ class Nucleo:
         with self.lock:
             for k, v in (valores or {}).items():
                 if k in PADRAO and k not in proibidas | {'comandos', 'comandos_removidos'}:
-                    self.cfg[k] = _tema_limpo(v) if k == 'tema_personalizado' else limitar(k, v)
+                    self.cfg[k] = (_tema_limpo(v) if k == 'tema_personalizado' else
+                                   _temas_limpos(v) if k == 'temas_personalizados' else limitar(k, v))
             self._salvar_cfg()
         if self.ui and 'barra_sistema' in (valores or {}):
             self.ui.decoracao(bool(self.cfg['barra_sistema']))
