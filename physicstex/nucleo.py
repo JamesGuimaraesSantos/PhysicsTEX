@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, comandos, compilacao, dependencias, locais, modelos, ortografia, revisao, sincronia
+from . import VERSAO, assistente, comandos, compilacao, dependencias, locais, modelos, ortografia, revisao, sincronia
 from .eventos import Eventos
 
 PADRAO = {
@@ -70,6 +70,9 @@ PADRAO = {
     'comandos_quebra': False,          # barra de comandos em várias linhas
     'ortografia': 'auto',              # auto (pelo babel do projeto) | pt_BR | en_US | desligado
     'ortografia_ingles': True,         # no texto em português, aceitar também palavras em inglês
+    'assistente_modelo': '',           # '' = o padrão do Claude Code | fable | opus | sonnet | haiku
+    'assistente_compilar': True,       # compila depois que o Claude edita
+    'assistente_internet': False,      # deixa o Claude pesquisar na internet
     'autor': '',
     'projetos': [],
     'ultimo_projeto': None,
@@ -138,6 +141,7 @@ class Nucleo:
         self.mtimes = {}
         self.compilador = compilacao.Compilador(self.emitir)
         self.corretor = ortografia.Corretor(locais.pasta_config())
+        self.assistente = assistente.Assistente(self.emitir)
         self.ui = None                 # janela GTK: escolher_pasta(), acao_janela()
         self.abrir_inicial = self._alvo(abrir) if abrir else None
         self._assinatura = None
@@ -336,6 +340,7 @@ class Nucleo:
             self._salvar_cfg()
 
     def rpc_abrir_projeto(self, caminho):
+        self.assistente.parar()                # o pedido em andamento era do projeto anterior
         p = Path(caminho).expanduser().resolve()
         if not p.is_dir():
             raise FileNotFoundError('A pasta não existe mais: %s' % caminho)
@@ -376,6 +381,7 @@ class Nucleo:
         return False
 
     def rpc_fechar_projeto(self):
+        self.assistente.parar()                # o pedido em andamento era deste projeto
         with self.lock:
             era_tutorial = self.projeto == self._pasta_tutorial()
             self.projeto = None
@@ -677,6 +683,55 @@ class Nucleo:
         if not alvo:
             raise LookupError('Este projeto não tem um arquivo .tex principal.')
         return Path(alvo)
+
+    # ------------------------------------------------------------------ Claude (assistente)
+    def _conversa(self, projeto=None):
+        projeto = projeto or self.projeto
+        return (self._dados_projeto(projeto).get('assistente') or {}) if projeto else {}
+
+    def rpc_assistente_estado(self):
+        estado = self.assistente.estado()
+        estado['mensagens'] = self._conversa().get('mensagens') or []
+        estado['bloqueado'] = bool(self.projeto and self.projeto == self._pasta_tutorial())
+        return estado
+
+    def rpc_assistente_enviar(self, pedido, contexto=''):
+        """Manda o pedido ao Claude Code, na pasta do projeto. A resposta chega pelos eventos 'assistente'."""
+        if not self.projeto:
+            raise LookupError('Nenhum projeto aberto.')
+        if self.projeto == self._pasta_tutorial():
+            raise PermissionError('No projeto do tutorial o Claude não edita nada. Abra um projeto seu.')
+        pedido = str(pedido or '').strip()[:20000]
+        if not pedido:
+            raise ValueError('Escreva o pedido.')
+        projeto = self.projeto
+        conversa = self._conversa(projeto)
+
+        def terminou(fim):
+            atual = self._conversa(projeto)
+            msgs = (atual.get('mensagens') or [])[-39:]
+            msgs.append({'pedido': pedido, 'resposta': fim.get('texto', ''), 'erro': fim.get('erro', ''),
+                         'editados': fim.get('editados', []), 'quando': int(time.time()), 'duracao': fim.get('duracao')})
+            self._gravar_projeto(projeto, {'assistente': {'sessao': fim.get('sessao') or atual.get('sessao'), 'mensagens': msgs}})
+
+        texto = (str(contexto or '')[:30000] + '\n\n' + pedido) if contexto else pedido
+        self.assistente.enviar(projeto, texto, conversa.get('sessao'), self.cfg.get('assistente_modelo') or '',
+                               bool(self.cfg.get('assistente_internet')), terminou)
+        return True
+
+    def rpc_assistente_parar(self):
+        return self.assistente.parar()
+
+    def rpc_assistente_nova(self):
+        """Nova conversa: o Claude esquece o que foi dito antes neste projeto."""
+        if self.projeto:
+            self._gravar_projeto(self.projeto, {'assistente': {'sessao': None, 'mensagens': []}})
+        return True
+
+    def rpc_assistente_entrar(self):
+        if not self.assistente.entrar():
+            raise RuntimeError('Não achei um terminal para abrir. Rode "claude auth login" num terminal.')
+        return True
 
     # ------------------------------------------------------------------ corretor ortográfico
     def _idioma(self, c=None):

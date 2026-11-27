@@ -77,6 +77,7 @@
       <div class="abas-espaco"></div>
       <div class="abas-acoes">
         <button class="bt-mini" id="bt-comandos-abas" title="Barra de comandos (Ctrl+Alt+C)"></button>
+        <button class="bt-mini" id="bt-assistente" title="Claude: peça mudanças nos arquivos do projeto (Ctrl+K)"></button>
         <button class="bt-mini" id="bt-lado" title="Código e PDF lado a lado (Ctrl+2)"></button>
         <button class="bt-mini" id="bt-painel" title="Mostrar/esconder os arquivos (Ctrl+B)"></button>
       </div>
@@ -87,6 +88,14 @@
           <div id="editor"></div>
           <div id="imagem-vista" class="oculto"></div>
           <div id="vazio-editor" class="oculto"></div>
+        </div>
+        <div id="assistente" class="oculto">
+          <div class="as-topo"><span class="as-titulo">Claude</span><span class="as-modelo"></span><span class="esp"></span>
+            <button class="bt-texto" id="as-nova" title="Nova conversa: o Claude esquece o que foi dito antes neste projeto">Nova conversa</button></div>
+          <div class="as-conversa"></div>
+          <div class="as-contexto"></div>
+          <div class="as-entrada"><textarea id="as-texto" rows="1" spellcheck="false" placeholder="Peça ao Claude… (Enter envia, Esc fecha)" title="Enter envia · Shift+Enter quebra a linha · Esc fecha o painel"></textarea>
+            <button id="as-enviar" title="Enviar (Enter)"></button></div>
         </div>
       </section>
       <div id="divisor-pdf"></div>

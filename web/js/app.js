@@ -13,6 +13,7 @@ import { PAPEIS } from './cores.js';
 import { Revisao } from './revisao.js';
 import { Tutorial } from './tutorial.js';
 import { Corretor, erroEm } from './corretor.js';
+import { Assistente } from './assistente.js';
 
 class App {
   constructor() {
@@ -47,6 +48,7 @@ class App {
     this.visor = new Visor(this);
     this.revisao = new Revisao(this);
     this.abas = new Abas(this);
+    this.assistente = new Assistente(this);
     this.busca = paineis.iniciarBusca(this);
     this._eventosInterface();
     this._eventosNucleo();
@@ -89,7 +91,7 @@ class App {
       '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-pdf-duas': 'duasPaginas',
       '#bt-comandos-ant': 'setaEsq', '#bt-comandos-prox': 'setaDir', '#bt-comandos-quebra': 'quebra', '#bt-comandos-gerenciar': 'config',
       '#bt-zoom-menos': 'menos', '#bt-zoom-mais': 'mais', '#bt-zoom-largura': 'largura', '#bt-zoom-pagina': 'pagina',
-      '#bt-pdf-escuro': 'lua', '#bt-pdf-revisao': 'revisao', '#pdf-voltar': 'setaEsq',
+      '#bt-pdf-escuro': 'lua', '#bt-pdf-revisao': 'revisao', '#pdf-voltar': 'setaEsq', '#bt-assistente': 'assistente',
           };
     for (const [s, n] of Object.entries(pares)) for (const b of $$(s)) b.insertAdjacentHTML('afterbegin', icone(n));
     $('#bt-proj-novo').innerHTML = icone('mais') + 'Novo projeto';
@@ -248,6 +250,7 @@ class App {
     this.editor.definirProblemas([]);
     this.visor.limpar();
     this.projeto = null;
+    if (this.assistente.visivel) this.assistente.alternar(false);
     this.raizAtiva = null;
     this.fontePdf = 'compilado';
     this.revisao.info = { existe: false };
@@ -298,6 +301,7 @@ class App {
     this.visor.limpar();
     this.visor.posicoes = {};
     this.projeto = { caminho: r.caminho, nome: r.nome, principal: r.principal, somenteLeitura: !!r.somente_leitura };
+    if (this.assistente.visivel) this.assistente.carregar();     // a conversa é de cada projeto
     this._tempo.pendente = 0;
     this._tempo.provisorio = 0;                 // o que corria era do projeto anterior
     this.registrarAtividade();
@@ -459,7 +463,7 @@ class App {
     this.abas.render();
   }
   aoEditar() { this.registrarAtividade(); }
-  aoMoverCursor() { this.salvarSessaoDepois(); }
+  aoMoverCursor() { this.salvarSessaoDepois(); this.assistente?.atualizarContexto(); }
 
   aoMudarAbas() {
     $('#vazio-editor').classList.toggle('oculto', !this.projeto || this.abas.lista.length > 0);
@@ -970,6 +974,16 @@ class App {
     await rpc('sessao', { estado }).catch(() => {});
   }
 
+  // o Claude editou `c` no disco: se estiver aberto, o editor troca só o trecho mudado e destaca as linhas
+  async aplicarDoClaude(c) {
+    const d = this.editor.doc(c);
+    if (!d || d.tipo !== 'texto') return;
+    const dados = await rpc('ler', { c }).catch(() => null);
+    if (!dados || dados.tipo !== 'texto') return;
+    this.editor.aplicarExterno(c, dados.texto, { rolar: this.abas.ativa === c });
+    this.abas.render();
+  }
+
   buscarNoProjeto(texto) { this.mostrarPainel('busca'); this.busca.focar(texto); }
 
   // ------------------------------------------------------------------ menu do editor
@@ -1022,6 +1036,7 @@ class App {
   _eventosInterface() {
     $$('[data-painel]').forEach((b) => { b.onclick = () => this.alternarPainel(b.dataset.painel); });
     $('#bt-lado').onclick = () => this.alternarLado();
+    $('#bt-assistente').onclick = () => this.assistente.alternar();
     $('#bt-pdf-revisao').onclick = () => this.revisar();
     $('#bt-tipo-barra').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); this.menuTipos(r.left, r.bottom + 4); };
     $('.comandos-lista').addEventListener('contextmenu', (e) => {
@@ -1158,6 +1173,11 @@ class App {
       else this.mudarConfig({ tamanho_fonte: k === '0' ? 14 : Math.max(10, Math.min(28, this.cfg.tamanho_fonte + (k === '-' ? -1 : 1))) });
     }
     else if (k === 'j' && e.altKey) { pare(); this.sincronizarParaPdf(); }
+    else if (k === 'k' && !e.shiftKey && !e.altKey && this.projeto) {
+      pare();
+      if (this.assistente.visivel && document.activeElement !== $('#as-texto')) $('#as-texto').focus();
+      else this.assistente.alternar();
+    }
   }
 
   // ------------------------------------------------------------------ eventos do núcleo
@@ -1187,6 +1207,7 @@ class App {
     const dados = await rpc('ler', { c }).catch(() => null);
     if (!dados || dados.tipo !== 'texto') return;
     if (this.editor.texto(c) === dados.texto) { this.editor.marcarSalvo(c, dados.texto); return; }
+    if (!d.sujo && this.assistente?.mexeuEm(c)) { this.editor.aplicarExterno(c, dados.texto); this.abas.render(); return; }   // foi o Claude
     if (!d.sujo) { this.editor.recarregar(c, dados.texto); this.abas.render(); avisar(`${nomeDe(c)} foi atualizado (mudou no disco).`, 'info', { tempo: 2500 }); return; }
     const r = await modal({
       titulo: 'O arquivo mudou no disco', corpo: `<p><b>${esc(c)}</b> foi alterado por outro programa, e você também tem alterações não salvas.</p>`,

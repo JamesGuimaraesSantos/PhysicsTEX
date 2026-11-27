@@ -1,5 +1,15 @@
 # Mudanças
 
+## 2.2 — 2026-11-27
+
+- **Claude dentro do editor.** O botão ✦ no canto das abas (ou Ctrl+K) abre, embaixo do código, um campo para pedir mudanças nos arquivos do projeto. O arquivo aberto, a linha do cursor e o trecho selecionado (no código ou no PDF) vão junto. Quem trabalha é o Claude Code instalado no computador, com a conta do usuário: o PhysicsTEX não tem login próprio nem guarda chave; sem conta, o painel abre um terminal com `claude auth login` (e, sem o Claude Code, com o instalador oficial).
+  - O painel mostra ao vivo o que ele lê e edita e a resposta enquanto ela chega; o botão de enviar vira **Parar**.
+  - Enquanto ele trabalha, o editor fica só para leitura (os arquivos são salvos antes). Cada arquivo editado é recarregado trocando só o trecho mudado (o cursor e a rolagem ficam), as linhas mudadas ficam em destaque até você digitar, **Ctrl+Z** desfaz, e o PDF é compilado de novo.
+  - "Mudou: arquivo:linha" leva direto à mudança. A conversa de cada projeto continua entre um pedido e outro e fica guardada; "Nova conversa" começa do zero. Se a conversa antiga não existir mais no Claude Code, uma nova começa sozinha.
+  - Segurança: só as ferramentas de arquivo (ler, procurar, editar, criar), só dentro da pasta do projeto; nada de terminal nem de conectores; o que pediria permissão é negado (e o painel avisa). No projeto do tutorial ele fica desligado.
+  - Configurações → Claude: conta, modelo (padrão, Haiku, Sonnet, Opus, Fable), compilar depois e pesquisar na internet.
+- **Tutorial:** um passo novo mostra o botão do Claude (14 passos).
+
 ## 2.1 — 2026-11-27
 
 - **Corretor ortográfico.** Palavras escritas errado ficam sublinhadas em vermelho, só no texto do `.tex`: comandos, fórmulas, rótulos, citações, opções entre colchetes, código, TikZ, a bibliografia e o preâmbulo (menos o título) ficam de fora, assim como siglas, identificadores (`eq:gibbs`, `colback=red`) e linhas geradas por programa. O idioma vem do `babel`/`polyglossia` do arquivo principal; no texto em português, palavras em inglês também valem (opção). Uma lista de termos de física vem junto (português, inglês e nomes de físicos), e palavras com hífen valem se cada parte valer (Levi-Civita, mundo-brana, obtemo-las). Botão direito: sugestões e "Adicionar ao dicionário"; Configurações → Editor: idioma, inglês e a lista das suas palavras. Conferido em 185 arquivos `.tex` reais: sobraram só erros de digitação de verdade, nomes próprios e palavras em alemão. A libenchant roda num processo separado: uma falha nela não derruba o editor.

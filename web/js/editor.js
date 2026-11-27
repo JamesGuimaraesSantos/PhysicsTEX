@@ -77,6 +77,20 @@ const campoPiscar = StateField.define({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+// Linhas que o Claude mudou: ficam em destaque até você digitar naquele arquivo.
+const marcarClaude = StateEffect.define();
+const linhaClaude = Decoration.line({ class: 'cm-linha-claude' });
+const campoClaude = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    if (tr.docChanged && (tr.isUserEvent('input.type') || tr.isUserEvent('delete') || tr.isUserEvent('input.paste'))) return Decoration.none;
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) if (e.is(marcarClaude)) deco = e.value === null ? Decoration.none : deco.update({ add: e.value, sort: true });
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 export class Editor {
   constructor(app) {
     this.app = app;
@@ -134,9 +148,9 @@ export class Editor {
         CM.highlightSelectionMatches(), this.comp.chaves.of(cfg.chaves_coloridas === false ? [] : chavesColoridas),
         this.comp.quebra.of(cfg.quebra_linha === false ? [] : [EditorView.lineWrapping, recuoNaQuebra]),
         this.comp.recuo.of(this._recuo()),
-        this.comp.leitura.of(EditorState.readOnly.of(!!somenteLeitura)),
+        this.comp.leitura.of(EditorState.readOnly.of(!!somenteLeitura || !!this.travado)),
         CM.search({ top: true }),
-        CM.lintGutter(), campoPiscar, extensaoOrtografia(this),
+        CM.lintGutter(), campoPiscar, campoClaude, extensaoOrtografia(this),
         keymap.of([...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap, ...CM.foldKeymap, ...CM.lintKeymap]),
         EditorView.updateListener.of((u) => this._atualizou(u)),
         EditorView.domEventHandlers({ scroll: () => {
@@ -191,6 +205,48 @@ export class Editor {
     b.toggle('cursor-sublinhado', this.cfg.cursor === 'sublinhado');
     b.toggle('cursor-fixo', this.cfg.cursor_pisca === false);
     this.view.requestMeasure();
+  }
+
+  // Enquanto o Claude trabalha, os arquivos ficam só para ler (ele edita o que está no disco; texto digitado
+  // nesse meio-tempo entraria em conflito com a edição dele).
+  travar(sim) {
+    this.travado = !!sim;
+    for (const [c, d] of this.docs) {
+      if (!d.estado || d.tipo !== 'texto') continue;
+      const ef = this.comp.leitura.reconfigure(EditorState.readOnly.of(this.travado || !!this.app.projeto?.somenteLeitura));
+      if (c === this.atual) { this.view.dispatch({ effects: ef }); d.estado = this.view.state; } else d.estado = d.estado.update({ effects: ef }).state;
+    }
+    document.body.classList.toggle('claude-editando', this.travado);
+  }
+
+  // O arquivo mudou no disco por obra do Claude: troca só o trecho diferente (cursor e rolagem ficam onde estão),
+  // destaca as linhas novas e deixa no histórico (Ctrl+Z desfaz). Devolve a primeira linha mudada.
+  aplicarExterno(c, novo, { rolar = false } = {}) {
+    const d = this.docs.get(c);
+    if (!d || !d.estado || d.tipo !== 'texto') return null;
+    const atual = c === this.atual;
+    const est = atual ? this.view.state : d.estado;
+    const velho = est.doc.toString();
+    if (velho === novo) { this.marcarSalvo(c, novo); return null; }
+    const max = Math.min(velho.length, novo.length);
+    let i = 0;
+    while (i < max && velho.charCodeAt(i) === novo.charCodeAt(i)) i++;
+    let j = 0;
+    while (j < max - i && velho.charCodeAt(velho.length - 1 - j) === novo.charCodeAt(novo.length - 1 - j)) j++;
+    const insert = novo.slice(i, novo.length - j);
+    const tr = { changes: { from: i, to: velho.length - j, insert }, annotations: CM.Transaction.addToHistory.of(true), userEvent: 'input.claude' };
+    const aplicar = (spec) => { if (atual) { this.view.dispatch(spec); d.estado = this.view.state; } else d.estado = d.estado.update(spec).state; };
+    aplicar(tr);
+    const doc = d.estado.doc;
+    const l1 = doc.lineAt(i).number, l2 = doc.lineAt(Math.max(i, i + insert.length - (insert.endsWith('\n') ? 1 : 0))).number;
+    const marcas = [];
+    for (let n = l1; n <= Math.min(l2, l1 + 400); n++) marcas.push(linhaClaude.range(doc.line(n).from));
+    const efeitos = [marcarClaude.of(marcas)];
+    if (rolar && atual) efeitos.push(EditorView.scrollIntoView(doc.line(l1).from, { y: 'center' }));
+    aplicar({ effects: efeitos });
+    d.salvo = doc;
+    if (d.sujo) { d.sujo = false; this.app.aoMudarSujo(c, false); }
+    return l1;
   }
 
   // confere a ortografia de novo (mudou o idioma, o dicionário ou a configuração)

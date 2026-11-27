@@ -25,6 +25,8 @@ function passos(app) {
     { alvo: '#bt-pdf-revisao', antes: () => app.mostrarPdf(),
       texto: 'Revisar cria uma cópia fixa do PDF. Leia tudo de uma vez marcando com caneta, marca-texto, texto e notas, sem parar para editar. Depois ligue "Clicável" e vá de cada marca ao código.' },
     { alvo: '#bt-lado', antes: () => app.mostrarCodigo(), texto: 'Código e PDF lado a lado (Ctrl+2). Arraste o divisor do meio para mudar a proporção.' },
+    { alvo: '#bt-assistente', antes: () => app.mostrarCodigo(),
+      texto: 'Este botão (ou Ctrl+K) abre, embaixo do código, um campo para pedir ao Claude mudanças nos seus arquivos: corrigir um parágrafo, montar uma tabela… Ele usa o Claude Code do computador, com a sua conta.' },
     { alvo: '#painel', antes: () => app.mostrarPainel('arquivos', true),
       texto: 'A árvore de arquivos: cada tipo tem o seu ícone. Um clique abre, duplo clique fixa a aba, botão direito mostra mais opções. Ctrl+B mostra e esconde.' },
     { alvo: '#trilho', antes: () => app.mostrarComandos(false, false),

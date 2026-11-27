@@ -20,7 +20,7 @@ TMP = tempfile.mkdtemp(prefix='ptex-testes-')
 os.environ['PHYSICSTEX_CONFIG'] = os.path.join(TMP, 'config')
 os.environ['PHYSICSTEX_CACHE'] = os.path.join(TMP, 'cache')
 
-from physicstex import comandos, compilacao, modelos, ortografia, registro, sincronia  # noqa: E402
+from physicstex import assistente, comandos, compilacao, modelos, ortografia, registro, sincronia  # noqa: E402
 from physicstex.nucleo import limitar  # noqa: E402
 from physicstex.eventos import Eventos  # noqa: E402
 from physicstex.nucleo import Nucleo  # noqa: E402
@@ -275,6 +275,60 @@ class TesteOrtografia(unittest.TestCase):
               'console.log(JSON.stringify(m.extrairPalavras(t).map((w) => w.p))); })' % json.dumps(str(AQUI / 'web/js/ortografia.js')))
         saida = subprocess.run(['node', '-e', js], input=tex, capture_output=True, text=True, timeout=30)
         self.assertEqual(json.loads(saida.stdout), ['Título', 'certo', 'Texto', 'com', 'célula', 'negrito', 'auto-energia', 'link'])
+
+
+class TesteAssistente(unittest.TestCase):
+    """O painel do Claude com um `claude` de mentira (tests/claude_falso.py): nada vai para a Anthropic."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='ptex-claude-')
+        bin_ = Path(self.tmp) / 'bin'
+        bin_.mkdir()
+        shutil.copy(AQUI / 'tests' / 'claude_falso.py', bin_ / 'claude')
+        (bin_ / 'claude').chmod(0o755)
+        self.path = os.environ['PATH']
+        os.environ['PATH'] = str(bin_) + os.pathsep + self.path
+        os.environ['FALSO_LOG'] = str(Path(self.tmp) / 'log')
+        self.proj = Path(self.tmp) / 'proj'
+        self.proj.mkdir()
+        (self.proj / 'main.tex').write_text('As soluções xão boas.\nAs variaveis.\n', encoding='utf-8')
+
+    def tearDown(self):
+        os.environ['PATH'] = self.path
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _rodar(self, sessao=None):
+        eventos, fim = [], threading.Event()
+        a = assistente.Assistente(lambda nome, d: (eventos.append(d), d['tipo'] == 'fim' and fim.set()))
+        a.enviar(self.proj, 'corrija', sessao, 'haiku', False, None)
+        self.assertTrue(fim.wait(20))
+        return eventos
+
+    def test_pedido_completo(self):
+        ev = self._rodar()
+        tipos = [e['tipo'] for e in ev]
+        self.assertEqual(tipos[0], 'inicio')
+        self.assertIn('texto', tipos)
+        editou = [e for e in ev if e['tipo'] == 'editou']
+        self.assertEqual(editou, [{'tipo': 'editou', 'c': 'main.tex', 'linha': 1, 'novo': False}])
+        f = ev[-1]
+        self.assertTrue(f['ok'])
+        self.assertEqual(f['editados'], [{'c': 'main.tex', 'linha': 1}])
+        self.assertEqual(f['negadas'], ['Bash'])
+        self.assertIn('são', (self.proj / 'main.tex').read_text(encoding='utf-8'))
+        args = json.loads(Path(os.environ['FALSO_LOG']).read_text(encoding='utf-8').splitlines()[0])
+        self.assertIn('--strict-mcp-config', args)
+        self.assertEqual(args[args.index('--tools') + 1], 'Read,Edit,Write,Glob,Grep')
+        self.assertEqual(args[args.index('--model') + 1], 'haiku')
+
+    def test_conversa_perdida_recomeca(self):
+        ev = self._rodar('perdida')
+        self.assertIn('aviso', [e['tipo'] for e in ev])
+        self.assertTrue(ev[-1]['ok'])
+
+    def test_fora_do_projeto_nao_conta(self):
+        self.assertIsNone(assistente._rel('/etc/passwd', self.proj))
+        self.assertEqual(assistente._rel(str(self.proj / 'a' / 'b.tex'), self.proj), 'a/b.tex')
 
 class TesteTempo(unittest.TestCase):
     def test_tempo_dedicado_soma_e_sobrevive_a_reabrir(self):

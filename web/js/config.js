@@ -35,7 +35,7 @@ export const ATALHOS = [
   ['Refazer o recuo (seleção ou arquivo)', 'Ctrl+Shift+I'],
   ['Ir do código para o PDF', 'Ctrl+Alt+J'], ['Ir do PDF para o código', 'clique no PDF'], ['Fechar aba', 'Ctrl+W'],
   ['Copiar texto do PDF', 'arrastar + Ctrl+C'], ['Voltar depois de seguir um link do PDF', 'Alt+← (ou Backspace)'],
-  ['Sugestões para uma palavra sublinhada', 'botão direito nela'],
+  ['Sugestões para uma palavra sublinhada', 'botão direito nela'], ['Pedir ao Claude (abre o painel; de novo: volta ao campo)', 'Ctrl+K'],
   ['Próxima / anterior aba', 'Ctrl+Tab / Ctrl+Shift+Tab'], ['Aceitar sugestão', 'Tab'], ['Pedir sugestões', 'Ctrl+Espaço'],
   ['Tela inicial', 'Ctrl+Shift+H'], ['Rolar o PDF (clique nele antes)', '↑ ↓ PageUp PageDown'], ['Página anterior / próxima do PDF', '← →'],
   ['Tamanho dos arquivos (barra lateral em foco)', 'Ctrl+= / Ctrl+-'], ['Comentar linhas', 'Ctrl+/'], ['Próxima ocorrência (vários cursores)', 'Ctrl+D'], ['Ir para a linha', 'Ctrl+Alt+G'],
@@ -63,7 +63,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
   const cfg = app.cfg;
   const secoes = [
     ['aparencia', 'Aparência', 'lua'], ['editor', 'Editor', 'soCodigo'], ['compilacao', 'Compilação', 'compilar'],
-    ['pdf', 'PDF', 'soPdf'], ['interface', 'Interface', 'lado'], ['comandos', 'Comandos', 'sigma'], ['dependencias', 'Dependências', 'baixar'],
+    ['pdf', 'PDF', 'soPdf'], ['interface', 'Interface', 'lado'], ['comandos', 'Comandos', 'sigma'], ['assistente', 'Claude', 'assistente'], ['dependencias', 'Dependências', 'baixar'],
     ['atalhos', 'Atalhos', 'teclado'], ['sobre', 'Sobre', 'info'],
   ];
   const raiz = el(`<div class="config">
@@ -247,6 +247,23 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       const autor = el(`<div class="opcao"><div class="txt"><b>Seu nome</b><span>Vai como autor nos projetos novos.</span></div><input class="entrada" style="width:240px" value="${esc(app.cfg.autor || '')}"></div>`);
       $('input', autor).onchange = (e) => salvar({ autor: e.target.value });
       corpo.append(autor);
+    } else if (s === 'assistente') {
+      h('Claude no PhysicsTEX');
+      p('O botão ✦ no canto das abas (ou <b>Ctrl+K</b>) abre, embaixo do código, um campo para pedir ao Claude mudanças nos arquivos do projeto. O arquivo aberto, a linha do cursor e o trecho selecionado vão junto. Quem faz o trabalho é o <b>Claude Code</b> instalado neste computador, com a sua conta: o PhysicsTEX não guarda senha nem chave nenhuma.');
+      const conta = el(`<div class="opcao"><div class="txt"><b>Conta</b><span>Verificando…</span></div><div class="as-botoes"></div></div>`);
+      corpo.append(conta);
+      rpc('assistente_estado').then((e) => {
+        const txt = $('.txt span', conta), bts = $('.as-botoes', conta);
+        const bt = (rotulo, ic) => { const b = el(`<button class="botao">${icone(ic)}${rotulo}</button>`); b.onclick = () => app.assistente.entrar(); bts.append(b); };
+        if (!e.instalado) { txt.textContent = 'O Claude Code não está instalado. O botão abre um terminal que instala (curl -fsSL https://claude.ai/install.sh | bash) e depois pede para entrar na conta.'; bt('Instalar e entrar', 'baixar'); }
+        else if (!e.logado) { txt.textContent = 'O Claude Code está instalado, mas sem conta conectada. O botão abre um terminal com "claude auth login", que abre a autorização da Anthropic no navegador.'; bt('Entrar', 'externo'); }
+        else { txt.textContent = `Conectado${e.email ? ' como ' + e.email : ''} (${e.metodo === 'claude.ai' ? 'assinatura do Claude' : 'conta da API'}). Os pedidos gastam do mesmo limite que você usa no terminal.`; bt('Trocar de conta', 'externo'); }
+      }).catch(() => {});
+      corpo.append(escolha('assistente_modelo', 'Modelo', 'Qual modelo responde. "Padrão" usa o mesmo do seu Claude Code no terminal. O Haiku é o mais rápido e o que menos gasta do seu limite.', [['', 'Padrão'], ['haiku', 'Haiku'], ['sonnet', 'Sonnet'], ['opus', 'Opus'], ['fable', 'Fable']]));
+      corpo.append(chave('assistente_compilar', 'Compilar depois que o Claude editar', 'Quando ele termina e mudou algum arquivo, o PDF é gerado de novo, como num Ctrl+S.'));
+      corpo.append(chave('assistente_internet', 'Deixar o Claude pesquisar na internet', 'Para pedidos como "ache a referência do artigo X e ponha no .bib". Desligado, ele só lê e edita os arquivos do projeto.'));
+      h('Segurança e privacidade');
+      p('O Claude só lê e edita arquivos <b>dentro da pasta do projeto</b>: não roda comandos, não mexe em nada fora dela e não usa conectores. Enquanto ele trabalha, o editor fica só para leitura; as linhas que ele muda ficam em destaque e <b>Ctrl+Z</b> desfaz. O pedido, o trecho selecionado e os arquivos que ele abrir vão para a Anthropic, como quando você usa o Claude no terminal. A conversa de cada projeto continua de um pedido para o outro; "Nova conversa", no painel, começa do zero.');
     } else if (s === 'dependencias') {
       corpo.append(el('<div style="color:var(--texto-3);font-size:12px;margin:2px 0 8px">Verificando…</div>'));
       rpc('dependencias', { novamente: true }).then((d) => { if (atual === 'dependencias') { corpo.innerHTML = ''; corpo.append(listaDependencias(app, d, true)); } });
@@ -351,10 +368,9 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('lapis', 'Corretor ortográfico', 'Palavras escritas errado ficam sublinhadas em vermelho, só no texto: comandos, fórmulas, rótulos e citações ficam de fora. <b>Botão direito</b> na palavra mostra as sugestões e "Adicionar ao dicionário". O idioma vem do <b>babel</b> do projeto; termos de física (hamiltoniana, autoestado, Schrödinger…) já são aceitos. Ajustes em Configurações → Editor.')}
-    ${item('externo', 'Links do PDF', 'Clique num \\ref, \\cite, numa linha do sumário ou num endereço do PDF e vá direto ao destino (endereços abrem no navegador). Para voltar, o botão <b>Voltar à página N</b> no canto do PDF, ou <b>Alt+←</b>.')}
-    ${item('copiar', 'Selecionar texto no PDF', '<b>Arraste</b> sobre o texto do PDF para selecioná-lo; <b>Ctrl+C</b> copia (o botão direito também oferece "Buscar no projeto"). Um clique simples continua levando ao código.')}
-    <p style="color:var(--texto-3);font-size:12px">Também: o tempo dedicado ao projeto conta a leitura (rolar o código ou o PDF) e para depois de 2 minutos sem atividade, sem contar esses minutos parados.</p>
+    ${item('assistente', 'Claude dentro do editor', 'O botão <b>✦</b> no canto das abas (ou <b>Ctrl+K</b>) abre, embaixo do código, um campo para pedir ao Claude mudanças nos arquivos: <i>corrija o parágrafo selecionado</i>, <i>transforme esta lista numa tabela</i>… O arquivo aberto, a linha e o trecho selecionado vão junto. Ele usa o Claude Code deste computador, com a sua conta.')}
+    ${item('lapis', 'Mudanças à vista', 'Enquanto ele trabalha, o painel mostra o que está lendo e editando, e o editor fica só para leitura. As linhas mudadas ficam em destaque, <b>Ctrl+Z</b> desfaz e o PDF é compilado de novo. A conversa continua de um pedido para o outro; "Nova conversa" começa do zero.')}
+    ${item('config', 'Configurações → Claude', 'Conta, modelo (Haiku é o mais rápido), compilar depois e pesquisar na internet. Ele só mexe em arquivos dentro do projeto e não roda comandos.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

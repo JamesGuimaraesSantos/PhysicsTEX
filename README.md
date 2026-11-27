@@ -85,6 +85,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
 | Compilar | TeX Live com `latexmk` e `synctex` |
 | Capas dos projetos e prévias dos modelos (opcional) | `pdftoppm` (poppler) |
 | Salvar a revisão com as marcas (opcional) | `qpdf` |
+| Claude no editor (opcional) | Claude Code instalado e logado (`curl -fsSL https://claude.ai/install.sh \| bash`; o painel abre um terminal para instalar e entrar) |
 | Corretor ortográfico (opcional) | dicionários de português e inglês: `aspell-pt` e `aspell-en` (Arch) ou `hunspell-pt-br` e `hunspell-en-us` (Debian/Ubuntu) |
 
 **3. Abra.** Procure "PhysicsTEX" no menu, ou rode `physicstex` (ou `physicstex ~/pasta-do-projeto`). Na primeira vez, clique no cartão **Tutorial** da tela inicial: o gato mostra o que cada botão faz. Se faltar algum pacote do TeX, o próprio app mostra o que falta e instala com a sua permissão (Configurações → Dependências).
@@ -105,6 +106,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
 - **Compila a cada salvamento.** O Ctrl+S salva todos os arquivos alterados e roda o `latexmk`. Os arquivos temporários (`.aux`, `.log`…) ficam fora do projeto, em `~/.cache/physicstex`, e na pasta vai só o PDF.
 - **Erros que levam ao lugar certo.** O painel Problemas mostra arquivo, linha e uma explicação em português dos erros mais comuns. Um clique abre o arquivo na linha do erro.
 - **PDF ↔ código (SyncTeX).** Um clique no PDF leva o código para a linha certa, e o foco continua no PDF, então as setas rolam o PDF. **Ctrl+Alt+J** faz o caminho inverso e destaca no PDF a linha do cursor ou o ambiente selecionado (uma equação inteira, por exemplo).
+- **Claude dentro do editor:** o botão **✦** no canto das abas (ou **Ctrl+K**) abre, embaixo do código, um campo para pedir mudanças nos arquivos do projeto: *corrija a gramática do parágrafo selecionado*, *transforme esta lista numa tabela*, *crie a conclusão a partir do capítulo 2*. O arquivo aberto, a linha do cursor e o trecho selecionado (no código ou no PDF) vão junto. Quem faz o trabalho é o **Claude Code** já instalado no computador, com a sua conta (o PhysicsTEX não guarda senha nem chave; se não houver conta conectada, o painel abre um terminal com `claude auth login`). Enquanto ele trabalha, o painel mostra o que está lendo e editando e o editor fica só para leitura; no fim, as linhas mudadas ficam em destaque, **Ctrl+Z** desfaz e o PDF é compilado de novo. A conversa de cada projeto continua entre um pedido e outro ("Nova conversa" começa do zero). Por segurança ele só lê e edita arquivos **dentro da pasta do projeto**: não roda comandos e não usa conectores. Em Configurações → Claude: conta, modelo, compilar depois e pesquisar na internet. O pedido e os arquivos que ele abrir vão para a Anthropic, como no terminal.
 - **Links do PDF:** um clique num `\ref`, `\eqref`, `\cite` ou numa linha do sumário leva ao destino, com uma faixa mostrando onde você chegou; endereços (`\url`, `\href`) abrem no navegador. O botão **Voltar à página N**, no canto do PDF, ou **Alt+←** devolvem ao ponto onde você estava.
 - **Texto do PDF selecionável:** arraste para selecionar e **Ctrl+C** copia (ligaduras como "fi" e palavras hifenizadas no fim da linha saem inteiras). O botão direito também oferece **Buscar no projeto**, para achar no `.tex` o trecho selecionado. Um clique simples continua indo para o código; o clique que só desfaz uma seleção, não.
 - **Corretor ortográfico:** sublinha em vermelho as palavras escritas errado, **só no texto**: comandos, fórmulas, rótulos, citações, código, desenhos TikZ, a bibliografia e o preâmbulo ficam de fora. O idioma vem do `babel`/`polyglossia` do arquivo principal (sem nada, português), e no texto em português palavras em inglês também valem (dá para desligar). Vem com uma lista de termos de física que os dicionários comuns não conhecem (hamiltoniana, autoestado, contratermo, brana, Schrödinger, Virasoro…). O botão direito na palavra mostra sugestões e **Adicionar ao dicionário**; Configurações → Editor tem o idioma e a lista das suas palavras.
@@ -185,6 +187,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
 | Voltar depois de seguir um link do PDF | Alt+← |
 | Copiar texto do PDF | arrastar + Ctrl+C |
 | Sugestões do corretor | botão direito na palavra sublinhada |
+| Pedir ao Claude (painel embaixo do código) | Ctrl+K |
 | Fechar aba · próxima aba | Ctrl+W · Ctrl+Tab |
 | Aceitar sugestão | Tab |
 | Comentar linhas | Ctrl+/ |
@@ -200,11 +203,11 @@ A intenção do PhysicsTEX é ser minimalista: o criador queria deixar na tela s
 
 ## Como funciona
 
-A janela é GTK 4 com um WebKitGTK dentro (como o Code OSS faz com o Electron, só que bem mais leve). A interface (HTML/CSS/JS, sem framework) é servida por um esquema interno `physicstex://`, então nada abre porta de rede. O núcleo em Python (`physicstex/`) cuida dos projetos, dos arquivos, da compilação (`latexmk`), da leitura do `.log` e do SyncTeX. O corretor ortográfico usa a libenchant (a mesma que o WebKitGTK usa) num processo separado. O editor é o [CodeMirror 6](https://codemirror.net) e o PDF é desenhado pelo [pdf.js](https://mozilla.github.io/pdf.js/). Os dois vêm prontos em `web/vendor/`, junto com as fontes JetBrains Mono e Inter.
+A janela é GTK 4 com um WebKitGTK dentro (como o Code OSS faz com o Electron, só que bem mais leve). A interface (HTML/CSS/JS, sem framework) é servida por um esquema interno `physicstex://`, então nada abre porta de rede. O núcleo em Python (`physicstex/`) cuida dos projetos, dos arquivos, da compilação (`latexmk`), da leitura do `.log` e do SyncTeX. O corretor ortográfico usa a libenchant (a mesma que o WebKitGTK usa) num processo separado. O painel do Claude roda o Claude Code sem tela (`claude -p --output-format stream-json`) na pasta do projeto, só com as ferramentas de arquivo, e repassa à página o que ele faz. O editor é o [CodeMirror 6](https://codemirror.net) e o PDF é desenhado pelo [pdf.js](https://mozilla.github.io/pdf.js/). Os dois vêm prontos em `web/vendor/`, junto com as fontes JetBrains Mono e Inter.
 
 ```
 physicstex.py         entrada (verifica bibliotecas, abre a janela)
-physicstex/           núcleo: janela GTK, rotas, compilação, log, SyncTeX, dependências, modelos, corretor
+physicstex/           núcleo: janela GTK, rotas, compilação, log, SyncTeX, dependências, modelos, corretor, Claude
 web/                  interface: index.html, css/, js/, vendor/
 ferramentas/editor/   como regenerar web/vendor (npm install && npm run construir)
 tests/                testes do núcleo e roteiros de interface no Chrome headless
