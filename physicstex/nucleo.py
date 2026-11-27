@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, compilacao, dependencias, estrutura, locais, modelos, nuvem, ortografia, revisao, sincronia
+from . import VERSAO, assistente, comandos, compilacao, dependencias, estrutura, leitura, locais, modelos, nuvem, ortografia, revisao, sincronia
 from .eventos import Eventos
 
 PADRAO = {
@@ -80,6 +80,8 @@ PADRAO = {
     'assistente_internet': False,      # deixa o agente pesquisar na internet
     'autor': '',
     'projetos': [],
+    'leituras': [],                    # PDFs lidos no modo leitura: [{'chave', 'nome', 'aberto_em'}]
+    'leitura_painel': 0.4,             # modo leitura: largura do painel do agente (fração da área)
     'ultimo_projeto': None,
 }
 
@@ -87,6 +89,7 @@ PADRAO = {
 LIMITES = {
     'tamanho_fonte': (10, 28), 'altura_linha': (1.2, 2.4), 'escala_interface': (0.8, 1.5), 'recuo': (2, 8),
     'tamanho_arvore': (11, 22), 'tamanho_botoes_janela': (16, 32), 'tamanho_icones': (16, 26), 'largura_texto': (60, 160),
+    'leitura_painel': (0.18, 0.82),
 }
 
 
@@ -166,6 +169,7 @@ class Nucleo:
         self.compilador = compilacao.Compilador(self.emitir)
         self.corretor = ortografia.Corretor(locais.pasta_config())
         self.assistente = assistente.Assistente(self.emitir)
+        self.leitura = None            # modo leitura: {'chave', 'nome', 'caminho', 'pasta'} do PDF aberto
         self.nuvem = nuvem.Nuvem(self.emitir, self._dados_projeto, self._gravar_projeto)
         threading.Timer(2, lambda: self.nuvem.contas(esperar=0)).start()     # conta do GitHub já verificada ao abrir o painel
         self.ui = None                 # janela GTK: escolher_pasta(), acao_janela()
@@ -266,6 +270,8 @@ class Nucleo:
         p = Path(caminho).expanduser().resolve()
         if p.is_dir():
             return {'projeto': str(p), 'arquivo': None}
+        if p.is_file() and p.suffix.lower() == '.pdf':
+            return {'leitura': str(p)}                 # um PDF abre no modo leitura
         if p.is_file():
             pasta = p.parent
             for candidato in [p.parent] + list(p.parent.parents)[:4]:
@@ -299,6 +305,7 @@ class Nucleo:
             'abrir': abrir, 'modelos': modelos.listar(), 'janela_nativa': self.ui is not None,
             'tema_sistema': self.ui.tema_sistema() if self.ui else None,
             'dependencias': self.rpc_dependencias(), 'comandos': self.rpc_comandos(), 'limites': LIMITES,
+            'leituras': self.rpc_leituras(),
         }
 
     # ------------------------------------------------------------------ comandos personalizados
@@ -358,7 +365,7 @@ class Nucleo:
         return modelos.imagem_previa(locais.pasta_cache(), chave, pagina)
 
     def rpc_config(self, valores):
-        proibidas = {'projetos', 'ultimo_projeto'}
+        proibidas = {'projetos', 'ultimo_projeto', 'leituras'}
         with self.lock:
             for k, v in (valores or {}).items():
                 if k in PADRAO and k not in proibidas | {'comandos', 'comandos_removidos'}:
@@ -401,6 +408,7 @@ class Nucleo:
 
     def rpc_abrir_projeto(self, caminho):
         self.assistente.parar()                # o pedido em andamento era do projeto anterior
+        self.leitura = None
         p = Path(caminho).expanduser().resolve()
         if not p.is_dir():
             raise FileNotFoundError('A pasta não existe mais: %s' % caminho)
@@ -446,6 +454,7 @@ class Nucleo:
 
     def rpc_fechar_projeto(self):
         self.assistente.parar()                # o pedido em andamento era deste projeto
+        self.leitura = None
         if self.projeto and self.nuvem.pendente(self.projeto):
             self.nuvem.enviar(self.projeto, 'ao fechar o projeto')
         with self.lock:
@@ -1028,10 +1037,16 @@ class Nucleo:
     def _agente(self, agente=None):
         return agente if agente in assistente.ORDEM else self.cfg.get('agente_padrao') or 'claude'
 
+    def _alvo_agente(self):
+        """(pasta onde o agente trabalha, modo): a pasta da leitura (só ler) ou o projeto aberto."""
+        if self.leitura:
+            return Path(self.leitura['pasta']), 'leitura'
+        return self.projeto, 'projeto'
+
     def rpc_assistente_estado(self, agente=None, forcar=False):
         estado = self.assistente.estado(self._agente(agente), bool(forcar))
-        estado['mensagens'] = self._conversa().get('mensagens') or []
-        estado['bloqueado'] = bool(self.projeto and self.projeto == self._pasta_tutorial())
+        estado['mensagens'] = self._conversa(self._alvo_agente()[0]).get('mensagens') or []
+        estado['bloqueado'] = bool(not self.leitura and self.projeto and self.projeto == self._pasta_tutorial())
         return estado
 
     def rpc_assistente_agentes(self, forcar=False):
@@ -1044,17 +1059,17 @@ class Nucleo:
     def _modelo(self, agente):
         return self.cfg.get('assistente_modelo' if agente == 'claude' else 'assistente_modelo_' + agente) or ''
 
-    def rpc_assistente_enviar(self, pedido, contexto='', agente=None):
-        """Manda o pedido ao agente, na pasta do projeto. A resposta chega pelos eventos 'assistente'."""
-        if not self.projeto:
+    def rpc_assistente_enviar(self, pedido, contexto='', agente=None, imagens=None):
+        """Manda o pedido ao agente, na pasta do projeto (ou da leitura). A resposta chega pelos eventos 'assistente'."""
+        projeto, modo = self._alvo_agente()
+        if not projeto:
             raise LookupError('Nenhum projeto aberto.')
-        if self.projeto == self._pasta_tutorial():
+        if modo == 'projeto' and self.projeto == self._pasta_tutorial():
             raise PermissionError('No projeto do tutorial os agentes não editam nada. Abra um projeto seu.')
         pedido = str(pedido or '').strip()[:20000]
         if not pedido:
             raise ValueError('Escreva o pedido.')
         agente = self._agente(agente)
-        projeto = self.projeto
         conversa = self._conversa(projeto)
         sessao = conversa['sessoes'].get(agente)
 
@@ -1077,8 +1092,9 @@ class Nucleo:
                                                        (m.get('resposta') or m.get('erro') or '(sem resposta)')[:1500]))
             texto = ('[Conversa até aqui neste projeto, com outro agente de IA; continue a partir dela]\n'
                      + '\n\n'.join(linhas) + '\n\n[Novo pedido]\n' + texto)
+        imagens = [str(i) for i in imagens or [] if re.fullmatch(r'marcas/M\d{1,4}\.png', str(i))] if modo == 'leitura' else []
         self.assistente.enviar(projeto, texto, sessao, self._modelo(agente), bool(self.cfg.get('assistente_internet')),
-                               terminou, agente)
+                               terminou, agente, modo=modo, imagens=imagens)
         return True
 
     def rpc_assistente_base(self, c):
@@ -1089,9 +1105,10 @@ class Nucleo:
         return self.assistente.parar()
 
     def rpc_assistente_nova(self):
-        """Nova conversa: os agentes esquecem o que foi dito antes neste projeto."""
-        if self.projeto:
-            self._gravar_projeto(self.projeto, {'assistente': {'sessoes': {}, 'mensagens': []}})
+        """Nova conversa: os agentes esquecem o que foi dito antes neste projeto (ou nesta leitura)."""
+        alvo = self._alvo_agente()[0]
+        if alvo:
+            self._gravar_projeto(alvo, {'assistente': {'sessoes': {}, 'mensagens': []}})
         return True
 
     def rpc_assistente_entrar(self, agente=None):
@@ -1190,6 +1207,8 @@ class Nucleo:
         return self.projeto
 
     def rpc_revisao(self):
+        if self.leitura:
+            return revisao.info(self.leitura['pasta'])
         return revisao.info(self.projeto) if self.projeto else {'existe': False}
 
     def rpc_revisao_criar(self, raiz=None):
@@ -1200,10 +1219,18 @@ class Nucleo:
         pdf = pasta / 'visor.pdf' if (pasta / 'visor.pdf').is_file() else r.with_suffix('.pdf')
         return revisao.criar(proj, self._rel(r), pdf, pasta / 'visor.synctex.gz')
 
+    def _base_revisao(self):
+        """Onde ficam a cópia e as marcas: a pasta da leitura (modo leitura) ou o projeto aberto."""
+        return Path(self.leitura['pasta']) if self.leitura else self._projeto_aberto()
+
     def rpc_revisao_anotacoes(self, itens, clicavel=None):
-        return revisao.salvar_itens(self._projeto_aberto(), itens, clicavel)
+        return revisao.salvar_itens(self._base_revisao(), itens, clicavel)
 
     def rpc_revisao_salvar(self):
+        if self.leitura:
+            destino = leitura.destino_exportar(self.leitura['chave'])
+            res = revisao.exportar(self._base_revisao(), destino, self.cfg.get('autor') or '', True, leitura=True)
+            return {'c': str(destino), 'absoluto': True, 'paginas_resumo': res['paginas_resumo']}
         proj = self._projeto_aberto()
         info = revisao.info(proj)
         if not info.get('existe'):
@@ -1217,7 +1244,102 @@ class Nucleo:
         return revisao.excluir(self._projeto_aberto())
 
     def caminho_revisao(self):
+        if self.leitura:
+            return revisao.caminho_pdf(self.leitura['pasta'])
         return revisao.caminho_pdf(self.projeto) if self.projeto else None
+
+    # ------------------------------------------------------------------ modo leitura (PDF sem projeto)
+    def rpc_escolher_pdf(self):
+        if self.ui:
+            return self.ui.escolher_arquivo('Ler um PDF', 'PDF', ['application/pdf'], ['*.pdf', '*.PDF'])
+        return os.environ.get('PHYSICSTEX_TESTE_PDF') or None
+
+    def rpc_leitura_abrir(self, caminho=None, dados=None, nome=None):
+        """Abre um PDF no modo leitura (pelo caminho, ou pelo conteúdo em base64 de um arquivo arrastado)."""
+        import base64
+        if dados:
+            tmp = locais.pasta_cache() / 'pdf-arrastado.pdf'
+            tmp.write_bytes(base64.b64decode(str(dados).split(',')[-1]))
+            r = leitura.abrir(tmp, nome=Path(nome or 'PDF').stem)
+            tmp.unlink(missing_ok=True)
+        else:
+            r = leitura.abrir(caminho)
+        self.assistente.parar()
+        if self.projeto:
+            self.rpc_fechar_projeto()
+        self.leitura = r
+        with self.lock:
+            lista = [x for x in self.cfg.get('leituras') or [] if x.get('chave') != r['chave']]
+            lista.insert(0, {'chave': r['chave'], 'nome': r['nome'], 'aberto_em': time.time()})
+            self.cfg['leituras'] = lista[:200]
+            self._salvar_cfg()
+        return dict(r, revisao=revisao.info(r['pasta']), posicao=leitura.posicao(r['chave']))
+
+    def rpc_leitura_abrir_chave(self, chave):
+        meta = leitura._meta(leitura.pasta(chave))
+        original = meta.get('caminho')
+        if original and Path(original).is_file() and leitura.chave_de(original) == chave:
+            return self.rpc_leitura_abrir(original)
+        # o original mudou de lugar (ou foi arrastado): a cópia guardada continua valendo
+        pdf = revisao.caminho_pdf(leitura.pasta(chave))
+        if not pdf:
+            raise FileNotFoundError('Esta leitura não existe mais.')
+        r = leitura.abrir(pdf, nome=meta.get('nome'))
+        self.assistente.parar()
+        if self.projeto:
+            self.rpc_fechar_projeto()
+        self.leitura = r
+        with self.lock:
+            lista = [x for x in self.cfg.get('leituras') or [] if x.get('chave') != chave]
+            lista.insert(0, {'chave': chave, 'nome': r['nome'], 'aberto_em': time.time()})
+            self.cfg['leituras'] = lista[:200]
+            self._salvar_cfg()
+        return dict(r, revisao=revisao.info(r['pasta']), posicao=leitura.posicao(chave))
+
+    def rpc_leitura_posicao(self, posicao):
+        """Onde a pessoa parou no PDF (rolagem e zoom), para reabrir no mesmo lugar."""
+        if self.leitura:
+            leitura.gravar_posicao(self.leitura['chave'], posicao)
+        return True
+
+    def rpc_leitura_fechar(self):
+        if self.leitura:
+            self.assistente.parar()
+        self.leitura = None
+        return True
+
+    def rpc_leituras(self):
+        """As leituras para a tela inicial (as mais recentes primeiro)."""
+        saida = []
+        for x in self.cfg.get('leituras') or []:
+            try:
+                r = leitura.resumo(x.get('chave'))
+            except ValueError:
+                r = None
+            if r:
+                r['aberto_em'] = x.get('aberto_em')
+                saida.append(r)
+        return saida
+
+    def rpc_leitura_esquecer(self, chave):
+        if self.leitura and self.leitura['chave'] == chave:
+            self.leitura = None
+        leitura.esquecer(chave)
+        with self.lock:
+            self.cfg['leituras'] = [x for x in self.cfg.get('leituras') or [] if x.get('chave') != chave]
+            self._salvar_cfg()
+        return True
+
+    def rpc_leitura_recortes(self, imagens):
+        if not self.leitura:
+            raise LookupError('Nenhum PDF aberto para leitura.')
+        return leitura.gravar_recortes(self.leitura['chave'], imagens)
+
+    def miniatura_leitura(self, chave):
+        try:
+            return leitura.miniatura(chave)
+        except ValueError:
+            return None
 
     def rpc_revisao_editar(self, pagina, x, y):
         proj = self._projeto_aberto()

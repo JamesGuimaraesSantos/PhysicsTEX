@@ -4,6 +4,7 @@ import { AGENTES, seletorAgente } from './assistente.js';
 import { $, $$, el, esc, menu, haQuanto, avisar, nomeDe, pastaDe, debounce } from './ui.js';
 import { rpc } from './ponte.js';
 import { gatoFrente } from './gato.js';
+import * as leitura from './leitura.js';
 
 const casa = (c) => c.replace(/^\/home\/[^/]+/, '~');
 
@@ -68,6 +69,30 @@ function menuProjeto(app, p, e) {
   ]);
 }
 
+// Leituras (modo leitura): capa da primeira página, selo PDF e quantas dúvidas faltam responder
+function capaLeitura(l) {
+  return `<img loading="lazy" alt="" draggable="false" src="miniatura?l=${encodeURIComponent(l.chave)}&v=${l.versao || 0}"><span class="selo-pdf">PDF</span>`;
+}
+
+function situacaoLeitura(l) {
+  const abertas = l.marcas - l.respondidas;
+  if (!l.marcas) return 'nenhuma marca ainda';
+  const partes = [];
+  if (abertas) partes.push(`${abertas} ${abertas === 1 ? 'dúvida aberta' : 'dúvidas abertas'}`);
+  if (l.respondidas) partes.push(`${l.respondidas} ${l.respondidas === 1 ? 'respondida' : 'respondidas'}`);
+  return partes.join(' · ');
+}
+
+function menuLeitura(app, l, e) {
+  e.preventDefault();
+  menu(e.clientX, e.clientY, [
+    { texto: 'Abrir', icone: 'lerPdf', acao: () => app.abrirLeitura({ chave: l.chave }) },
+    l.original_existe ? { texto: 'Mostrar o PDF na pasta', icone: 'externo', acao: () => rpc('mostrar_na_pasta', { c: l.caminho }) } : null,
+    '-',
+    { texto: 'Esquecer esta leitura (apaga as marcas e as respostas)', icone: 'lixeira', perigo: true, acao: () => leitura.esquecer(app, l) },
+  ]);
+}
+
 // "2 h 15 min dedicados ao projeto"
 function tempoDedicado(seg) {
   const m = Math.floor((seg || 0) / 60), h = Math.floor(m / 60), r = m % 60;
@@ -78,15 +103,24 @@ function tempoDedicado(seg) {
 
 export function desenharInicio(app) {
   const ini = $('#inicio');
-  const atual = app.projeto?.caminho;
+  const atual = app.projeto?.caminho, lendo = app.leitura?.chave;
   const projetos = app.projetos.filter((p) => p.existe);
-  const destaque = projetos.find((p) => p.aberto_em) || null;
+  const leituras = app.leituras || [];
+  // "Continuar": o que foi aberto por último, projeto ou leitura
+  const ultimaLeitura = leituras.find((l) => l.aberto_em) || null;
+  let destaque = projetos.find((p) => p.aberto_em) || null;
+  let destaqueLeitura = null;
+  if (ultimaLeitura && (lendo === ultimaLeitura.chave || !destaque || (ultimaLeitura.aberto_em || 0) > (destaque.aberto_em || 0)) && !(atual && destaque?.caminho === atual)) {
+    destaqueLeitura = ultimaLeitura;
+    destaque = null;
+  }
   ini.innerHTML = `<div class="ini-fundo">${EQUACOES.map(([t, x, y, r]) => `<span style="left:${x}%;top:${y}%;transform:rotate(${r}deg)">${esc(t)}</span>`).join('')}</div>
   <div class="ini-conteudo">
     <div class="ini-topo">${LOGO}<div><h1>Physics<b>TEX</b></h1><p class="saudacao">${saudacao(app)}</p></div>
       <div class="acoes">
         <button class="botao" data-a="nuvem">${icone('trazerNuvem')}Baixar da nuvem</button>
         <button class="botao" data-a="abrir" title="Escolher a pasta de um projeto que já existe neste computador">${icone('pastaAbrir')}Adicionar projeto</button>
+        <button class="botao" data-a="ler" title="Abrir um PDF qualquer para ler, marcar e tirar dúvidas com um agente de IA (ou arraste o PDF para esta tela)">${icone('lerPdf')}Ler um PDF</button>
         <button class="botao primario" data-a="novo">${icone('mais')}Novo projeto</button>
       </div>
     </div>
@@ -95,8 +129,13 @@ export function desenharInicio(app) {
       <div class="info"><span class="rotulo">${destaque.caminho === atual ? 'Aberto agora' : 'Último projeto'}</span><span class="nome">${esc(destaque.nome)}</span>
       <span class="quando">Aberto ${haQuanto(destaque.aberto_em)}; ${tempoDedicado(destaque.tempo)}</span>
       <span class="botao primario">${icone('compilar')}${destaque.caminho === atual ? 'Voltar a escrever' : 'Abrir'}</span></div></button>` : ''}
-    <div class="ini-secao"><h3>Projetos${projetos.length ? ` (${projetos.length})` : ''}</h3><span class="linha"></span>
-      ${projetos.length > 4 ? '<input class="ini-busca" placeholder="Buscar projeto…" spellcheck="false">' : ''}</div>
+    ${destaqueLeitura ? `<div class="ini-secao"><h3>Continuar</h3><span class="linha"></span></div>
+    <button class="continuar continuar-leitura"><div class="capa">${capaLeitura(destaqueLeitura)}</div>
+      <div class="info"><span class="rotulo">${destaqueLeitura.chave === lendo ? 'Aberto agora' : 'Última leitura'}</span><span class="nome">${esc(destaqueLeitura.nome)}</span>
+      <span class="quando">Aberto ${haQuanto(destaqueLeitura.aberto_em)}; ${situacaoLeitura(destaqueLeitura)}</span>
+      <span class="botao primario">${icone('lerPdf')}${destaqueLeitura.chave === lendo ? 'Voltar a ler' : 'Continuar lendo'}</span></div></button>` : ''}
+    <div class="ini-secao"><h3>${!leituras.length ? `Projetos${projetos.length ? ` (${projetos.length})` : ''}` : !projetos.length ? `Leituras (${leituras.length})` : `Projetos (${projetos.length}) e leituras (${leituras.length})`}</h3><span class="linha"></span>
+      ${projetos.length + leituras.length > 4 ? '<input class="ini-busca" placeholder="Buscar…" spellcheck="false">' : ''}</div>
     <div class="grade-projetos"></div>
     <div class="ini-secao"><h3>Atalhos</h3><span class="linha"></span></div>
     <div class="ini-atalhos">
@@ -122,7 +161,20 @@ export function desenharInicio(app) {
       t.onclick = () => app.iniciarTutorial();
       grade.append(t);
     }
-    for (const p of projetos.filter((x) => !f || x.nome.toLowerCase().includes(f) || x.caminho.toLowerCase().includes(f))) {
+    // projetos e leituras juntos, do aberto mais recentemente para o mais antigo
+    const itens = [
+      ...projetos.filter((x) => !f || x.nome.toLowerCase().includes(f) || x.caminho.toLowerCase().includes(f)).map((p) => ({ p, quando: p.aberto_em || 0 })),
+      ...leituras.filter((x) => !f || x.nome.toLowerCase().includes(f) || (x.caminho || '').toLowerCase().includes(f)).map((l) => ({ l, quando: l.aberto_em || 0 })),
+    ].sort((a, b) => b.quando - a.quando);
+    for (const { p, l } of itens) {
+      if (l) {
+        const c = el(`<button class="cartao-projeto cartao-leitura" title="${esc(l.caminho || l.nome)}">${l.chave === lendo ? '<span class="selo-atual">aberto</span>' : ''}
+          <div class="capa">${capaLeitura(l)}</div><div class="info"><div class="nome">${esc(l.nome)}</div><div class="quando">${haQuanto(l.aberto_em)} · ${situacaoLeitura(l)}</div></div></button>`);
+        c.onclick = () => (l.chave === lendo ? app.mostrarInicio(false) : app.abrirLeitura({ chave: l.chave }));
+        c.oncontextmenu = (e) => menuLeitura(app, l, e);
+        grade.append(c);
+        continue;
+      }
       const c = el(`<button class="cartao-projeto" title="${esc(p.caminho)}">${p.caminho === atual ? '<span class="selo-atual">aberto</span>' : ''}
         <div class="capa">${capa(p)}</div><div class="info"><div class="nome">${esc(p.nome)}</div><div class="quando">${haQuanto(p.aberto_em)}</div></div></button>`);
       c.onclick = () => app.abrirProjeto(p.caminho);
@@ -135,7 +187,14 @@ export function desenharInicio(app) {
   $('[data-a=abrir]', ini).onclick = () => app.abrirPasta();
   $('[data-a=nuvem]', ini).onclick = () => app.baixarDaNuvem();
   $('[data-a=novo]', ini).onclick = () => app.novoProjeto();
-  const cont = $('.continuar', ini);
+  $('[data-a=ler]', ini).onclick = () => app.lerPdf();
+  if (!ini._arraste) { ini._arraste = true; leitura.aceitarArraste(app, ini); }      // arrastar um PDF para a tela inicial abre
+  const contL = $('.continuar-leitura', ini);
+  if (contL) {
+    contL.onclick = () => (destaqueLeitura.chave === lendo ? app.mostrarInicio(false) : app.abrirLeitura({ chave: destaqueLeitura.chave }));
+    contL.oncontextmenu = (e) => menuLeitura(app, destaqueLeitura, e);
+  }
+  const cont = $('.continuar:not(.continuar-leitura)', ini);
   if (cont) {
     cont.onclick = () => app.abrirProjeto(destaque.caminho);
     cont.oncontextmenu = (e) => menuProjeto(app, destaque, e);

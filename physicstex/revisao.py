@@ -97,12 +97,17 @@ def limpar_itens(itens):
         if not isinstance(it, dict) or it.get('tipo') not in TIPOS:
             continue
         base = {'id': str(it.get('id') or '')[:40], 'tipo': it['tipo'], 'pagina': max(0, int(_num(it.get('pagina'))))}
-        # "Corrigir com o Claude": o pedido escrito para a marca e se ele já a corrigiu
-        if it.get('estado') in ('feito', 'pendente'):
+        # "Corrigir com…" (projeto): o pedido escrito para a marca e se o agente já a corrigiu;
+        # "Perguntar ao…" (leitura): a pergunta, a resposta, quem respondeu e o número dela (M3)
+        if it.get('estado') in ('feito', 'pendente', 'respondida'):
             base['estado'] = it['estado']
-        for campo, limite in (('instrucao', 2000), ('motivo', 600)):
+        for campo, limite in (('instrucao', 2000), ('motivo', 600), ('resposta', 20000)):
             if str(it.get(campo) or '').strip():
                 base[campo] = str(it[campo])[:limite]
+        if it.get('agente') in ('claude', 'agy', 'codex'):
+            base['agente'] = it['agente']
+        if re.fullmatch(r'M\d{1,4}', str(it.get('rotulo') or '')):
+            base['rotulo'] = it['rotulo']
         t = it['tipo']
         if t == 'caneta':
             pts = [[round(_num(p[0]), 2), round(_num(p[1]), 2)] for p in (it.get('pontos') or [])[:5000]
@@ -188,6 +193,20 @@ def _data_pdf():
     return 'D:' + time.strftime('%Y%m%d%H%M%S')
 
 
+NOMES_AGENTES = {'claude': 'Claude', 'agy': 'Antigravity', 'codex': 'Codex'}
+
+
+def _com_resposta(texto, it):
+    """O texto da anotação com a pergunta e a resposta do agente (modo leitura), para o leitor de PDF mostrar."""
+    if not it.get('resposta'):
+        return texto
+    partes = [texto] if texto else []
+    if it.get('instrucao'):
+        partes.append('Pergunta: ' + it['instrucao'])
+    partes.append('Resposta (%s): %s' % (NOMES_AGENTES.get(it.get('agente'), 'IA'), it['resposta']))
+    return '\n\n'.join(partes)
+
+
 def _anotacoes(itens, pagina_ref, proximo, autor):
     """Objetos novos (dicionário obj:N 0 R → valor) e as referências que entram em /Annots de cada página."""
     objs, por_pagina = {}, {}
@@ -216,7 +235,7 @@ def _anotacoes(itens, pagina_ref, proximo, autor):
             ap = novo(_fluxo({'/Type': '/XObject', '/Subtype': '/Form', '/BBox': rect},
                              ('%s %s %s RG %s w 1 J 1 j %s S' % (_n(r), _n(g), _n(b), _n(w), caminho)).encode()))
             refs.append(novo(dict(comum(it, pg), **{'/Subtype': '/Ink', '/Rect': rect, '/InkList': [[c for p in it['pontos'] for c in p]],
-                                                   '/C': [r, g, b], '/BS': {'/W': w}, '/AP': {'/N': ap}, '/Contents': 'u:Traço à mão'})))
+                                                   '/C': [r, g, b], '/BS': {'/W': w}, '/AP': {'/N': ap}, '/Contents': 'u:' + _com_resposta('Traço à mão', it)})))
         elif t == 'marca':
             qs = it['quads']
             rect = [min(q[0] for q in qs), min(q[1] for q in qs), max(q[2] for q in qs), max(q[3] for q in qs)]
@@ -226,7 +245,7 @@ def _anotacoes(itens, pagina_ref, proximo, autor):
             ap = novo(_fluxo({'/Type': '/XObject', '/Subtype': '/Form', '/BBox': rect,
                               '/Resources': {'/ExtGState': {'/G0': {'/Type': '/ExtGState', '/ca': 0.42, '/BM': '/Multiply'}}}}, corpo.encode()))
             refs.append(novo(dict(comum(it, pg), **{'/Subtype': '/Highlight', '/Rect': rect, '/QuadPoints': quadpoints, '/C': [r, g, b],
-                                                   '/CA': 1, '/AP': {'/N': ap}, '/Contents': 'u:' + (it.get('texto') or 'Trecho marcado')})))
+                                                   '/CA': 1, '/AP': {'/N': ap}, '/Contents': 'u:' + _com_resposta(it.get('texto') or 'Trecho marcado', it)})))
         elif t == 'texto':
             tam, x, y = it['tamanho'], it['x'], it['y']
             linhas = it['texto'].split('\n')
@@ -237,7 +256,7 @@ def _anotacoes(itens, pagina_ref, proximo, autor):
             corpo += b' T* '.join(b'(' + _texto_pdf(l) + b') Tj' for l in linhas) + b' ET'
             fonte = {'/Type': '/Font', '/Subtype': '/Type1', '/BaseFont': '/Helvetica', '/Encoding': '/WinAnsiEncoding'}
             ap = novo(_fluxo({'/Type': '/XObject', '/Subtype': '/Form', '/BBox': rect, '/Resources': {'/Font': {'/F1': fonte}}}, corpo))
-            refs.append(novo(dict(comum(it, pg), **{'/Subtype': '/FreeText', '/Rect': rect, '/Contents': 'u:' + it['texto'],
+            refs.append(novo(dict(comum(it, pg), **{'/Subtype': '/FreeText', '/Rect': rect, '/Contents': 'u:' + _com_resposta(it['texto'], it),
                                                    '/DA': 'u:%s %s %s rg /Helv %s Tf' % (_n(r), _n(g), _n(b), _n(tam)),
                                                    '/AP': {'/N': ap}, '/BS': {'/W': 0}})))
         elif t == 'nota':
@@ -251,7 +270,7 @@ def _anotacoes(itens, pagina_ref, proximo, autor):
             ap = novo(_fluxo({'/Type': '/XObject', '/Subtype': '/Form', '/BBox': rect}, desenho.encode()))
             nota = '%d 0 R' % proximo
             popup = '%d 0 R' % (proximo + 1)
-            novo(dict(comum(it, pg), **{'/Subtype': '/Text', '/Rect': rect, '/Contents': 'u:' + it['texto'], '/Name': '/Comment',
+            novo(dict(comum(it, pg), **{'/Subtype': '/Text', '/Rect': rect, '/Contents': 'u:' + _com_resposta(it['texto'], it), '/Name': '/Comment',
                                         '/C': [1, 0.85, 0.3], '/Open': False, '/AP': {'/N': ap}, '/Popup': popup}))
             novo({'/Type': '/Annot', '/Subtype': '/Popup', '/Parent': nota, '/Open': False, '/F': 4, '/P': pg,
                   '/Rect': [x + s + 4, y - 130, x + s + 224, y]})
@@ -274,32 +293,130 @@ def _latex_esc(t):
     return t.replace('\x00', r'\textbackslash{}')
 
 
-def _pagina_resumo(itens, largura, altura, nome_pdf, tmp):
-    """Páginas 'Anotações da revisão' (lista por página), do mesmo tamanho do documento. Devolve o PDF ou None."""
+# Respostas dos agentes (modo leitura) na página final: as fórmulas $…$ entram como fórmulas de verdade e o markdown
+# simples (**negrito**, `código`, listas, títulos) vira LaTeX. Se alguma fórmula não compilar, tudo sai como texto.
+_FORMULA = re.compile(r'(\$\$.+?\$\$|\\\[.+?\\\]|\\\(.+?\\\)|(?<![\\$])\$(?![\s$])[^$\n]+?(?<![\s\\])\$)', re.S)
+_PERIGOSOS = re.compile(r'\\(input|include|write|openin|openout|read|immediate|catcode|[egx]?def|let|csname|directlua|special|'
+                        r'usepackage|documentclass|newcommand|renewcommand|providecommand|expandafter|endinput|end\s*\{document)', re.I)
+
+
+def _resposta_latex(texto, matematica=True):
+    formulas = []
+
+    def guardar(m):
+        f = m.group(0)
+        if not matematica or _PERIGOSOS.search(f):
+            return f                              # fica como texto (escapado com o resto)
+        if f.startswith('$$'):
+            f = '\\[' + f[2:-2].strip() + '\\]'
+        formulas.append(f)
+        return '\x01%d\x01' % (len(formulas) - 1)
+
+    t = _FORMULA.sub(guardar, str(texto or '').replace('\x01', ''))
+    linhas = []
+    for l in t.split('\n'):
+        h = re.match(r'^\s*#{1,6}\s+(.*)$', l)
+        li = re.match(r'^\s*(?:[-*•]|\d+[.)])\s+(.*)$', l)
+        l = h.group(1) if h else li.group(1) if li else l
+        l = _latex_esc(l)
+        l = re.sub(r'\*\*(.+?)\*\*', r'\\textbf{\1}', l)
+        l = re.sub(r'`([^`]+)`', r'\\texttt{\1}', l)
+        l = re.sub(r'(?<![\w*])\*(?![\s*])([^*]+?)(?<![\s*])\*(?![\w*])', r'\\emph{\1}', l)
+        if h:
+            l = r'\textbf{' + l + '}'
+        elif li:
+            l = r'\textbullet\ ' + l
+        linhas.append(l)
+    # junta as linhas: linha em branco = parágrafo; \newline só entre linhas de texto (nunca encostado numa fórmula em destaque)
+    saida, anterior = '', None
+    for l in linhas:
+        destaque = bool(re.fullmatch(r'\s*\x01(\d+)\x01\s*', l)) and formulas[int(re.search(r'\d+', l).group())].startswith('\\[')
+        if not l.strip():
+            if anterior is not None:
+                saida += '\n\\par '
+            anterior = None
+            continue
+        if anterior is None or anterior == 'destaque' or destaque or saida.endswith('\\par '):
+            saida += '\n' + l
+        else:
+            saida += r'\newline ' + l
+        anterior = 'destaque' if destaque else 'texto'
+    return re.sub(r'\x01(\d+)\x01', lambda m: formulas[int(m.group(1))], saida.strip()), bool(formulas)
+
+
+def _pagina_resumo(itens, largura, altura, nome_pdf, tmp, leitura=False):
+    """Páginas 'Anotações da revisão' (lista por página), do mesmo tamanho do documento. Devolve o PDF ou None.
+    Na leitura, 'Anotações e respostas': cada marca com a pergunta e a resposta do agente de IA."""
     textuais = [i for i in itens if i['tipo'] != 'caneta']
     if not textuais and not itens:
         return None
     margem = max(28, min(largura, altura) * 0.08)
-    linhas = []
-    for pag in sorted({i['pagina'] for i in itens}):
-        linhas.append(r'\subsection*{Página %d}' % (pag + 1))
-        linhas.append(r'\begin{itemize}')
-        doPag = sorted((i for i in itens if i['pagina'] == pag), key=lambda i: -(i.get('y') or max((q[3] for q in i.get('quads', [[0, 0, 0, 0]])), default=0)))
-        for i in doPag:
-            t = i['tipo']
-            if t == 'nota':
-                linhas.append(r'\item \textbf{Nota:} ' + _latex_esc(i['texto']).replace('\n', r'\newline '))
-            elif t == 'texto':
-                linhas.append(r'\item \textbf{Texto escrito no PDF:} ' + _latex_esc(i['texto']).replace('\n', r'\newline '))
-            elif t == 'marca':
-                trecho = i.get('texto') or ''
-                linhas.append(r'\item \textbf{Trecho marcado:} ' + ('``' + _latex_esc(trecho).replace('\n', ' ') + "''" if trecho.strip() else '(área sem texto)'))
-            elif t == 'caneta':
-                linhas.append(r'\item \textbf{Traço à mão} (veja o desenho na página)')
-        linhas.append(r'\end{itemize}')
-    corpo = '\n'.join(linhas)
-    for grego in (True, False):          # letras gregas precisam do LGR; sem ele, tenta de novo sem
-        tex = r'''\documentclass{article}
+
+    def corpo_de(matematica):
+        linhas, com_formulas = [], False
+        for pag in sorted({i['pagina'] for i in itens}):
+            linhas.append(r'\subsection*{Página %d}' % (pag + 1))
+            linhas.append(r'\begin{itemize}')
+            doPag = sorted((i for i in itens if i['pagina'] == pag), key=lambda i: -(i.get('y') or max((q[3] for q in i.get('quads', [[0, 0, 0, 0]])), default=0)))
+            for i in doPag:
+                linhas.append(_item_resumo(i))
+                if i.get('resposta'):
+                    if i.get('instrucao'):
+                        linhas.append(r'\newline \textbf{Pergunta:} ' + _latex_esc(i['instrucao']).replace('\n', r'\newline '))
+                    quem = NOMES_AGENTES.get(i.get('agente'), 'IA')
+                    resp, tem = _resposta_latex(i['resposta'], matematica)
+                    com_formulas = com_formulas or tem
+                    linhas.append(r'\newline \textbf{Resposta (%s):}\par ' % quem + resp + r'\par\smallskip')
+            linhas.append(r'\end{itemize}')
+        return '\n'.join(linhas), com_formulas
+
+    tentativas = []
+    for matematica in ((True, False) if leitura and any(i.get('resposta') for i in itens) else (False,)):
+        corpo, com_formulas = corpo_de(matematica)
+        if matematica and not com_formulas:
+            continue
+        for grego in (True, False):          # letras gregas precisam do LGR; sem ele, tenta de novo sem
+            tentativas.append((corpo, grego, matematica))
+    for k, (corpo, grego, matematica) in enumerate(tentativas):
+        ultima = k == len(tentativas) - 1
+        tex = _tex_resumo(corpo, grego, matematica, largura, altura, margem, nome_pdf, leitura)
+        arq = Path(tmp) / 'resumo.tex'
+        arq.write_text(tex, encoding='utf-8')
+        pdf = Path(tmp) / 'resumo.pdf'
+        pdf.unlink(missing_ok=True)
+        try:
+            subprocess.run(['pdflatex', '-no-shell-escape', '-interaction=nonstopmode', '-halt-on-error', 'resumo.tex'],
+                           cwd=tmp, capture_output=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        log = (Path(tmp) / 'resumo.log').read_text(encoding='utf-8', errors='replace') if (Path(tmp) / 'resumo.log').is_file() else ''
+        if pdf.is_file() and (ultima or '! ' not in log):
+            break
+    return pdf if pdf.is_file() else None
+
+
+def _item_resumo(i):
+    t = i['tipo']
+    rot = (i['rotulo'] + ' · ') if i.get('rotulo') and i.get('resposta') else ''
+    if t == 'nota':
+        return r'\item \textbf{%sNota:} ' % rot + _latex_esc(i['texto']).replace('\n', r'\newline ')
+    if t == 'texto':
+        return r'\item \textbf{%sTexto escrito no PDF:} ' % rot + _latex_esc(i['texto']).replace('\n', r'\newline ')
+    if t == 'marca':
+        trecho = i.get('texto') or ''
+        return r'\item \textbf{%sTrecho marcado:} ' % rot + ('``' + _latex_esc(trecho).replace('\n', ' ') + "''" if trecho.strip() else '(área sem texto)')
+    return r'\item \textbf{%sTraço à mão} (veja o desenho na página)' % rot
+
+
+def _tex_resumo(corpo, grego, matematica, largura, altura, margem, nome_pdf, leitura):
+    if leitura:
+        intro = ('Tudo o que foi marcado em \\emph{%s}, página por página, com as dúvidas e as respostas do agente de IA%s. '
+                 'No PDF, cada marca também guarda a pergunta e a resposta.') % (_latex_esc(nome_pdf), '' if matematica else ' (as fórmulas aparecem como código \\LaTeX)')
+    else:
+        intro = ('Lista de tudo o que foi marcado em \\emph{%s}, página por página. As notas também estão no PDF como '
+                 'post-its (clique para ler); esta página repete o conteúdo delas para quem lê só o texto.') % _latex_esc(nome_pdf)
+    pacotes = '\\usepackage{amsmath,amssymb}\n\\IfFileExists{physics.sty}{\\usepackage{physics}}{}\n' if matematica else ''
+    return r'''\documentclass{article}
 \input{glyphtounicode}\pdfgentounicode=1
 \usepackage[%(enc)s]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -307,32 +424,21 @@ def _pagina_resumo(itens, largura, altura, nome_pdf, tmp):
 \usepackage{lmodern}
 \usepackage[scaled=0.92]{helvet}
 \renewcommand{\familydefault}{\sfdefault}
-\usepackage[paperwidth=%(w).2fpt,paperheight=%(h).2fpt,margin=%(m).2fpt]{geometry}
+%(pacotes)s\usepackage[paperwidth=%(w).2fpt,paperheight=%(h).2fpt,margin=%(m).2fpt]{geometry}
 \setlength{\parindent}{0pt}
 \pagestyle{empty}
 \begin{document}
-{\Large\bfseries Anotações da revisão\par}
+{\Large\bfseries %(titulo)s\par}
 \medskip
-{\small Lista de tudo o que foi marcado em \emph{%(nome)s}, página por página. As notas também estão no PDF como
-post-its (clique para ler); esta página repete o conteúdo delas para quem lê só o texto.\par}
+{\small %(intro)s\par}
 %(corpo)s
 \end{document}
-''' % {'enc': 'LGR,T1' if grego else 'T1', 'grego': r'\usepackage{textalpha}' if grego else '', 'w': largura, 'h': altura, 'm': margem, 'nome': _latex_esc(nome_pdf), 'corpo': corpo}
-        arq = Path(tmp) / 'resumo.tex'
-        arq.write_text(tex, encoding='utf-8')
-        pdf = Path(tmp) / 'resumo.pdf'
-        pdf.unlink(missing_ok=True)
-        try:
-            subprocess.run(['pdflatex', '-interaction=nonstopmode', 'resumo.tex'], cwd=tmp, capture_output=True, timeout=120)
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        log = (Path(tmp) / 'resumo.log').read_text(encoding='utf-8', errors='replace') if (Path(tmp) / 'resumo.log').is_file() else ''
-        if pdf.is_file() and (not grego or '! ' not in log):
-            break
-    return pdf if pdf.is_file() else None
+''' % {'titulo': 'Anotações e respostas' if leitura else 'Anotações da revisão', 'intro': intro, 'pacotes': pacotes,
+       'enc': 'LGR,T1' if grego else 'T1', 'grego': r'\usepackage{textalpha}' if grego else '', 'w': largura, 'h': altura, 'm': margem,
+       'corpo': corpo}
 
 
-def exportar(projeto, destino, autor='', resumo=True):
+def exportar(projeto, destino, autor='', resumo=True, leitura=False):
     """Gera o PDF anotado em `destino`. Devolve {'caminho', 'paginas_resumo'}."""
     if not shutil.which('qpdf'):
         raise LookupError('Para salvar a revisão falta o programa qpdf (Configurações → Dependências).')
@@ -351,7 +457,8 @@ def exportar(projeto, destino, autor='', resumo=True):
             mb = _json_qpdf('--json-key=qpdf', '--json-object=' + pags[0]['object'], str(original))['qpdf'][1]['obj:' + pags[0]['object']]['value']
             caixa = mb.get('/MediaBox') or [0, 0, 595.28, 841.89]
             if isinstance(caixa, list) and len(caixa) == 4:
-                res = _pagina_resumo(itens, float(caixa[2]) - float(caixa[0]), float(caixa[3]) - float(caixa[1]), Path(destino).name, tmp)
+                nome = Path(destino).name.replace(' — anotado', '') if leitura else Path(destino).name
+                res = _pagina_resumo(itens, float(caixa[2]) - float(caixa[0]), float(caixa[3]) - float(caixa[1]), nome, tmp, leitura)
         if res:
             r = subprocess.run(['qpdf', str(original), '--pages', '.', str(res), '--', str(base)], capture_output=True, text=True, timeout=120)
             if r.returncode not in (0, 3):

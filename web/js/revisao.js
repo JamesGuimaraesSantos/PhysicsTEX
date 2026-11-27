@@ -6,7 +6,8 @@
 import { $, $$, el, esc, avisar, confirmar, menu, debounce, modal } from './ui.js';
 import { rpc } from './ponte.js';
 import { icone } from './icones.js';
-import { AGENTES, seletorAgente } from './assistente.js';
+import { AGENTES, seletorAgente, markdown, linkMarcas } from './assistente.js';
+import * as leitura from './leitura.js';
 
 const CORES = {
   caneta: [['#e5484d', 'Vermelho'], ['#2f6feb', 'Azul'], ['#2da44e', 'Verde'], ['#1f2328', 'Preto']],
@@ -37,15 +38,23 @@ export class Revisao {
     this.clicavel = false;
     this.notaAberta = null;
     this.textos = new Map();          // página → itens de texto (para o marca-texto grudar nas palavras)
+    this.esperando = new Set();       // modo leitura: marcas enviadas ao agente, esperando a resposta
+    this.respostaAberta = null;       // modo leitura: a marca cuja resposta está aberta no PDF
     this.persistirDepois = debounce(() => this._persistir(), 500);
     this._barra();
     $('#pdf-rolagem').addEventListener('keydown', (e) => this._teclas(e));
+    // barra estreita (painel do agente ou código ao lado): as ferramentas ficam só com o ícone, numa linha só
+    new ResizeObserver(() => this._compactar()).observe($('#lado-pdf'));
+    // clicar fora do balão da resposta o fecha
+    $('#pdf-paginas').addEventListener('pointerdown', (e) => {
+      if (this.respostaAberta && !e.target.closest('.rev-resposta, .rev-selo-marca')) this._fecharResposta();
+    });
   }
 
   get visor() { return this.app.visor; }
   get ativa() { return this.visor.raiz === '::revisao'; }
   // a revisão pode ser desligada nas configurações: some o botão, a aba e as ferramentas (as marcas ficam guardadas)
-  get ligada() { return this.app.cfg.revisao_ativa !== false; }
+  get ligada() { return !!this.app.leitura || this.app.cfg.revisao_ativa !== false; }   // no modo leitura, sempre
   get disponivel() { return this.ligada && !!this.info.existe; }
   podeClicar() { return this.clicavel && !this.ferramenta; }
 
@@ -95,6 +104,7 @@ export class Revisao {
       <button class="bt-mini" id="bt-rev-desfazer" title="Desfazer (Ctrl+Z)">${icone('desfazer')}</button>
       <span class="esp"></span>
       <button class="rev-ferr" id="bt-rev-claude"></button>
+      <button class="rev-ferr" id="bt-rev-perguntar"></button>
       <button class="rev-ferr" id="bt-rev-clicavel">${icone('clicavel')}<span>Clicável</span></button>
       <button class="botao primario" id="bt-rev-salvar">${icone('salvar')}Salvar PDF</button>
       <button class="bt-mini" id="bt-rev-mais" title="Mais opções da revisão">${icone('maisOpcoes')}</button>`;
@@ -102,6 +112,7 @@ export class Revisao {
     $('#bt-rev-desfazer').onclick = () => this.desfazer();
     $('#bt-rev-clicavel').onclick = () => this.alternarClicavel();
     $('#bt-rev-claude').onclick = () => this.corrigirComClaude();
+    $('#bt-rev-perguntar').onclick = () => leitura.perguntar(this.app);
     // a barra nasce antes do painel dos agentes (app.iniciar): o nome entra logo depois
     setTimeout(() => {
       this._botaoAgente();
@@ -110,6 +121,7 @@ export class Revisao {
     $('#bt-rev-salvar').onclick = () => this.salvarPdf();
     $('#bt-rev-mais').onclick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
+      if (this.app.leitura) { this._menuLeitura(r); return; }
       menu(r.right - 260, r.bottom + 4, [
         { texto: 'Recomeçar com o PDF compilado agora', icone: 'atualizar', acao: () => this.recomecar() },
         { texto: 'Apagar todas as marcas', icone: 'borracha', acao: () => this.apagarTudo() },
@@ -119,6 +131,23 @@ export class Revisao {
     };
     // mousedown nos botões não tira o foco do PDF (as setas continuam rolando)
     b.addEventListener('mousedown', (e) => { if (e.target.closest('button') && e.button === 0) e.preventDefault(); });
+  }
+
+  // "Mais opções" no modo leitura
+  _menuLeitura(r) {
+    const l = this.app.leitura, respondidas = this.itens.filter((it) => it.resposta).length;
+    menu(r.right - 280, r.bottom + 4, [
+      l.caminho ? { texto: 'Mostrar o PDF original na pasta', icone: 'externo', acao: () => rpc('mostrar_na_pasta', { c: l.caminho }) } : null,
+      respondidas ? { texto: `Apagar as respostas (${respondidas})`, icone: 'borracha', acao: () => this.apagarRespostas() } : null,
+      { texto: 'Apagar todas as marcas', icone: 'borracha', acao: () => this.apagarTudo() },
+      '-',
+      { texto: 'Esquecer esta leitura', icone: 'lixeira', perigo: true, acao: () => leitura.esquecer(this.app, l) },
+    ]);
+  }
+
+  async apagarRespostas() {
+    const ok = await confirmar('Apagar as respostas?', 'As marcas ficam; as respostas dos agentes guardadas nelas somem (Ctrl+Z desfaz). A conversa no painel continua.', { sim: 'Apagar', perigo: true });
+    if (ok) this._mudar(() => { for (const it of this.itens) { delete it.resposta; delete it.agente; if (it.estado === 'respondida') delete it.estado; } });
   }
 
   _atualizarBarra() {
@@ -139,11 +168,26 @@ export class Revisao {
     cl.title = this.clicavel ? 'Clicável: um clique na revisão leva ao código LaTeX (clique para desligar)'
       : 'Tornar clicável: depois de revisar tudo, um clique na revisão leva ao trecho no código LaTeX';
     const quando = this.info.criada ? new Date(this.info.criada * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-    $('.rev-selo', b).title = `Cópia fixa do PDF${quando ? ' de ' + quando : ''}: não muda quando o projeto compila.`;
+    const l = this.app.leitura;
+    $('.rev-selo', b).innerHTML = l ? `${icone('lerPdf')}<span>Leitura</span>` : `${icone('revisao')}<span>Revisão</span>`;
+    $('.rev-selo', b).title = l ? `${l.nome}${l.caminho ? '\n' + l.caminho : ''}\nAs marcas e as respostas ficam guardadas sozinhas.`
+      : `Cópia fixa do PDF${quando ? ' de ' + quando : ''}: não muda quando o projeto compila.`;
+    const salvar = $('#bt-rev-salvar');
+    salvar.title = l ? `Salvar uma cópia anotada ao lado do original ("${l.nome} — anotado.pdf"), com as perguntas e as respostas. O original não muda.`
+      : 'Salvar o PDF de revisão, com as marcas como anotações de verdade';
     $('#bt-pdf-revisao').title = this.info.existe ? 'Abrir a revisão (cópia fixa do PDF, com as suas marcas)' : 'Revisar: criar uma cópia fixa deste PDF para ler de uma vez e marcar o que precisa mudar';
     const pags = $('#pdf-paginas');
     pags.dataset.ferramenta = this.ferramenta || '';
     pags.classList.toggle('rev-clicavel', this.ativa && this.podeClicar());
+  }
+
+  _compactar() {
+    const b = $('#rev-barra');
+    if (!b.offsetParent) return;
+    b.classList.remove('compacta', 'compacta2');
+    const quebrou = () => { const vis = [...b.children].filter((x) => x.offsetParent); return vis.some((x) => x.offsetTop > vis[0].offsetTop + 8); };
+    if (quebrou()) b.classList.add('compacta');           // 1º: as ferramentas só com o ícone
+    if (quebrou()) b.classList.add('compacta2');          // 2º: o selo (Leitura/Revisão) também
   }
 
   escolher(f) {
@@ -191,15 +235,15 @@ export class Revisao {
   }
 
   // recorte do PDF em volta da marca, com a marca desenhada por cima
-  async _recorte(it) {
+  async _recorte(it, { mx = 150, my = 22, largura = 520 } = {}) {
     const p = this.visor.paginas[it.pagina];
     if (!p?.pag) return null;
     const vp1 = p.pag.getViewport({ scale: 1 });
     const [x0, y0, x1, y1] = this._caixaMarca(it);
     const a = vp1.convertToViewportPoint(x0, y1), b = vp1.convertToViewportPoint(x1, y0);
-    const cx0 = Math.max(0, Math.min(a[0], b[0]) - 150), cx1 = Math.min(vp1.width, Math.max(a[0], b[0]) + 150);
-    const cy0 = Math.max(0, Math.min(a[1], b[1]) - 22), cy1 = Math.min(vp1.height, Math.max(a[1], b[1]) + 22);
-    const esc = Math.min(2.2, 520 / Math.max(1, cx1 - cx0));
+    const cx0 = Math.max(0, Math.min(a[0], b[0]) - mx), cx1 = Math.min(vp1.width, Math.max(a[0], b[0]) + mx);
+    const cy0 = Math.max(0, Math.min(a[1], b[1]) - my), cy1 = Math.min(vp1.height, Math.max(a[1], b[1]) + my);
+    const esc = Math.min(largura > 600 ? 3 : 2.2, largura / Math.max(1, cx1 - cx0));
     const vp = p.pag.getViewport({ scale: esc, offsetX: -cx0 * esc, offsetY: -cy0 * esc });
     const cv = document.createElement('canvas');
     cv.width = Math.ceil((cx1 - cx0) * esc); cv.height = Math.ceil((cy1 - cy0) * esc);
@@ -245,6 +289,9 @@ export class Revisao {
     const a = AGENTES[this.app.assistente.agente];
     b.innerHTML = `${icone(a.icone)}<span>Corrigir com o ${a.nome}</span>`;
     b.title = `Corrigir com o ${a.nome}: ele corrige no código o que você marcou (você confere a lista antes e pode trocar de agente)`;
+    const p = $('#bt-rev-perguntar');
+    p.innerHTML = `${icone('pergunta')}<span>Perguntar ao ${a.nome}</span>`;
+    p.title = `Perguntar ao ${a.nome} sobre o que você marcou: marca-texto = explique este trecho; nota = a sua pergunta. Você escolhe as marcas antes.`;
   }
 
   async corrigirComClaude() {
@@ -393,8 +440,11 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
     try {
       await this._persistir();
       const r = await rpc('revisao_salvar');
-      avisar(`Revisão salva em "${r.c}"${r.paginas_resumo ? ', com uma página final listando as notas' : ''}. Clique para ver na pasta.`, 'ok',
-        { tempo: 7000, clique: () => rpc('mostrar_na_pasta', { c: r.c }) });
+      const nome = r.c.split('/').pop();
+      const msg = this.app.leitura
+        ? `PDF anotado salvo: "${nome}"${r.paginas_resumo ? ', com as perguntas e as respostas no fim' : ''}. Clique para ver na pasta.`
+        : `Revisão salva em "${r.c}"${r.paginas_resumo ? ', com uma página final listando as notas' : ''}. Clique para ver na pasta.`;
+      avisar(msg, 'ok', { tempo: 7000, clique: () => rpc('mostrar_na_pasta', { c: r.c }) });
     } catch (e) { avisar('Não consegui salvar o PDF: ' + e.message, 'erro', { tempo: 8000 }); }
     bt.disabled = false;
   }
@@ -402,6 +452,7 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
   _teclas(e) {
     if (!this.ativa) return;
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopPropagation(); this.desfazer(); }
+    else if (e.key === 'Escape' && this.respostaAberta) { e.preventDefault(); this._fecharResposta(); }
     else if (e.key === 'Escape' && (this.ferramenta || this.notaAberta)) { e.preventDefault(); this._fecharNota(); this.escolher(null); }
   }
 
@@ -485,6 +536,7 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
   aoMudarPaginas() {
     const ativa = this.ativa;
     $('#lado-pdf').classList.toggle('modo-revisao', ativa);
+    requestAnimationFrame(() => this._compactar());
     if (!ativa) { $$('#pdf-paginas .rev-camada').forEach((c) => c.remove()); this.notaAberta = null; }
     else this.desenhar();
     this._atualizarBarra();
@@ -527,7 +579,97 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
         }
       }
       svg.innerHTML = s;
-      p.div.classList.toggle('com-nota-aberta', !!this.notaAberta && this.itens.some((it) => it.id === this.notaAberta && it.pagina === i));
+      if (this.app.leitura) this._selos(i, vp, html);
+      const aberto = [this.notaAberta, this.respostaAberta].filter(Boolean);
+      p.div.classList.toggle('com-nota-aberta', this.itens.some((it) => aberto.includes(it.id) && it.pagina === i));
+    });
+  }
+
+  // ------------------------------------------------------------ modo leitura: selos e respostas
+  // Cada marca com rótulo ganha um selo (M3) no canto de cima à esquerda: vazado = sem resposta; cheio = respondida;
+  // pulsando = esperando o agente. O selo abre a resposta num balão logo embaixo da marca.
+  _selos(i, vp, html) {
+    const usados = [];                // selos já postos (lado, altura): os da mesma linha ficam lado a lado
+    const marcas = this.itens.filter((it) => it.pagina === i && it.rotulo).sort((a, b) => this._caixaMarca(b)[3] - this._caixaMarca(a)[3]);
+    for (const it of marcas) {
+      const [x0, y0, x1, y1] = this._caixaMarca(it);
+      const [vx, vy] = this._naTela(i, x0, y1);
+      // na margem do lado mais perto da marca, na altura da primeira linha dela
+      const topo = it.tipo === 'marca' ? it.quads[0] : null;
+      const meio = topo ? (topo[1] + topo[3]) / 2 : y1 - Math.min(10, (y1 - y0) / 2);
+      const [, my] = this._naTela(i, x0, meio);
+      const [ax] = this._naTela(i, x0, meio), [bx] = this._naTela(i, x1, meio);
+      const direita = Math.min(ax, bx) > vp.width * 0.5;      // marca na metade direita (2ª coluna, nota na margem direita)
+      const lado = direita ? 'd' : 'e';
+      const vizinhos = usados.filter((u) => u.lado === lado && Math.abs(u.y - my) < 16).length;
+      usados.push({ lado, y: my });
+      const estado = this.esperando.has(it.id) ? ' esperando' : it.resposta ? ' respondida' : '';
+      const dica = this.esperando.has(it.id) ? `${it.rotulo}: esperando a resposta` : it.resposta ? `${it.rotulo}: clique para ler a resposta` : `${it.rotulo}: ainda sem resposta`;
+      let pos = lado === 'e' ? `left:calc(3.2% + ${vizinhos * 46}px)` : `right:calc(3.2% + ${vizinhos * 46}px)`;
+      pos += `;top:${my / vp.height * 100}%`;
+      if (it.tipo === 'nota') {          // a nota já é a marca: o selo fica no canto dela
+        const [nx, ny] = this._naTela(i, it.x + TAM_NOTA, it.y);
+        pos = `left:${nx / vp.width * 100}%;top:${ny / vp.height * 100}%`;
+        usados.pop();
+      }
+      const selo = el(`<button class="rev-selo-marca${it.tipo === 'nota' ? ' na-nota' : ''}${estado}${this.respostaAberta === it.id ? ' aberto' : ''}" data-id="${it.id}" style="${pos}" title="${esc(dica)}">${it.rotulo}</button>`);
+      selo.addEventListener('pointerdown', (e) => e.stopPropagation());
+      selo.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (it.resposta) this.abrirResposta(this.respostaAberta === it.id ? null : it.id);
+        else if (!this.esperando.has(it.id)) leitura.perguntar(this.app, { so: [it.id] });
+      });
+      html.append(selo);
+      if (this.respostaAberta === it.id && it.resposta) {
+        const [, by] = this._naTela(i, x0, y0);
+        this._balaoResposta(html, it, vx / vp.width * 100, by / vp.height * 100);
+      }
+    }
+  }
+
+  abrirResposta(id) {
+    this.respostaAberta = id;
+    this._fecharNota();
+    this.desenhar();
+    this.visor.focar();             // o selo clicado é redesenhado: sem isto, o Esc não chegaria ao PDF
+  }
+
+  _fecharResposta() {
+    if (!this.respostaAberta) return;
+    this.respostaAberta = null;
+    this.desenhar();
+  }
+
+  _balaoResposta(html, it, x, y) {
+    const quem = AGENTES[it.agente]?.nome || 'agente';
+    const escrita = it.tipo === 'nota' || it.tipo === 'texto' ? it.texto : '';
+    const pergunta = [escrita, it.instrucao].filter((t) => t && t.trim()).join(' / ');
+    const rotulos = new Set(this.itens.map((x) => x.rotulo).filter(Boolean));
+    const b = el(`<div class="rev-popup rev-resposta" style="left:${x}%;top:${y}%">
+      <div class="rr-cab"><span class="rr-rotulo">${it.rotulo}</span><span>Resposta do ${esc(quem)}</span><span class="esp"></span>
+        <button class="bt-mini rr-fechar" title="Fechar (Esc)">${icone('fechar')}</button></div>
+      <div class="rr-pergunta">${pergunta ? `Pergunta: ${esc(pergunta)}` : it.tipo === 'marca' && it.texto ? `Explique: “${esc(it.texto.slice(0, 160))}${it.texto.length > 160 ? '…' : ''}”` : 'Explique este trecho'}</div>
+      <div class="rr-texto as-texto">${linkMarcas(markdown(it.resposta, { matematica: true }), rotulos)}</div>
+      <div class="rev-popup-pe"><button class="bt-mini rr-apagar" title="Apagar esta resposta (a marca fica)">${icone('lixeira')}</button><span class="esp"></span>
+        <button class="botao rr-mais" title="Continuar a conversa sobre esta marca no painel">${icone('pergunta')}Perguntar mais</button></div></div>`);
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const m = e.target.closest('[data-marca]');
+      if (m) leitura.irParaMarca(this.app, m.dataset.marca);
+    });
+    b.addEventListener('wheel', (e) => { const t = $('.rr-texto', b); if (t.scrollHeight > t.clientHeight) e.stopPropagation(); }, { passive: true });
+    $('.rr-fechar', b).onclick = () => this._fecharResposta();
+    $('.rr-mais', b).onclick = () => { this._fecharResposta(); leitura.perguntarMais(this.app, it); };
+    $('.rr-apagar', b).onclick = () => {
+      this.respostaAberta = null;
+      this._mudar(() => { const alvo = this.itens.find((x) => x.id === it.id); if (alvo) { delete alvo.resposta; delete alvo.agente; delete alvo.estado; } });
+    };
+    html.append(b);
+    // abre para dentro da página (não passa da borda direita)
+    requestAnimationFrame(() => {
+      const pg = b.closest('.pagina')?.getBoundingClientRect(), r = b.getBoundingClientRect();
+      if (pg && r.right > pg.right - 6) b.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
     });
   }
 
@@ -658,6 +800,7 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
 
   // ------------------------------------------------------------ notas (post-it)
   _abrirNota(id, novo = false) {
+    this.respostaAberta = null;
     this.notaAberta = this.notaAberta === id && !novo ? null : id;
     this._notaNova = novo ? id : null;
     this.desenhar();
@@ -674,7 +817,8 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
   }
 
   _popupNota(n, it) {
-    const p = el(`<div class="rev-popup"><textarea placeholder="Escreva o comentário…" spellcheck="true"></textarea>
+    const dica = this.app.leitura ? 'Escreva a sua pergunta sobre este trecho…' : 'Escreva o comentário…';
+    const p = el(`<div class="rev-popup"><textarea placeholder="${dica}" spellcheck="true"></textarea>
       <div class="rev-popup-pe"><button class="bt-mini" title="Apagar esta nota">${icone('lixeira')}</button><span class="esp"></span><button class="botao">Pronto</button></div></div>`);
     const area = $('textarea', p);
     area.value = it.texto;

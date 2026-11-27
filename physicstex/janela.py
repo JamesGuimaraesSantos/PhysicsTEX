@@ -217,6 +217,42 @@ class PhysicsTEX(Gtk.Application):
         pronto.wait()
         return caixa.get('r')
 
+    def escolher_arquivo(self, titulo, nome_filtro, tipos=(), padroes=()):
+        """Diálogo do sistema para escolher um arquivo (ex.: um PDF para ler). Devolve o caminho ou None."""
+        caixa, pronto = {}, threading.Event()
+
+        def abrir():
+            dialogo = Gtk.FileDialog(title=titulo, modal=True)
+            filtro = Gtk.FileFilter()
+            filtro.set_name(nome_filtro)
+            for t in tipos:
+                filtro.add_mime_type(t)
+            for pad in padroes:
+                filtro.add_pattern(pad)
+            lista = Gio.ListStore.new(Gtk.FileFilter)
+            lista.append(filtro)
+            dialogo.set_filters(lista)
+            dialogo.set_default_filter(filtro)
+            for nome in ('Downloads', 'Documentos', 'Documents'):
+                if (Path.home() / nome).is_dir():
+                    dialogo.set_initial_folder(Gio.File.new_for_path(str(Path.home() / nome)))
+                    break
+
+            def fim(dlg, resultado):
+                try:
+                    arq = dlg.open_finish(resultado)
+                    caixa['r'] = arq.get_path() if arq else None
+                except GLib.Error:
+                    caixa['r'] = None
+                pronto.set()
+
+            dialogo.open(self.janela, None, fim)
+            return False
+
+        GLib.idle_add(abrir)
+        pronto.wait()
+        return caixa.get('r')
+
     def acao_janela(self, acao, dados=None):
         return self._no_principal(self._acao, acao, dados)
 

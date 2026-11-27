@@ -16,6 +16,7 @@ import { Corretor, erroEm } from './corretor.js';
 import { Assistente } from './assistente.js';
 import { Nuvem, baixarDaNuvem } from './nuvem.js';
 import { Estrutura } from './estrutura.js';
+import * as leitura from './leitura.js';
 
 class App {
   constructor() {
@@ -37,6 +38,8 @@ class App {
     this.janelaNativa = false;
     this.temaSistema = null;
     this.inicioVisivel = false;
+    this.leitura = null;          // modo leitura: { chave, nome, caminho } do PDF aberto (sem projeto)
+    this.leituras = [];           // os PDFs já lidos, para a tela inicial
     this.salvarSessaoDepois = debounce(() => this.salvarSessao(), 900);
     this._tempo = { ultimaAlt: Date.now(), tick: Date.now(), pendente: 0, provisorio: 0 };
   }
@@ -61,6 +64,7 @@ class App {
     this.versao = ini.versao;
     this.cfg = ini.cfg;
     this.projetos = ini.projetos;
+    this.leituras = ini.leituras || [];
     this.modelos = ini.modelos;
     this.comandos = ini.comandos || { tipos: [], comuns: [] };
     this.limites = ini.limites || {};
@@ -73,8 +77,9 @@ class App {
     escutar(ini.seq);
     paineis.desenharProjetos(this);
     paineis.desenharProblemas(this);
-    if (ini.abrir) await this.abrirProjeto(ini.abrir.projeto, ini.abrir.arquivo, { silencioso: true });
-    if (!this.projeto) { this.mostrarPainel('arquivos', false); this.mostrarInicio(true); }
+    if (ini.abrir?.leitura) await leitura.abrir(this, { caminho: ini.abrir.leitura });
+    else if (ini.abrir) await this.abrirProjeto(ini.abrir.projeto, ini.abrir.arquivo, { silencioso: true });
+    if (!this.projeto && !this.leitura) { this.mostrarPainel('arquivos', false); this.mostrarInicio(true); }
     document.body.classList.add('pronto');
     if (ini.dependencias?.falta_obrigatorio) setTimeout(() => config.avisoDependencias(this, ini.dependencias), 400);
     else if ((ini.cfg.projetos || []).length && this.cfg.novidades_vistas !== this.versao) setTimeout(() => config.novidades(this), 700);
@@ -164,7 +169,7 @@ class App {
     const oculta = !!this.cfg.barra_auto && podeOcultar;
     $('#app').classList.toggle('barra-auto', oculta);
     if (podeOcultar) rpc('janela', { acao: 'trilho', dados: !oculta }).catch(() => {});
-    $('#principal').classList.toggle('pdf-esquerda', this.cfg.pdf_lado === 'esquerda');
+    $('#principal').classList.toggle('pdf-esquerda', this.cfg.pdf_lado === 'esquerda' || !!this.leitura);   // na leitura, o PDF à esquerda
     $('#app').classList.toggle('sem-revisao', this.cfg.revisao_ativa === false);
     this.assistente?._desenharTopo();
     if (this.cfg.revisao_ativa === false && this.fontePdf === 'revisao') this.mostrarFonte('compilado');
@@ -249,6 +254,14 @@ class App {
     if (!this.projeto) return;
     await this.salvarSessao();
     await rpc('fechar_projeto').catch(() => {});
+    this._limparProjeto();
+    $('#app').classList.add('sem-projeto');
+    rpc('janela', { acao: 'titulo', dados: 'PhysicsTEX' }).catch(() => {});
+    this.mostrarInicio(true);
+  }
+
+  // tira o projeto da página (o núcleo já o fechou)
+  _limparProjeto() {
     for (const c of [...this.editor.docs.keys()]) this.editor.fechar(c);
     this.editor.esvaziar();
     this.abas.lista = [];
@@ -264,18 +277,20 @@ class App {
     this.fontePdf = 'compilado';
     this.revisao.info = { existe: false };
     this.revisao.itens = [];
-    $('#app').classList.add('sem-projeto');
-    rpc('janela', { acao: 'titulo', dados: 'PhysicsTEX' }).catch(() => {});
     this.abas.render();
     this.atualizarSelo();
     paineis.desenharProblemas(this);
     this.desenharComandos();
-    this.mostrarInicio(true);
   }
+
+  // ------------------------------------------------------------------ modo leitura (PDF sem projeto)
+  lerPdf() { return leitura.escolher(this); }
+  abrirLeitura(origem) { return leitura.abrir(this, origem); }
+  irParaMarca(rotulo) { leitura.irParaMarca(this, rotulo); }
 
   // ------------------------------------------------------------------ tela inicial
   mostrarInicio(ver = true) {
-    if (!this.projeto) ver = true;              // sem projeto, a tela inicial é a única tela
+    if (!this.projeto && !this.leitura) ver = true;     // sem projeto nem PDF, a tela inicial é a única tela
     this.inicioVisivel = ver;
     $('#inicio').classList.toggle('oculto', !ver);
     $('#app').classList.toggle('no-inicio', ver);
@@ -283,7 +298,14 @@ class App {
     this._botoesComandos();
     requestAnimationFrame(() => this._altComandos());
     this.registrarAtividade();                  // ir e voltar da tela inicial é uma ação (e fecha a conta do que corria)
-    if (ver) { paineis.desenharInicio(this); this._tempoEnviar().then(() => rpc('projetos')).then((p) => { this.projetos = p; if (this.inicioVisivel) paineis.desenharInicio(this); }).catch(() => {}); }
+    if (ver) {
+      if (this.leitura) leitura.salvarPosicao(this);
+      paineis.desenharInicio(this);
+      this._tempoEnviar().then(() => Promise.all([rpc('projetos'), rpc('leituras')])).then(([p, l]) => {
+        this.projetos = p; this.leituras = l;
+        if (this.inicioVisivel) paineis.desenharInicio(this);
+      }).catch(() => {});
+    } else if (this.leitura) this.visor.focar();
     else this.editor.focar();
   }
 
@@ -294,11 +316,13 @@ class App {
       if (!(await this._confirmarSujos('Trocar de projeto'))) return;
       await this.salvarSessao();
     }
+    if (this.leitura) await leitura.salvarPosicao(this);
     let r;
     try { r = await rpc('abrir_projeto', { caminho }); } catch (e) {
       if (!silencioso) avisar(e.message, 'erro');
       return;
     }
+    leitura.limpar(this);
     for (const c of [...this.editor.docs.keys()]) this.editor.fechar(c);
     this.editor.esvaziar();
     this.abas.lista = [];
@@ -757,6 +781,7 @@ class App {
   }
 
   aplicarLayout() {
+    if (this.leitura) { this._layoutLeitura(); return; }
     this.arvore?.definirTamanho(this.cfg.tamanho_arvore, this.larguraPainel);
     const p = $('#principal');
     const abas = this.layout === 'abas';
@@ -775,6 +800,22 @@ class App {
       this._layoutDesenhado = chave;
       this.abas?.render();
       requestAnimationFrame(() => { this.editor?.view.requestMeasure(); this.visor?.garantirLayout(); });
+    }
+  }
+
+  _layoutLeitura() {
+    const p = $('#principal'), com = !!this.assistente?.visivel;
+    p.classList.toggle('modo-abas', !com);
+    p.classList.toggle('modo-lado', com);
+    p.classList.toggle('ver-pdf', !com);
+    p.classList.add('pdf-esquerda');
+    const f = this.cfg.leitura_painel || 0.4;
+    $('#lado-codigo').style.flex = `${f} 1 0`;
+    $('#lado-pdf').style.flex = `${1 - f} 1 0`;
+    const chave = 'leitura' + (com ? '+agente' : '');
+    if (chave !== this._layoutDesenhado) {
+      this._layoutDesenhado = chave;
+      requestAnimationFrame(() => this.visor?.garantirLayout());
     }
   }
 
@@ -981,6 +1022,7 @@ class App {
 
   // ------------------------------------------------------------------ sessão
   async salvarSessao() {
+    if (this.leitura) { await leitura.salvarPosicao(this); return; }
     if (!this.projeto) return;
     await this._tempoEnviar();
     const pdf = { ...this.visor.posicoes };
@@ -1124,6 +1166,11 @@ class App {
     this._divisor($('#divisor-pdf'), (x) => {
       const r = $('#principal').getBoundingClientRect();
       let p = (x - r.left) / r.width;   // r: área principal
+      if (this.leitura) {               // leitura: PDF à esquerda, painel do agente à direita
+        this.cfg.leitura_painel = Math.max(0.18, Math.min(0.82, 1 - p));
+        this.aplicarLayout();
+        return;
+      }
       if (this.cfg.pdf_lado === 'esquerda') p = 1 - p;
       this.proporcao = Math.max(0.18, Math.min(0.82, p));
       this.aplicarLayout();
@@ -1172,6 +1219,7 @@ class App {
         document.body.style.cursor = '';
         removeEventListener('mousemove', mv);
         removeEventListener('mouseup', up);
+        if (this.leitura) rpc('config', { valores: { leitura_painel: this.cfg.leitura_painel } }).catch(() => {});
         this.salvarSessaoDepois();
       };
       addEventListener('mousemove', mv);
@@ -1183,7 +1231,7 @@ class App {
     const ctrl = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (e.key === 'Escape' && modalAberto()) { cancelarModal(); e.preventDefault(); return; }
-    if (e.key === 'Escape' && this.inicioVisivel && this.projeto && !$('#paleta').classList.contains('aberta')) { this.mostrarInicio(false); e.preventDefault(); return; }
+    if (e.key === 'Escape' && this.inicioVisivel && (this.projeto || this.leitura) && !$('#paleta').classList.contains('aberta')) { this.mostrarInicio(false); e.preventDefault(); return; }
     if (modalAberto()) {
       if (ctrl && k === ',') { e.preventDefault(); }
       return;
@@ -1191,6 +1239,16 @@ class App {
     const pare = () => { e.preventDefault(); e.stopPropagation(); };
     if (e.key === 'F11') { pare(); rpc('janela', { acao: 'tela_cheia' }).catch(() => {}); return; }
     if (!ctrl) return;
+    if (this.leitura && !this.inicioVisivel && !e.altKey) {
+      if (k === 's' && !e.shiftKey) { pare(); this.revisao.salvarPdf(); return; }
+      if (k === 'k' && !e.shiftKey) {
+        pare();
+        if (this.assistente.visivel && document.activeElement !== $('#as-texto')) $('#as-texto').focus();
+        else this.assistente.alternar();
+        return;
+      }
+      if (['p', 'b', 'w', '1', '2', '3', 'enter', 'tab', 'pagedown', 'pageup'].includes(k) || (e.shiftKey && ['f', 'e', 'm', 'o'].includes(k))) { pare(); return; }
+    }
     if (k === 's' && !e.shiftKey) { pare(); this.salvar(); }
     else if (k === 'enter' && !this.editor.view.hasFocus) { pare(); this.compilar(); }
     else if (k === 'p' && !e.shiftKey && this.projeto) { pare(); paineis.abrirRapido(this); }
@@ -1249,7 +1307,7 @@ class App {
       this.atualizarDadosCompletar();
     });
     ouvir('externo', (ev) => this._mudouFora(ev));
-    ouvir('abrir', (ev) => ev && this.abrirProjeto(ev.projeto, ev.arquivo));
+    ouvir('abrir', (ev) => ev && (ev.leitura ? leitura.abrir(this, { caminho: ev.leitura }) : this.abrirProjeto(ev.projeto, ev.arquivo)));
     ouvir('tema_sistema', (t) => { this.temaSistema = t; this.aplicarTema(); });
     ouvir('dependencias', () => {});
     ouvir('pedido_fechar', () => this._pedidoFechar());

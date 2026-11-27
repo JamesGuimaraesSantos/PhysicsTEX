@@ -123,6 +123,11 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
   - **nota** (post-it: o comentário aparece ao clicar).
 
   Dá para apagar cada marca e desfazer (Ctrl+Z). Quem não usa a revisão pode desligá-la em Configurações → PDF. A revisão é uma segunda aba de PDF, cor de âmbar, que ocupa a tela toda; o botão de lado a lado a divide com o código. Terminada a leitura, **Clicável** faz um clique na revisão levar ao trecho no código (antes disso o clique não faz nada). **Salvar PDF** grava `main - revisão.pdf` com anotações de PDF de verdade, que qualquer leitor mostra e deixa apagar. No fim vai uma página **Anotações da revisão** com tudo, página por página: modelos de IA e buscas de texto nem sempre leem post-its, mas leem essa página.
+- **Ler um PDF e tirar dúvidas com um agente de IA (modo leitura):** na tela inicial, **Ler um PDF** (ou arraste o PDF para ela, ou `physicstex artigo.pdf` no terminal) abre qualquer PDF, um artigo ou um livro, numa tela só com ele e as ferramentas da revisão. Leia marcando o que não entendeu: o **marca-texto** quer dizer *explique este trecho*, e uma **nota** leva a sua pergunta. Depois, **Perguntar ao …** mostra as marcas, você escolhe as que vão, e o agente (Claude, Antigravity ou Codex) responde no painel ao lado do PDF.
+  - Cada marca vai com o texto do PDF e um **recorte em imagem**, porque o texto extraído de um PDF embaralha as fórmulas; o agente também lê o PDF inteiro, para entender "pela eq. (2.14)…" ou a notação definida antes. Ele **só lê**: não cria nem muda arquivo nenhum.
+  - **A resposta fica na marca:** um selo na margem (M1, M2…) abre a resposta num balão logo embaixo do trecho, com as **fórmulas desenhadas**. **Perguntar mais** continua a conversa sobre aquela marca, e um M3 citado numa resposta leva até ela.
+  - **Tudo fica guardado sozinho**, pelo conteúdo do arquivo: reabrir o mesmo PDF, mesmo renomeado ou movido, traz as marcas, as respostas e a página onde você parou. As leituras aparecem na tela inicial junto com os projetos.
+  - **Salvar PDF** (ou Ctrl+S) grava `artigo — anotado.pdf` ao lado do original, que nunca é alterado: as marcas viram anotações de PDF, e uma página final **Anotações e respostas** traz cada pergunta com a resposta (as fórmulas saem como fórmulas). Dá para salvar sem perguntar nada.
 - **Barra do PDF no topo:** zoom, **duas páginas lado a lado**, PDF escuro (um clique liga, outro desliga) e **Página [ ] de N**, onde você digita a página e aperta Enter (**Ctrl+G**).
 - **PDF pelo teclado:** clique nele e use ↑ ↓, PageUp/PageDown, Home/End; ← e → pulam de página.
 - **Comandos por tipo de física.** Na barra de cima, antes de **∑ Comandos**, você escolhe o tipo do projeto: **Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística ou Teoria Quântica de Campos**. São 131 comandos prontos, de Euler–Lagrange e Christoffel a Schrödinger, partição de Boltzmann e Yang–Mills. Cada projeto lembra o seu tipo, adivinhado pelo nome na primeira vez. Depois de um traço vêm os comuns a todos: equação com `\label` ou sem número, `align`, figura, tabela, matriz… Um clique insere no cursor, e texto selecionado entra no lugar certo. As setas percorrem a lista, e a quebra de linha mostra tudo. Dá para criar tipos e comandos, editar, remover, reordenar e **restaurar os padrões** sem perder os seus.
@@ -132,7 +137,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
 - **Autocompletar com Tab:** comandos (inclusive os seus `\newcommand`), ambientes com o `\end` automático, rótulos em `\ref`/`\eqref` (mostrando a fórmula), citações em `\cite` (com título e autor do `.bib`), arquivos e pacotes.
 - **Tela limpa, um botão por função:** a janela abre maximizada, com uma barra de título fina na cor do tema (arraste para mover, duplo clique para maximizar). Logo abaixo fica uma faixa horizontal de ícones (início, arquivos, problemas, projetos, compilar, configurações), longe da árvore de arquivos e das barras de rolagem. O botão redondo com a seta, antes do minimizar, mostra e oculta essa faixa. O tipo de física e o **∑ Comandos** só aparecem com um projeto aberto.
 - **Tutorial guiado pelo gato** na primeira vez: um projeto de exemplo (só para olhar), a tela apagada menos o botão explicado, e o gato falando num balão e apontando. Pode ser visto de novo em Configurações → Sobre.
-- **Tela inicial** com os projetos (capa do PDF de cada um), "continuar de onde parei", busca e atalhos (**Ctrl+Shift+H**).
+- **Tela inicial** com os projetos e as leituras (capa do PDF de cada um), "continuar de onde parei", busca e atalhos (**Ctrl+Shift+H**).
 - **15 temas, cada um com a sua paleta de código:** Grafite, Lousa, Meia-noite, Nord, Dracula, Gruvbox, Catppuccin, Tokyo Night, Solarized e Rosé Pine (escuros), além de Claro, Papel, Catppuccin Latte, Gruvbox Claro e Solarized Claro. Também há modo "sistema".
 - **Visuais personalizados:** escolha a cor de cada tipo de código (comandos, ambientes, matemática, rótulos, títulos, comentários, números, símbolos, chaves, texto e fundo) num seletor de cores em **quadrado**, **triângulo** ou **disco**, arrastando para variar o tom, com prévia ao vivo. Ao salvar, dê um nome (vem sugerido "Visual personalizado #1", #2…) e diga se ele é **escuro** ou **claro**: ele entra na lista daquele modo. Dá para ter vários; cada cartão tem um lápis para editar e uma lixeira para apagar.
 - **Personalização:**
@@ -165,6 +170,8 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
 
 ![Revisão: cópia fixa do PDF com caneta, marca-texto, texto e nota](docs/captura-revisao.png)
 
+![Modo leitura: o PDF com as marcas M1 e M2, a resposta da M1 num balão e o painel do agente ao lado](docs/captura-leitura.png)
+
 ![Lado a lado, no tema Catppuccin Latte com o PDF em sépia](docs/captura-clara.png)
 
 ![Tela inicial com os projetos](docs/captura-inicio.png)
@@ -193,7 +200,8 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
 | Voltar depois de seguir um link do PDF | Alt+← |
 | Copiar texto do PDF | arrastar + Ctrl+C |
 | Sugestões do corretor | botão direito na palavra sublinhada |
-| Pedir ao agente de IA (painel embaixo do código) | Ctrl+K |
+| Pedir ao agente de IA (painel embaixo do código; na leitura, ao lado do PDF) | Ctrl+K |
+| Na leitura: salvar o PDF anotado | Ctrl+S |
 | Fechar aba · próxima aba | Ctrl+W · Ctrl+Tab |
 | Aceitar sugestão | Tab |
 | Comentar linhas | Ctrl+/ |
@@ -209,7 +217,7 @@ A intenção do PhysicsTEX é ser minimalista: o criador queria deixar na tela s
 
 ## Como funciona
 
-A janela é GTK 4 com um WebKitGTK dentro (como o Code OSS faz com o Electron, só que bem mais leve). A interface (HTML/CSS/JS, sem framework) é servida por um esquema interno `physicstex://`, então nada abre porta de rede. O núcleo em Python (`physicstex/`) cuida dos projetos, dos arquivos, da compilação (`latexmk`), da leitura do `.log` e do SyncTeX. O corretor ortográfico usa a libenchant (a mesma que o WebKitGTK usa) num processo separado. O painel do Claude roda o Claude Code sem tela (`claude -p --output-format stream-json`) na pasta do projeto, só com as ferramentas de arquivo, e repassa à página o que ele faz. O editor é o [CodeMirror 6](https://codemirror.net) e o PDF é desenhado pelo [pdf.js](https://mozilla.github.io/pdf.js/). Os dois vêm prontos em `web/vendor/`, junto com as fontes JetBrains Mono e Inter.
+A janela é GTK 4 com um WebKitGTK dentro (como o Code OSS faz com o Electron, só que bem mais leve). A interface (HTML/CSS/JS, sem framework) é servida por um esquema interno `physicstex://`, então nada abre porta de rede. O núcleo em Python (`physicstex/`) cuida dos projetos, dos arquivos, da compilação (`latexmk`), da leitura do `.log` e do SyncTeX. O corretor ortográfico usa a libenchant (a mesma que o WebKitGTK usa) num processo separado. O painel do Claude roda o Claude Code sem tela (`claude -p --output-format stream-json`) na pasta do projeto, só com as ferramentas de arquivo, e repassa à página o que ele faz. O editor é o [CodeMirror 6](https://codemirror.net), o PDF é desenhado pelo [pdf.js](https://mozilla.github.io/pdf.js/) e as fórmulas das respostas na leitura pelo [KaTeX](https://katex.org). Os três vêm prontos em `web/vendor/`, junto com as fontes JetBrains Mono e Inter. No modo leitura, cada PDF lido ganha uma pasta em `~/.config/physicstex/leituras/`, com o nome tirado do conteúdo do arquivo; é nela que o agente trabalha, só lendo.
 
 ```
 physicstex.py         entrada (verifica bibliotecas, abre a janela)

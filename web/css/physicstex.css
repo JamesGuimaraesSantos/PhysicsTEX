@@ -346,7 +346,7 @@ kbd { font: 11px 'JetBrains Mono', monospace; padding: 1px 5px; border-radius: 4
 #area { flex: 1; display: flex; min-height: 0; min-width: 0; position: relative; }
 #lado-codigo { display: flex; flex-direction: column; min-width: 0; flex: 1 1 50%; position: relative; }
 #lado-pdf { display: flex; flex-direction: column; min-width: 0; flex: 1 1 50%; position: relative; background: var(--fundo-pdf); }
-#principal.pdf-esquerda #lado-pdf { order: -1; }
+#principal.pdf-esquerda #lado-pdf { order: -2; }        /* antes do divisor (-1), que fica antes do código (0) */
 #principal.pdf-esquerda #divisor-pdf { order: -1; }
 #principal.modo-abas #divisor-pdf { display: none; }
 #principal.modo-abas:not(.ver-pdf) #lado-pdf { display: none; }
@@ -577,7 +577,7 @@ img.logo { display: block; }
               radial-gradient(40% 50% at 85% 10%, color-mix(in srgb, var(--sx-ambiente) 12%, transparent), transparent 70%); }
 .ini-fundo span { position: absolute; font: italic 26px/1 'DejaVu Serif', 'Liberation Serif', Georgia, serif; color: var(--texto); opacity: .045; white-space: nowrap; }
 .ini-conteudo { position: relative; width: min(1120px, 92%); margin: 0 auto; padding: 56px 0 48px; }
-.ini-topo { display: flex; align-items: center; gap: 22px; }
+.ini-topo { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; row-gap: 18px; }   /* janela estreita: os botões descem */
 .ini-topo .logo { width: 96px; height: 96px; filter: drop-shadow(0 12px 28px rgba(0, 0, 0, .35)); }
 .ini-topo h1 { margin: 0; font-size: 44px; font-weight: 700; letter-spacing: -.03em; }
 .ini-topo h1 b { color: var(--destaque); font-weight: 700; }
@@ -1421,3 +1421,75 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .prob-agente button { justify-content: center; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rc-agentes { margin-top: 12px; }
 .as-texto .as-link { padding: 0 6px; font-size: .95em; vertical-align: 1px; }
+
+
+/* ---------------------------------------------------------------- modo leitura (3.4): o PDF sozinho, sem projeto */
+/* só o PDF com a barra da revisão; o painel do agente, quando aberto, fica à direita do PDF */
+#app.modo-leitura { --l-painel: 0px; }
+#app.modo-leitura #painel, #app.modo-leitura #barra-comandos, #app.modo-leitura #abas, #app.modo-leitura #editor-area { display: none; }
+#app.modo-leitura #principal { grid-column: 1 / -1; }
+#app.modo-leitura [data-painel], #app.modo-leitura #bt-compilar { display: none; }
+#app.modo-leitura #assistente { flex: 1 1 auto; max-height: none; border-top: 0; }
+#app.modo-leitura #assistente .as-topo { padding-top: 8px; }
+#app.modo-leitura #bt-rev-claude, #app.modo-leitura #bt-rev-clicavel { display: none; }
+#app:not(.modo-leitura) #bt-rev-perguntar { display: none; }
+#app.modo-leitura #lado-pdf.modo-revisao .pagina { box-shadow: var(--sombra-pagina); }   /* sem o contorno âmbar da revisão */
+#bt-rev-perguntar { color: var(--texto); }
+#bt-rev-perguntar .ic { color: var(--destaque); }
+#bt-rev-perguntar.ligado { background: var(--destaque-suave); }
+#bt-rev-perguntar.ligado:hover { background: color-mix(in srgb, var(--destaque) 26%, transparent); }
+
+/* selo de cada marca (M3): vazado = sem resposta; cheio = respondida; pulsando = esperando o agente */
+.rev-selo-marca { position: absolute; z-index: 4; pointer-events: auto; transform: translateY(-50%);
+  min-width: 24px; height: 18px; padding: 0 6px; border-radius: 9px; font: 650 10.5px/18px 'Inter', system-ui, sans-serif; letter-spacing: .02em;
+  color: #6b4b00; background: #fff; box-shadow: 0 0 0 1.5px var(--rev), 0 1px 4px rgba(0, 0, 0, .22); white-space: nowrap;
+  transition: transform .12s, filter .12s, background .2s; }
+.rev-selo-marca:hover { transform: translateY(-50%) scale(1.1); filter: brightness(1.05); }
+.rev-selo-marca.respondida { background: var(--destaque); color: var(--destaque-texto); box-shadow: 0 0 0 1.5px #fff, 0 1px 5px rgba(0, 0, 0, .3); }
+.rev-selo-marca.respondida::after { content: ' ✓'; }
+.rev-selo-marca.aberto { transform: translateY(-50%) scale(1.1); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--destaque), 0 2px 8px rgba(0, 0, 0, .3); }
+.rev-selo-marca.esperando { animation: selo-esperando 1.1s ease-in-out infinite; }
+@keyframes selo-esperando { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--rev) 45%, transparent), 0 1px 4px rgba(0, 0, 0, .22); } }
+#lado-pdf.pdf-escuro .rev-selo-marca:not(.respondida) { background: #262626; color: #ffd36b; }
+.rev-selo-marca.na-nota { transform: translate(-30%, -60%); }
+.rev-selo-marca.na-nota:hover, .rev-selo-marca.na-nota.aberto { transform: translate(-30%, -60%) scale(1.1); }
+
+/* balão da resposta, logo embaixo da marca */
+.rev-popup.rev-resposta { width: 430px; max-width: 72vw; margin-top: 8px; padding: 10px 12px 10px; background: var(--fundo-2); color: var(--texto-2);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .38), inset 0 0 0 1px var(--borda-2); user-select: text; -webkit-user-select: text; font-size: 13px; }
+.rr-cab { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--texto-3); font-weight: 600; margin-bottom: 6px; }
+.rr-cab .esp { flex: 1; }
+.rr-rotulo { padding: 1px 7px; border-radius: 8px; background: var(--destaque); color: var(--destaque-texto); font-size: 11px; }
+.rr-cab .bt-mini { width: 24px; height: 24px; }
+.rr-pergunta { font-size: 12.5px; color: var(--texto-3); line-height: 1.45; padding: 0 0 8px; margin-bottom: 8px; border-bottom: 1px solid var(--borda); }
+.rr-texto { max-height: min(46vh, 440px); overflow-y: auto; padding-right: 4px; color: var(--texto); line-height: 1.6; overscroll-behavior: contain; }
+.rev-resposta .rev-popup-pe { margin-top: 8px; }
+.rev-resposta .rev-popup-pe .bt-mini { color: var(--texto-3); }
+.rev-resposta .rev-popup-pe .bt-mini:hover { color: var(--erro); background: var(--hover); }
+.rev-resposta .rev-popup-pe .botao { height: 30px; padding: 0 12px; background: var(--hover); color: var(--texto); border-color: var(--borda-2); }
+.rev-resposta .rev-popup-pe .botao:hover { background: var(--ativo); }
+.rev-resposta .rev-popup-pe .botao .ic { width: 15px; height: 15px; color: var(--destaque); }
+
+#rev-barra.compacta .rev-ferramentas .rev-ferr span { display: none; }
+#rev-barra.compacta .rev-ferramentas .rev-ferr { padding: 0 8px; }
+#rev-barra.compacta2 .rev-selo span { display: none; }
+
+/* fórmulas das respostas (KaTeX) */
+.as-texto .katex { font-size: 1.1em; }
+.as-texto .katex-display { margin: .45em 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+
+/* "M3" numa resposta: leva à marca no PDF */
+.as-marca { display: inline-block; padding: 0 6px; margin: 0 1px; border-radius: 7px; font-size: .9em; font-weight: 650; line-height: 1.45;
+  background: var(--destaque-suave); color: var(--texto); vertical-align: 1px; transition: background .12s; }
+.as-marca:hover { background: color-mix(in srgb, var(--destaque) 34%, transparent); }
+
+/* tela inicial: leituras (selo PDF na capa) e o arraste de um PDF */
+.cartao-leitura .capa, .continuar-leitura .capa { position: relative; }
+.selo-pdf { position: absolute; left: 8px; bottom: 8px; padding: 2px 7px; border-radius: 6px; font: 700 10.5px/1.4 'Inter', sans-serif; letter-spacing: .06em;
+  background: #e5484d; color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
+#inicio.soltar-pdf::after { content: 'Solte o PDF para ler'; position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
+  font-size: 24px; font-weight: 650; color: var(--texto); background: color-mix(in srgb, var(--fundo) 78%, transparent);
+  border: 3px dashed var(--destaque); border-radius: 18px; margin: 12px; pointer-events: none; }
+
+/* janela "Perguntar ao …": o recorte um pouco maior (é a fórmula que importa) */
+.rl .rc-cartao { grid-template-columns: auto minmax(0, 340px) 1fr; }

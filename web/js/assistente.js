@@ -17,8 +17,9 @@ const MODELOS_CLAUDE = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 
 // Markdown mínimo das respostas: parágrafos, listas, `código`, blocos ```, **negrito**, *itálico*, títulos, [links](…).
 // Um link para um arquivo do projeto ([main.tex](file:///…/main.tex), como o Antigravity e o Codex escrevem) vira o nome
 // clicável, que abre o arquivo; os outros links ficam só com o texto.
-let raizProjeto = '';
+let raizProjeto = '', semArquivos = false;
 function link(_, texto, alvo) {
+  if (semArquivos) return texto;
   let c = alvo.replace(/^&lt;|&gt;$/g, '').replace(/^file:\/\//, '');
   try { c = decodeURIComponent(c); } catch (e) { /* fica como veio */ }
   const linha = /[#:]L?(\d+)(?:-L?\d+)?$/.exec(c);
@@ -30,9 +31,27 @@ function link(_, texto, alvo) {
   }
   return texto;
 }
-function markdown(texto) {
-  const blocos = [];
+// Fórmulas ($…$, $$…$$, \(…\), \[…\]) desenhadas pelo KaTeX: só no modo leitura (no projeto, o $…$ da resposta
+// costuma ser código para colar no .tex). Os comandos do pacote physics mais usados viram macros.
+const FORMULA = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$\w])\$(?![\s$])([^$\n]+?)(?<![\s\\])\$(?!\d)/g;
+const MACROS = {
+  '\\abs': '\\left\\lvert #1\\right\\rvert', '\\norm': '\\left\\lVert #1\\right\\rVert', '\\expval': '\\left\\langle #1\\right\\rangle',
+  '\\comm': '\\left[#1,#2\\right]', '\\acomm': '\\left\\{#1,#2\\right\\}', '\\dv': '\\frac{\\mathrm{d}#1}{\\mathrm{d}#2}',
+  '\\pdv': '\\frac{\\partial #1}{\\partial #2}', '\\dd': '\\mathrm{d}', '\\order': '\\mathcal{O}\\left(#1\\right)',
+  '\\tr': '\\operatorname{tr}', '\\Tr': '\\operatorname{Tr}', '\\vb': '\\mathbf{#1}', '\\grad': '\\nabla', '\\curl': '\\nabla\\times',
+};
+function formula(src, display) {
+  try { return window.katex.renderToString(src, { displayMode: display, throwOnError: false, output: 'html', strict: 'ignore', trust: false, macros: { ...MACROS } }); }
+  catch (e) { return `<code>${esc(src)}</code>`; }
+}
+
+export function markdown(texto, { matematica = false } = {}) {
+  const blocos = [], formulas = [];
   let t = String(texto || '').replace(/```[^\n]*\n([\s\S]*?)(```|$)/g, (_, cod) => { blocos.push(cod.replace(/\n$/, '')); return `\u0000${blocos.length - 1}\u0000`; });
+  if (matematica && window.katex) {
+    t = t.replace(FORMULA, (m, a, b, c, d) => { formulas.push([a ?? b ?? c ?? d, a != null || b != null]); return `\u0001${formulas.length - 1}\u0001`; });
+  }
+  t = t.replace(/^(#{1,4}[ \t]+.*)$/gm, '\n$1\n');        // título colado no parágrafo ("### M3\nresposta") vira um bloco só dele
   const inline = (s) => esc(s)
     .replace(/\[([^\]\n]+)\]\((&lt;.*?&gt;|[^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)/g, link)
     .replace(/`([^`\n]+)`/g, '<code>$1</code>')
@@ -52,7 +71,16 @@ function markdown(texto) {
     if (h && linhas.length === 1) { html.push(`<p><b>${inline(h[1])}</b></p>`); continue; }
     html.push(`<p>${linhas.map((l) => l.replace(/\u0000(\d+)\u0000/g, (_, i) => `</p><pre><code>${esc(blocos[+i])}</code></pre><p>`)).map((l) => (l.includes('<pre>') ? l : inline(l))).join('<br>')}</p>`);
   }
-  return html.join('').replace(/<p><\/p>/g, '');
+  const saida = html.join('').replace(/<p><\/p>/g, '');
+  // fórmula em destaque já é um bloco: as quebras de linha em volta dela sobrariam como linhas em branco
+  return formulas.length ? saida.replace(/(<br>)?\u0001(\d+)\u0001(<br>)?/g, (_, a, i, b) => (formulas[+i][1] ? formula(...formulas[+i]) : (a || '') + formula(...formulas[+i]) + (b || ''))) : saida;
+}
+
+// Modo leitura: cada "M3" de uma resposta (fora de código) vira um botão que leva à marca no PDF
+export function linkMarcas(html, rotulos) {
+  if (!rotulos?.size) return html;
+  return html.replace(/(<pre[\s\S]*?<\/pre>)|(<[^>]+>)|([^<]+)/g, (m, pre, tag, txt) => pre || tag
+    || txt.replace(/\bM(\d{1,4})\b/g, (r) => (rotulos.has(r) ? `<button class="as-marca" data-marca="${r}" title="Mostrar a marca ${r} no PDF">${r}</button>` : r)));
 }
 
 const PASSO_ICONE = { Lendo: 'arquivos', Editando: 'lapis', Criando: 'novoArquivo', 'Procurando arquivos': 'busca', Buscando: 'busca',
@@ -100,6 +128,8 @@ export class Assistente {
     this.conversa.addEventListener('click', (e) => {
       const b = e.target.closest('[data-arquivo]');
       if (b) this.app.abrirArquivo(b.dataset.arquivo, { previa: false, focar: true, linha: +b.dataset.linha || 1 });
+      const mk = e.target.closest('[data-marca]');
+      if (mk) this.app.irParaMarca?.(mk.dataset.marca);
       const ac = e.target.closest('[data-acao]');
       if (ac?.dataset.acao === 'entrar') this.entrar();
       if (ac?.dataset.acao === 'verificar') this.carregar(true);
@@ -150,7 +180,7 @@ export class Assistente {
     const a = AGENTES[this.agente];
     $('#as-agente').innerHTML = `${icone(a.icone)}<span>${a.nome}</span>${icone('setaBaixo', 'seta')}`;
     $('#as-agente').title = `Trocar de agente (agora: ${a.nome}, ${a.empresa})`;
-    this.entrada.placeholder = `Peça ao ${a.nome}… (Enter envia, Esc fecha)`;
+    this.entrada.placeholder = this.app.leitura ? `Pergunte ao ${a.nome} sobre o PDF… (Enter envia, Esc fecha)` : `Peça ao ${a.nome}… (Enter envia, Esc fecha)`;
     this.raiz.dataset.agente = this.agente;
     $('#bt-assistente').title = `Agentes de IA: ${a.nome} (Ctrl+K abre o painel)`;
     this._desenharModelo();
@@ -164,16 +194,20 @@ export class Assistente {
 
   // ------------------------------------------------------------ abrir e fechar
   alternar(mostrar = !this.visivel) {
-    if (mostrar && this.app.layout === 'abas' && this.app.verPdf) this.app.mostrarCodigo();
+    const lendo = !!this.app.leitura;
+    if (mostrar && !lendo && this.app.layout === 'abas' && this.app.verPdf) this.app.mostrarCodigo();
     this.visivel = mostrar;
     this.raiz.classList.toggle('oculto', !mostrar);
     $('#bt-assistente').classList.toggle('ligado', mostrar);
+    $('#bt-rev-perguntar')?.classList.toggle('ligado', mostrar && lendo);
+    if (lendo) this.app.aplicarLayout();          // na leitura, o painel fica ao lado do PDF
     if (mostrar) {
       this._desenharTopo();
       this.carregar();
       this.atualizarContexto();
       requestAnimationFrame(() => { this.entrada.focus(); this._fundo(); });
-    } else this.app.editor.focar();
+    } else if (lendo) this.app.visor.focar();
+    else this.app.editor.focar();
   }
 
   // estado do agente (instalado? logado?) e a conversa guardada deste projeto
@@ -201,11 +235,16 @@ export class Assistente {
       this._msgEu(m.pedido, '');
       const r = this._msgAgente(m.agente, m.agente !== anterior);
       anterior = m.agente;
-      r.texto.innerHTML = markdown(m.resposta || '');
+      r.texto.innerHTML = this._html(m.resposta || '');
       this._rodape(r, m);
     }
     this._ultimo = anterior;
-    if (!(e.mensagens || []).length) {
+    if (!(e.mensagens || []).length && this.app.leitura) {
+      this.conversa.append(el(`<div class="as-dica">Pergunte ao ${a.nome} sobre o PDF. Ele lê o documento inteiro, mas não muda nada.
+        Para perguntar sobre trechos, marque-os (marca-texto = <i>explique isto</i>; nota = a sua pergunta) e use
+        <b>Perguntar ao ${a.nome}</b> na barra: cada resposta fica guardada na marca. A página que você está lendo e o
+        texto selecionado no PDF vão junto.</div>`));
+    } else if (!(e.mensagens || []).length) {
       this.conversa.append(el(`<div class="as-dica">Peça ao ${a.nome} mudanças nos arquivos do projeto, como no terminal. O arquivo aberto, a linha do cursor e o
         trecho selecionado (no código ou no PDF) vão junto. Exemplos: <i>corrija a gramática do parágrafo selecionado</i>,
         <i>transforme esta lista em uma tabela</i>, <i>crie a seção de conclusão a partir do capítulo 2</i>.</div>`));
@@ -266,6 +305,7 @@ export class Assistente {
 
   // ------------------------------------------------------------ contexto: o que vai junto com o pedido
   _contexto() {
+    if (this.app.leitura) return this._contextoLeitura();
     const ed = this.app.editor, c = ed.atual, partes = [], chip = [];
     const d = c && ed.doc(c);
     if (d?.tipo === 'texto') {
@@ -285,6 +325,26 @@ export class Assistente {
     return { texto: partes.length ? '[Contexto enviado pelo PhysicsTEX]\n' + partes.join('\n') : '', chip: chip.join(' · ') };
   }
 
+  // modo leitura: a página que a pessoa está lendo e o trecho selecionado no PDF
+  _contextoLeitura() {
+    const v = this.app.visor, partes = [], chip = [];
+    if (v.paginas.length) {
+      const pg = v.paginaAtual() + 1;
+      partes.push(`A pessoa está lendo "${this.app.leitura.nome}" (documento.pdf nesta pasta), na página ${pg} de ${v.paginas.length}.`);
+      chip.push(`página ${pg}`);
+    }
+    const sel = this._trechoPdf || v.selecionado?.();
+    if (sel) { partes.push(`Trecho selecionado no PDF:\n"""\n${sel.slice(0, 4000)}\n"""`); chip.push('trecho selecionado'); }
+    return { texto: partes.length ? '[Contexto enviado pelo PhysicsTEX]\n' + partes.join('\n') : '', chip: chip.join(' · ') };
+  }
+
+  // "Perguntar ao … sobre isto" (botão direito num texto selecionado do PDF): o trecho fica guardado até o envio
+  perguntarSobre(trecho) {
+    this._trechoPdf = trecho;
+    if (!this.visivel) this.alternar(true);
+    else { this.atualizarContexto(); this.entrada.focus(); }
+  }
+
   atualizarContexto() {
     if (!this.visivel) return;
     const { chip } = this._contexto();
@@ -298,6 +358,7 @@ export class Assistente {
     if (!this.estado?.logado || this.estado.agente !== this.agente) { await this.carregar(); if (!this.estado?.logado) return; }
     if (this.app.editor.sujos().length) await this.app.salvar({ compilar: false });   // o agente edita o que está no disco
     const ctx = this._contexto();
+    this._trechoPdf = null;
     this.entrada.value = '';
     this._altura();
     this._comecar(pedido, ctx.chip);
@@ -311,15 +372,15 @@ export class Assistente {
 
   // pedido montado por outra parte do app (ex.: "Corrigir com…" da revisão, "Resolver com…" dos erros): o balão mostra
   // `pedido`, o agente recebe `contexto` + `pedido`, e `aoTerminar(fim)` recebe o resultado
-  async pedir({ pedido, contexto = '', chip = '', aoTerminar = null }) {
+  async pedir({ pedido, contexto = '', chip = '', aoTerminar = null, imagens = [] }) {
     if (this.rodando) { avisar(`O ${this.nomeDe(this._rodandoCom)} ainda está trabalhando no pedido anterior.`, 'aviso'); return false; }
-    this.alternar(true);
+    if (!this.visivel) this.alternar(true);
     await this.carregar();
-    if (!this.estado?.logado) { avisar(`O ${this.nome} não está pronto: veja o painel embaixo do código (ou troque de agente) e tente de novo.`, 'aviso', { tempo: 6000 }); return false; }
+    if (!this.estado?.logado) { avisar(`O ${this.nome} não está pronto: veja o painel ${this.app.leitura ? 'ao lado do PDF' : 'embaixo do código'} (ou troque de agente) e tente de novo.`, 'aviso', { tempo: 6000 }); return false; }
     if (this.app.editor.sujos().length) await this.app.salvar({ compilar: false });
     this._comecar(pedido, chip);
     this._aoTerminar = aoTerminar;
-    try { await rpc('assistente_enviar', { pedido, contexto, agente: this.agente }); } catch (e) { this._erro(e.message); this._rodando(false); this._aoTerminar = null; return false; }
+    try { await rpc('assistente_enviar', { pedido, contexto, agente: this.agente, imagens }); } catch (e) { this._erro(e.message); this._rodando(false); this._aoTerminar = null; return false; }
     return true;
   }
 
@@ -344,7 +405,7 @@ export class Assistente {
     b.classList.toggle('parar', sim);
     this.app.editor.travar(sim);
     if (sim) this.mexidos.clear();
-    else this.app.editor.focar();
+    else if (!this.app.leitura) this.app.editor.focar();
   }
 
   mexeuEm(c) { return this.rodando || Date.now() - (this.mexidos.get(c) || 0) < 10000; }
@@ -393,20 +454,26 @@ export class Assistente {
     }
   }
 
-  _raiz() { raizProjeto = (this.app.projeto?.caminho || '').replace(/\/$/, ''); }
+  _raiz() { raizProjeto = (this.app.projeto?.caminho || '').replace(/\/$/, ''); semArquivos = !!this.app.leitura; }
+
+  // markdown da resposta; na leitura, "M3" leva à marca
+  _html(texto) {
+    const h = markdown(texto, { matematica: !!this.app.leitura });
+    return this.app.leitura ? linkMarcas(h, new Set(this.app.revisao.itens.map((x) => x.rotulo).filter(Boolean))) : h;
+  }
 
   _agendarTexto(r) {
     if (r.raf) return;
-    r.raf = requestAnimationFrame(() => { r.raf = null; r.texto.innerHTML = markdown(r.bruto); this._fundo(); });
+    r.raf = requestAnimationFrame(() => { r.raf = null; r.texto.innerHTML = this._html(r.bruto); this._fundo(); });
   }
 
   _fim(r, ev) {
     cancelAnimationFrame(r.raf);
     r.raf = null;
     if (ev.texto && !r.bruto.trim()) r.bruto = ev.texto;
-    r.texto.innerHTML = markdown(r.bruto);
+    r.texto.innerHTML = this._html(r.bruto);
     r.status.remove();
-    if (ev.negadas?.length) r.notas.append(el(`<div class="as-nota">O ${this.nomeDe(r.agente)} tentou usar ${esc(ev.negadas.join(', '))}, que o PhysicsTEX não permite (aqui ele só lê e edita arquivos do projeto).</div>`));
+    if (ev.negadas?.length) r.notas.append(el(`<div class="as-nota">O ${this.nomeDe(r.agente)} tentou usar ${esc(ev.negadas.join(', '))}, que o PhysicsTEX não permite (${ev.modo === 'leitura' ? 'no modo leitura ele só lê o PDF' : 'aqui ele só lê e edita arquivos do projeto'}).</div>`));
     if (ev.erro && !ev.parado) this._erro(ev.erro, r);
     if (ev.parado) r.notas.append(el('<div class="as-nota">Parado. O que ele já tinha mudado continua nos arquivos (Ctrl+Z desfaz).</div>'));
     this._rodape(r, ev);

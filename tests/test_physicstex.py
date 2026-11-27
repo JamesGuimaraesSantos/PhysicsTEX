@@ -3,6 +3,7 @@
 Usam pastas temporárias; nada toca em projetos reais. Os testes que compilam
 precisam de latexmk/pdflatex/synctex e são pulados se não estiverem instalados.
 """
+import atexit
 import json
 import os
 import shutil
@@ -17,6 +18,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AQUI))
 TMP = tempfile.mkdtemp(prefix='ptex-testes-')
+atexit.register(shutil.rmtree, TMP, True)     # config, cache e projetos dos testes não ficam em /tmp (no fim, depois dos temporizadores do núcleo)
 os.environ['PHYSICSTEX_CONFIG'] = os.path.join(TMP, 'config')
 os.environ['PHYSICSTEX_CACHE'] = os.path.join(TMP, 'cache')
 
@@ -26,6 +28,7 @@ from physicstex.eventos import Eventos  # noqa: E402
 from physicstex.nucleo import Nucleo  # noqa: E402
 
 TEM_TEX = all(shutil.which(p) for p in ('latexmk', 'pdflatex', 'synctex'))
+
 
 
 def projeto(arquivos):
@@ -675,6 +678,159 @@ class TesteTutorial(unittest.TestCase):
             n.rpc_criar('novo.tex')
         n.rpc_salvar([], compilar=None)                                     # salvar sem mudanças (só compilar) pode
         n.rpc_fechar_projeto()
+
+
+PDF_MINIMO = (b'%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n'
+              b'3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n')
+PNG_1X1 = ('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
+
+
+class TesteLeitura(unittest.TestCase):
+    """Modo leitura (3.4): um PDF qualquer, sem projeto, com marcas, perguntas e as respostas dos agentes."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(dir=TMP))
+        self.pdf = self.tmp / 'artigo.pdf'
+        self.pdf.write_bytes(PDF_MINIMO)
+
+    def test_identifica_pelo_conteudo(self):
+        from physicstex import leitura
+        r = leitura.abrir(self.pdf)
+        revisao.salvar_itens(r['pasta'], [{'id': 'n', 'tipo': 'nota', 'pagina': 0, 'x': 10, 'y': 200, 'texto': 'por quê?', 'rotulo': 'M1'}])
+        outro = self.tmp / 'sub' / 'renomeado.pdf'
+        outro.parent.mkdir()
+        shutil.copy(self.pdf, outro)
+        r2 = leitura.abrir(outro)                                  # renomeado e movido: as marcas voltam
+        self.assertEqual(r2['chave'], r['chave'])
+        self.assertEqual(r2['nome'], 'artigo')                     # o nome da primeira vez fica
+        self.assertEqual(r2['caminho'], str(outro.resolve()))      # o caminho é o mais recente
+        self.assertEqual(leitura.resumo(r['chave'])['marcas'], 1)
+        self.assertTrue((Path(r['pasta']) / 'documento.pdf').is_file())     # o que o agente lê
+        (self.tmp / 'falso.pdf').write_text('não sou PDF')
+        with self.assertRaises(ValueError):
+            leitura.abrir(self.tmp / 'falso.pdf')
+        with self.assertRaises(ValueError):
+            leitura.pasta('../../etc')
+
+    def test_itens_com_resposta(self):
+        itens = revisao.limpar_itens([
+            {'id': 'a', 'tipo': 'nota', 'pagina': 0, 'x': 1, 'y': 2, 'texto': 'q', 'rotulo': 'M3', 'estado': 'respondida',
+             'agente': 'codex', 'resposta': 'r', 'instrucao': 'i'},
+            {'id': 'b', 'tipo': 'nota', 'pagina': 0, 'x': 1, 'y': 2, 'texto': 'q', 'rotulo': 'X1', 'estado': 'outro', 'agente': 'gpt'},
+        ])
+        self.assertEqual({k: itens[0][k] for k in ('rotulo', 'estado', 'agente', 'resposta', 'instrucao')},
+                         {'rotulo': 'M3', 'estado': 'respondida', 'agente': 'codex', 'resposta': 'r', 'instrucao': 'i'})
+        self.assertFalse({'rotulo', 'estado', 'agente'} & set(itens[1]))
+
+    def test_recortes_e_destino(self):
+        from physicstex import leitura
+        r = leitura.abrir(self.pdf)
+        feitos = leitura.gravar_recortes(r['chave'], {'M1': 'data:image/png;base64,' + PNG_1X1, 'M2': 'bm90IHBuZw==', '../x': PNG_1X1})
+        self.assertEqual(feitos, ['marcas/M1.png'])
+        self.assertEqual(leitura.destino_exportar(r['chave']), self.tmp / 'artigo — anotado.pdf')
+        self.tmp.chmod(0o555)                                      # pasta do original sem escrita: vai para Documentos (ou a casa)
+        try:
+            self.assertNotEqual(leitura.destino_exportar(r['chave']).parent, self.tmp)
+        finally:
+            self.tmp.chmod(0o755)
+
+    def test_nucleo(self):
+        from physicstex import leitura
+        n = Nucleo()
+        self.assertEqual(Nucleo._alvo(str(self.pdf)), {'leitura': str(self.pdf.resolve())})
+        r = n.rpc_leitura_abrir(str(self.pdf))
+        self.assertTrue(r['revisao']['existe'])
+        self.assertIsNone(r['posicao'])
+        self.assertEqual(n.caminho_revisao(), leitura.pasta(r['chave']) / '.physicstex' / 'revisao' / 'original.pdf')
+        self.assertEqual(n._alvo_agente(), (leitura.pasta(r['chave']), 'leitura'))
+        n.rpc_revisao_anotacoes([{'id': 'm', 'tipo': 'marca', 'pagina': 0, 'quads': [[10, 10, 90, 20]], 'texto': 'x', 'rotulo': 'M1',
+                                  'resposta': 'ok', 'agente': 'claude', 'estado': 'respondida'},
+                                 {'id': 'n', 'tipo': 'nota', 'pagina': 0, 'x': 10, 'y': 200, 'texto': 'e isto?', 'rotulo': 'M2'}])
+        n.rpc_leitura_posicao({'topo': 420, 'zoom': 1.5})
+        lst = n.rpc_leituras()
+        self.assertEqual([(x['nome'], x['marcas'], x['respondidas']) for x in lst], [('artigo', 2, 1)])
+        self.assertEqual(n.rpc_iniciar()['leituras'][0]['chave'], r['chave'])
+        r2 = n.rpc_leitura_abrir_chave(r['chave'])
+        self.assertEqual(r2['posicao'], {'topo': 420.0, 'zoom': 1.5})
+        self.assertEqual(len(r2['revisao']['itens']), 2)
+        proj = projeto({'main.tex': '\\documentclass{article}\\begin{document}x\\end{document}\n'})
+        n.rpc_abrir_projeto(str(proj))                            # abrir um projeto sai da leitura
+        self.assertIsNone(n.leitura)
+        self.assertEqual(n._alvo_agente(), (proj.resolve(), 'projeto'))
+        n.rpc_leitura_esquecer(r['chave'])
+        self.assertEqual(n.rpc_leituras(), [])
+        self.assertFalse(leitura.pasta(r['chave']).exists())
+
+    def test_agentes_so_leem(self):
+        c = assistente.AGENTES['claude'].argumentos('claude', 'oi', None, '', False, 'leitura', ['marcas/M1.png'])[0]
+        self.assertEqual(c[c.index('--tools') + 1], 'Read,Glob,Grep')
+        self.assertIn('modo leitura', c[c.index('--append-system-prompt') + 1])
+        c = assistente.AGENTES['claude'].argumentos('claude', 'oi', None, '', False)[0]
+        self.assertEqual(c[c.index('--tools') + 1], 'Read,Edit,Write,Glob,Grep')
+        g = assistente.AGENTES['agy'].argumentos('agy', 'oi', None, '', False, 'leitura')[0]
+        self.assertIn('write_file(*)', json.loads(g[g.index('--settings') + 1])['permissions']['deny'])
+        self.assertIn('modo leitura', g[-1])
+        g = assistente.AGENTES['agy'].argumentos('agy', 'oi', None, '', False)[0]
+        self.assertNotIn('write_file(*)', json.loads(g[g.index('--settings') + 1])['permissions']['deny'])
+        x, entrada = assistente.AGENTES['codex'].argumentos('codex', 'oi', 'sessao-1', '', False, 'leitura', ['marcas/M1.png', 'marcas/M2.png'])
+        self.assertEqual(x[1:8], ['exec', 'resume', '-i', 'marcas/M1.png', '-i', 'marcas/M2.png', '--json'])   # imagens antes das opções
+        self.assertIn('sandbox_mode="read-only"', x)
+        self.assertEqual(x[-2:], ['sessao-1', '-'])
+        x = assistente.AGENTES['codex'].argumentos('codex', 'oi', None, '', False)[0]
+        self.assertIn('sandbox_mode="workspace-write"', x)
+
+    def test_pergunta_ao_claude(self):
+        bin_ = self.tmp / 'bin'
+        bin_.mkdir()
+        shutil.copy(AQUI / 'tests' / 'claude_falso.py', bin_ / 'claude')
+        (bin_ / 'claude').chmod(0o755)
+        caminho, log = os.environ['PATH'], self.tmp / 'log'
+        os.environ['PATH'] = str(bin_) + os.pathsep + caminho
+        os.environ['FALSO_LOG'] = str(log)
+        try:
+            n = Nucleo()
+            n.cfg['agente_padrao'] = 'claude'
+            r = n.rpc_leitura_abrir(str(self.pdf))
+            from physicstex import leitura
+            leitura.gravar_recortes(r['chave'], {'M1': PNG_1X1})
+            n.rpc_assistente_enviar('Dúvida M1', '[Dúvidas de leitura, enviadas pelo PhysicsTEX]\nM1 · nota na página 1\nPergunta: "?"',
+                                    'claude', ['marcas/M1.png', '../../x.png'])
+            for _ in range(200):
+                if not n.assistente.rodando() and n._conversa(Path(r['pasta']))['mensagens']:
+                    break
+                time.sleep(0.05)
+            msgs = n.rpc_assistente_estado('claude')['mensagens']
+            self.assertEqual(len(msgs), 1)
+            self.assertIn('### M1', msgs[0]['resposta'])
+            self.assertEqual(msgs[0]['editados'], [])
+            args = json.loads(next(l for l in log.read_text(encoding='utf-8').splitlines() if l.startswith('[')))
+            self.assertEqual(args[args.index('--tools') + 1], 'Read,Glob,Grep')
+            self.assertFalse((Path(r['pasta']) / 'main.tex').exists())
+        finally:
+            os.environ['PATH'] = caminho
+
+    @unittest.skipUnless(shutil.which('qpdf') and shutil.which('pdflatex') and shutil.which('pdftotext'), 'precisa de qpdf, pdflatex e pdftotext')
+    def test_pdf_anotado_com_formulas(self):
+        doc = self.tmp / 'b.tex'
+        doc.write_text('\\documentclass{article}\\begin{document}A equa\\c{c}\\~ao de Schr\\"odinger.\\end{document}\n', encoding='utf-8')
+        subprocess.run(['pdflatex', '-interaction=nonstopmode', 'b.tex'], cwd=self.tmp, capture_output=True, timeout=120)
+        n = Nucleo()
+        n.rpc_leitura_abrir(str(self.tmp / 'b.pdf'))
+        base = {'id': 'm', 'tipo': 'marca', 'pagina': 0, 'quads': [[100, 650, 200, 660]], 'texto': 'Schrödinger', 'rotulo': 'M1',
+                'agente': 'claude', 'estado': 'respondida', 'instrucao': 'o que é?'}
+        for resposta, esperado, nao in (('É **a lei** de evolução: $i\\hbar\\,\\partial_t\\psi = \\hat H\\psi$.', 'a lei', '\\psi'),
+                                         ('Fórmula quebrada: $\\comandoquenaoexiste x$.', '\\comandoquenaoexiste', None)):
+            n.rpc_revisao_anotacoes([dict(base, resposta=resposta)])
+            r = n.rpc_revisao_salvar()
+            self.assertEqual(r['c'], str(self.tmp / 'b — anotado.pdf'))
+            texto = subprocess.run(['pdftotext', '-f', '2', '-l', '2', r['c'], '-'], capture_output=True, text=True).stdout
+            self.assertIn('Anotações e respostas', texto)
+            self.assertIn('Resposta (Claude)', texto)
+            self.assertIn(esperado, texto)
+            if nao:
+                self.assertNotIn(nao, texto)                       # a fórmula virou fórmula (não código)
+            else:
+                self.assertIn('código', texto)                     # não compilou: tudo como texto, com o aviso
 
 
 class TesteRevisao(unittest.TestCase):

@@ -11,7 +11,7 @@ export PHYSICSTEX_CONFIG=${PHYSICSTEX_CONFIG:-$TMP/config} PHYSICSTEX_CACHE=${PH
 LOG=$TMP/servidor.log
 python3 "$AQUI/physicstex.py" --navegador > "$LOG" 2>&1 &
 PID=$!
-trap 'kill $PID 2>/dev/null' EXIT
+trap 'kill $PID 2>/dev/null; [ -z "${PHYSICSTEX_TESTE_TMP:-}" ] && rm -rf "$TMP"' EXIT      # a pasta temporária própria sai junto
 for i in $(seq 50); do grep -q 'http://' "$LOG" 2>/dev/null && break; sleep 0.1; done
 URL=$(grep -o 'http://[^ ]*' "$LOG" | head -1)
 sed "s#__URL__#${URL//&/\\&}#g" "$ROTEIRO" > "$TMP/roteiro.json"

@@ -78,6 +78,9 @@ const ui = {
   trazerNuvem: '<path d="M7.2 19h10.3a4.2 4.2 0 0 0 .7-8.35 6.2 6.2 0 0 0-11.9-1.2A4.8 4.8 0 0 0 7.2 19z"/><path d="M12 10.5v6M9.5 14l2.5 2.5 2.5-2.5"/>',
   relogio: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   pdfVoltar: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M20 12H9M14 7l-5 5 5 5"/>',
+  // modo leitura: livro aberto (Ler um PDF) e balão com ponto de interrogação (Perguntar ao agente)
+  lerPdf: '<path d="M12 6.5C10 5 7.5 4.5 3.5 4.5v13c4 0 6.5.5 8.5 2 2-1.5 4.5-2 8.5-2v-13c-4 0-6.5.5-8.5 2z"/><path d="M12 6.5v13"/>',
+  pergunta: '<path d="M4.5 5.5A1.5 1.5 0 0 1 6 4h12a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 18 16h-7l-4.5 4v-4H6a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M10 8.3a2.1 2.1 0 1 1 2.7 2c-.5.2-.7.6-.7 1.1v.3M12 13.8v.1"/>',
 };
 
 export function icone(nome, classe = '') {

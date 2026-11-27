@@ -144,7 +144,7 @@ export class Visor {
   // ------------------------------------------------------------ geometria
   _escalaAlvo() {
     if (!this.paginas.length) return 1;
-    const largura = this.rolagem.clientWidth - 2 * MARGEM;
+    const largura = this.rolagem.clientWidth - 2 * MARGEM - 2;      // folga: a largura da área pode ser fracionária (a barra horizontal aparecia por 1 px)
     const altura = this.rolagem.clientHeight - 2 * MARGEM;
     const maxW = Math.max(...this.paginas.map((p) => p.w));
     const ref = this.paginas[0];
@@ -463,7 +463,9 @@ export class Visor {
       };
       menu(e.clientX, e.clientY, [
         { texto: 'Copiar', icone: 'copiar', atalho: 'Ctrl+C', acao: copiar },
-        { texto: 'Buscar no projeto', icone: 'busca', atalho: 'Ctrl+Shift+F', acao: () => this.app.buscarNoProjeto(limparCopia(t).replace(/\s+/g, ' ').trim().slice(0, 200)) },
+        this.app.leitura
+          ? { texto: `Perguntar ao ${this.app.assistente.nome} sobre isto`, icone: 'pergunta', atalho: 'Ctrl+K', acao: () => this.app.assistente.perguntarSobre(limparCopia(t).trim()) }
+          : { texto: 'Buscar no projeto', icone: 'busca', atalho: 'Ctrl+Shift+F', acao: () => this.app.buscarNoProjeto(limparCopia(t).replace(/\s+/g, ' ').trim().slice(0, 200)) },
       ]);
     });
     this.cont.addEventListener('mouseover', (e) => {

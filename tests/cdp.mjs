@@ -1,7 +1,7 @@
 // Pilota o Chrome headless pelo DevTools Protocol: roda um roteiro de passos sobre a interface do PhysicsTEX.
 // Uso: node tests/cdp.mjs roteiro.json   (veja tests/rodar.sh)
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -102,5 +102,7 @@ try {
 const filtrados = erros.filter((e) => !(roteiro.ignorarErros || []).some((x) => e.includes(x)));
 console.log(filtrados.length ? 'ERROS NO CONSOLE:\n' + filtrados.join('\n') : 'console sem erros');
 ws.close();
-chrome.kill();
+// o perfil do Chrome (dezenas de MB) sai junto: antes ficava em /tmp a cada roteiro
+await new Promise((ok) => { chrome.once('exit', ok); chrome.kill(); setTimeout(ok, 3000); });
+try { rmSync(perfil, { recursive: true, force: true }); } catch { /* fica para o sistema limpar */ }
 process.exit(codigo || (filtrados.length ? 2 : 0));

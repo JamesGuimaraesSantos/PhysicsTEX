@@ -1,5 +1,15 @@
 # Mudanças
 
+## 3.4 — 2026-11-27
+
+- **Ler um PDF (modo leitura).** O PhysicsTEX também é um leitor de PDF. Na tela inicial, **Ler um PDF** (ou arrastar um PDF para ela, ou `physicstex arquivo.pdf`) abre qualquer PDF numa tela só com ele e as ferramentas da revisão: caneta, marca-texto, texto e nota. Sem árvore, abas, editor nem compilação.
+- **Perguntar ao agente de IA sobre o que você marcou.** Marca-texto quer dizer "explique este trecho"; uma nota leva a sua pergunta. **Perguntar ao …** mostra as marcas (recorte, página e pergunta; as sem resposta já marcadas), você escolhe o que vai, e o agente responde no painel ao lado do PDF. Cada marca vai com o texto do PDF ali e um **recorte em imagem**, porque o texto extraído embaralha as fórmulas. O agente lê o PDF inteiro (para "pela eq. (2.14)…" ou a notação definida antes), mas **só lê**: o Claude recebe só as ferramentas de leitura, o Antigravity roda com a escrita bloqueada e o Codex no sandbox só leitura.
+- **A resposta fica na marca.** Cada marca ganha um selo na margem (M1, M2…; vazado sem resposta, cheio com resposta). Um clique abre a resposta num balão embaixo da marca, com **Perguntar mais** (continua a conversa citando a marca) e apagar. No painel e nos balões as **fórmulas são desenhadas** (KaTeX), e um "M3" numa resposta leva à marca.
+- **A conversa é de cada PDF** e continua de uma pergunta para a outra; a página que você está lendo vai junto, e o texto selecionado no PDF também (botão direito → **Perguntar ao … sobre isto**).
+- **Tudo fica guardado sozinho**, identificado pelo conteúdo do arquivo: reabrir o mesmo PDF, mesmo renomeado ou movido, traz as marcas, as respostas e o ponto onde você parou. As leituras aparecem na tela inicial junto com os projetos (capa, selo PDF, dúvidas abertas e respondidas) e no "Continuar".
+- **Salvar PDF** (ou Ctrl+S) grava "nome — anotado.pdf" ao lado do original (nunca por cima), com as marcas como anotações de PDF e uma página final **Anotações e respostas**, onde as fórmulas das respostas saem como fórmulas.
+- **Ajustes:** a barra da revisão fica numa linha só quando falta espaço (as ferramentas mostram só o ícone); com o PDF à esquerda, o divisor ficava na borda da janela; o "ajustar à largura" deixava aparecer uma barra de rolagem horizontal de 1 px; na tela inicial estreita, os botões passam para a linha de baixo em vez de cobrir o título.
+
 ## 3.3 — 2026-11-27
 
 - **Antigravity e Codex, além do Claude.** O painel dos agentes de IA (embaixo do código) usa também o **Antigravity** do Google (comando `agy`, modelos Gemini) e o **Codex** da OpenAI (comando `codex`), já instalados e logados no computador, sem chave nem senha guardada no PhysicsTEX. Tudo o que havia para o Claude vale para os três: os passos que ele vai dando, as mudanças em verde e vermelho com Aceitar e Recusar, a conversa que continua de um pedido para o outro, compilar depois e a opção de internet.

@@ -50,7 +50,10 @@ class Roteador:
             elif caminho == '/previa':
                 self.pool.submit(self._binario, lambda: self.nucleo.imagem_previa(consulta.get('k', ''), consulta.get('p', '1')), responder)
             elif caminho == '/miniatura':
-                self.pool.submit(self._binario, lambda: self.nucleo.miniatura(consulta.get('p', '')), responder)
+                if consulta.get('l'):
+                    self.pool.submit(self._binario, lambda: self.nucleo.miniatura_leitura(consulta.get('l', '')), responder)
+                else:
+                    self.pool.submit(self._binario, lambda: self.nucleo.miniatura(consulta.get('p', '')), responder)
             else:
                 self._estatico(caminho, responder)
         except Exception as erro:  # nunca deixar a página sem resposta

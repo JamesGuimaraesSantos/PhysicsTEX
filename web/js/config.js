@@ -454,10 +454,10 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('agAgy', 'Três agentes de IA: Claude, Antigravity e Codex', 'Além do Claude, o painel embaixo do código agora usa o <b>Antigravity</b> (Gemini, do Google: o comando <code>agy</code>) e o <b>Codex</b> (OpenAI), cada um com a sua conta, já instalados no computador. Tudo continua igual: as mudanças aparecem em verde e vermelho, com Aceitar e Recusar.')}
-    ${item('assistente', 'Escolha o agente no botão ✦', 'O botão ✦ no canto das abas virou um menu com os três (e se cada um está instalado e conectado). No painel, clique no nome do agente para trocar. <b>Ctrl+K</b> abre direto com o atual.')}
-    ${item('problemas', 'Trocar de agente onde ele é usado', 'Embaixo de <b>Resolver com…</b> (painel Problemas) e na janela de <b>Corrigir com…</b> (Revisão) há um seletor com os três. Ao trocar no meio de uma conversa, o novo agente recebe um resumo do que foi dito.')}
-    ${item('config', 'Agente padrão nas Configurações', 'Configurações → Agentes de IA: o agente que o painel usa ao abrir, a conta e o modelo de cada um.')}
+    ${item('lerPdf', 'Ler um PDF', 'Na tela inicial, <b>Ler um PDF</b> (ou arraste o PDF para ela) abre qualquer PDF numa tela só com ele e as ferramentas da revisão. As leituras ficam na lista junto com os projetos; reabrir traz as marcas e o ponto onde você parou.')}
+    ${item('pergunta', 'Perguntar ao agente sobre o que você marcou', 'Leia marcando: <b>marca-texto</b> quer dizer “explique este trecho”; uma <b>nota</b> leva a sua pergunta. <b>Perguntar ao …</b> mostra as marcas, você escolhe as que vão, e o agente responde no painel ao lado do PDF. Ele lê o PDF inteiro (e vê o recorte de cada marca, com as fórmulas), mas não muda nada.')}
+    ${item('ok', 'A resposta fica na marca', 'Cada marca ganha um selo na margem (M1, M2…): clique nele para reler a resposta, com as fórmulas desenhadas. Um M3 citado numa resposta leva à marca.')}
+    ${item('salvar', 'PDF anotado', '<b>Salvar PDF</b> (ou Ctrl+S) grava “nome — anotado.pdf” ao lado do original, com as marcas e, no fim, as perguntas e as respostas. O original não muda.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });
