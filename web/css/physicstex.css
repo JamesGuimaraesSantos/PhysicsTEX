@@ -922,7 +922,7 @@ img.logo { display: block; }
 #lado-pdf.modo-revisao .pagina.com-nota-aberta { z-index: 5; }
 #lado-pdf.modo-revisao.clique-ativo .pagina { cursor: default; }
 #pdf-paginas.rev-clicavel .pagina { cursor: pointer !important; }
-.rev-camada { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.rev-camada { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 .rev-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .rev-html { position: absolute; inset: 0; }
 #pdf-paginas[data-ferramenta=caneta] .rev-camada, #pdf-paginas[data-ferramenta=marca] .rev-camada,
@@ -1035,3 +1035,49 @@ body.sem-animacoes #tutorial .tg-cauda, body.sem-animacoes #tutorial .tg-olhos {
 .segmentos button.ativo:hover { filter: brightness(1.12); }
 .tema-cartao.escolhido:hover { transform: translateY(-1px); }
 .modelo.escolhido:hover { filter: brightness(1.1); }
+
+/* ---------------------------------------------------------------- corretor ortográfico */
+#editor .cm-ort-erro { text-decoration: underline wavy color-mix(in srgb, var(--erro) 85%, transparent); text-decoration-thickness: 1px;
+  text-underline-offset: 3px; text-decoration-skip-ink: none; }
+.item-menu.sugestao span:not(.atalho) { font-weight: 650; color: var(--texto); }
+.item-menu.apagado { color: var(--texto-3); cursor: default; } .item-menu.apagado:hover { background: none; }
+.opcao-dicionario .txt { flex: 1; }
+.palavras-dic { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.palavras-dic i { color: var(--texto-3); font-size: 12px; }
+.opcao .txt .palavra-dic { display: inline-flex; flex-direction: row; margin: 0; align-items: center; gap: 2px; padding: 2px 2px 2px 9px; border-radius: 7px; background: var(--fundo-3);
+  border: 1px solid var(--borda); font-size: 12.5px; color: var(--texto); }
+.palavra-dic .bt-mini { width: 20px; height: 20px; font-size: 14px; line-height: 1; color: var(--texto-3); }
+.palavra-dic .bt-mini:hover { color: var(--erro); background: var(--hover); }
+
+/* ---------------------------------------------------------------- PDF: texto selecionável (camada do pdf.js) */
+/* a camada é montada em escala 1; o zoom vem do --esc que o visor põe em #pdf-paginas */
+#pdf-paginas { --total-scale-factor: var(--esc, 1); --scale-round-x: 1px; --scale-round-y: 1px; }
+.pagina .textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1;
+  -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: transparent; z-index: 1;
+  --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.pagina .textLayer { user-select: text; -webkit-user-select: text; }
+.pagina .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+.pagina .textLayer > :not(.markedContent), .pagina .textLayer .markedContent span:not(.markedContent) { z-index: 1;
+  --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.pagina .textLayer .markedContent { display: contents; }
+.pagina .textLayer span[role="img"] { user-select: none; cursor: default; }
+.pagina .textLayer ::selection { background: color-mix(in srgb, var(--destaque) 38%, transparent); }
+.pagina .textLayer br::selection { background: transparent; }
+.pagina .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+.pagina .textLayer.selecting .endOfContent { top: 0; }
+#lado-pdf.pdf-escuro .pagina .textLayer ::selection { background: color-mix(in srgb, var(--destaque) 45%, transparent); }
+
+/* ---------------------------------------------------------------- PDF: links (\ref, \cite, sumário, URLs) */
+.pdf-links { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.pdf-link { position: absolute; pointer-events: auto; cursor: pointer; border-radius: 3px; transition: background .12s, box-shadow .12s; }
+.pdf-link:hover { background: color-mix(in srgb, var(--destaque) 16%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--destaque) 55%, transparent); }
+.marca-link { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 2; background: color-mix(in srgb, var(--destaque) 22%, transparent);
+  border-left: 3px solid var(--destaque); animation: sumir 1.8s ease-out forwards; }
+#pdf-voltar-ancora { position: sticky; top: 0; left: 0; height: 0; z-index: 6; }
+#pdf-voltar { position: absolute; top: 10px; left: 12px; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 8px;
+  border-radius: 9px; background: var(--fundo-elev); color: var(--texto); border: 1px solid var(--borda-2); box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
+  font-size: 12.5px; white-space: nowrap; transition: background .12s, border-color .12s; }
+#pdf-voltar .ic { width: 16px; height: 16px; color: var(--destaque); }
+#pdf-voltar:hover { background: var(--hover); border-color: var(--destaque); }
+#pdf-voltar.oculto { display: none; }

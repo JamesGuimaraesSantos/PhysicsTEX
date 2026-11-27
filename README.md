@@ -85,6 +85,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
 | Compilar | TeX Live com `latexmk` e `synctex` |
 | Capas dos projetos e prévias dos modelos (opcional) | `pdftoppm` (poppler) |
 | Salvar a revisão com as marcas (opcional) | `qpdf` |
+| Corretor ortográfico (opcional) | dicionários de português e inglês: `aspell-pt` e `aspell-en` (Arch) ou `hunspell-pt-br` e `hunspell-en-us` (Debian/Ubuntu) |
 
 **3. Abra.** Procure "PhysicsTEX" no menu, ou rode `physicstex` (ou `physicstex ~/pasta-do-projeto`). Na primeira vez, clique no cartão **Tutorial** da tela inicial: o gato mostra o que cada botão faz. Se faltar algum pacote do TeX, o próprio app mostra o que falta e instala com a sua permissão (Configurações → Dependências).
 
@@ -104,6 +105,9 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
 - **Compila a cada salvamento.** O Ctrl+S salva todos os arquivos alterados e roda o `latexmk`. Os arquivos temporários (`.aux`, `.log`…) ficam fora do projeto, em `~/.cache/physicstex`, e na pasta vai só o PDF.
 - **Erros que levam ao lugar certo.** O painel Problemas mostra arquivo, linha e uma explicação em português dos erros mais comuns. Um clique abre o arquivo na linha do erro.
 - **PDF ↔ código (SyncTeX).** Um clique no PDF leva o código para a linha certa, e o foco continua no PDF, então as setas rolam o PDF. **Ctrl+Alt+J** faz o caminho inverso e destaca no PDF a linha do cursor ou o ambiente selecionado (uma equação inteira, por exemplo).
+- **Links do PDF:** um clique num `\ref`, `\eqref`, `\cite` ou numa linha do sumário leva ao destino, com uma faixa mostrando onde você chegou; endereços (`\url`, `\href`) abrem no navegador. O botão **Voltar à página N**, no canto do PDF, ou **Alt+←** devolvem ao ponto onde você estava.
+- **Texto do PDF selecionável:** arraste para selecionar e **Ctrl+C** copia (ligaduras como "fi" e palavras hifenizadas no fim da linha saem inteiras). O botão direito também oferece **Buscar no projeto**, para achar no `.tex` o trecho selecionado. Um clique simples continua indo para o código; o clique que só desfaz uma seleção, não.
+- **Corretor ortográfico:** sublinha em vermelho as palavras escritas errado, **só no texto**: comandos, fórmulas, rótulos, citações, código, desenhos TikZ, a bibliografia e o preâmbulo ficam de fora. O idioma vem do `babel`/`polyglossia` do arquivo principal (sem nada, português), e no texto em português palavras em inglês também valem (dá para desligar). Vem com uma lista de termos de física que os dicionários comuns não conhecem (hamiltoniana, autoestado, contratermo, brana, Schrödinger, Virasoro…). O botão direito na palavra mostra sugestões e **Adicionar ao dicionário**; Configurações → Editor tem o idioma e a lista das suas palavras.
 - **Revisão do PDF:** o botão **Revisar** (barra do PDF) cria uma cópia fixa do PDF, que não muda quando você compila. A ideia é ler o trabalho inteiro de uma vez, sem parar para editar (o que divide o foco), e marcar tudo o que precisa mudar:
   - **caneta** (à mão, com o mouse);
   - **marca-texto** (arraste sobre o trecho; ele gruda nas palavras);
@@ -143,7 +147,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
   - apresentação, pôster e em branco.
 
   Há também **20 fontes científicas** (Latin Modern, Libertinus, Times, Palatino, Charter, Garamond, STIX Two, Kp Fonts, Utopia…), o tipo de física e uma **pré-visualização** do resultado antes de criar. Cada projeto lembra as abas e onde você parou.
-- **Instala o que falta:** se não houver TeX Live, `latexmk`, SyncTeX ou `qpdf` (para salvar a revisão), o PhysicsTEX mostra o que falta e o comando exato, e só instala se você aceitar (a senha é pedida pelo próprio sistema).
+- **Instala o que falta:** se não houver TeX Live, `latexmk`, SyncTeX, `qpdf` (para salvar a revisão) ou os dicionários do corretor, o PhysicsTEX mostra o que falta e o comando exato, e só instala se você aceitar (a senha é pedida pelo próprio sistema).
 
 ## Telas
 
@@ -178,6 +182,9 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
 | Refazer o recuo | Ctrl+Shift+I |
 | Código → PDF | Ctrl+Alt+J |
 | Rolar o PDF (depois de clicar nele) | ↑ ↓ PageUp PageDown · ← → página |
+| Voltar depois de seguir um link do PDF | Alt+← |
+| Copiar texto do PDF | arrastar + Ctrl+C |
+| Sugestões do corretor | botão direito na palavra sublinhada |
 | Fechar aba · próxima aba | Ctrl+W · Ctrl+Tab |
 | Aceitar sugestão | Tab |
 | Comentar linhas | Ctrl+/ |
@@ -193,11 +200,11 @@ A intenção do PhysicsTEX é ser minimalista: o criador queria deixar na tela s
 
 ## Como funciona
 
-A janela é GTK 4 com um WebKitGTK dentro (como o Code OSS faz com o Electron, só que bem mais leve). A interface (HTML/CSS/JS, sem framework) é servida por um esquema interno `physicstex://`, então nada abre porta de rede. O núcleo em Python (`physicstex/`) cuida dos projetos, dos arquivos, da compilação (`latexmk`), da leitura do `.log` e do SyncTeX. O editor é o [CodeMirror 6](https://codemirror.net) e o PDF é desenhado pelo [pdf.js](https://mozilla.github.io/pdf.js/). Os dois vêm prontos em `web/vendor/`, junto com as fontes JetBrains Mono e Inter.
+A janela é GTK 4 com um WebKitGTK dentro (como o Code OSS faz com o Electron, só que bem mais leve). A interface (HTML/CSS/JS, sem framework) é servida por um esquema interno `physicstex://`, então nada abre porta de rede. O núcleo em Python (`physicstex/`) cuida dos projetos, dos arquivos, da compilação (`latexmk`), da leitura do `.log` e do SyncTeX. O corretor ortográfico usa a libenchant (a mesma que o WebKitGTK usa) num processo separado. O editor é o [CodeMirror 6](https://codemirror.net) e o PDF é desenhado pelo [pdf.js](https://mozilla.github.io/pdf.js/). Os dois vêm prontos em `web/vendor/`, junto com as fontes JetBrains Mono e Inter.
 
 ```
 physicstex.py         entrada (verifica bibliotecas, abre a janela)
-physicstex/           núcleo: janela GTK, rotas, compilação, log, SyncTeX, dependências, modelos
+physicstex/           núcleo: janela GTK, rotas, compilação, log, SyncTeX, dependências, modelos, corretor
 web/                  interface: index.html, css/, js/, vendor/
 ferramentas/editor/   como regenerar web/vendor (npm install && npm run construir)
 tests/                testes do núcleo e roteiros de interface no Chrome headless

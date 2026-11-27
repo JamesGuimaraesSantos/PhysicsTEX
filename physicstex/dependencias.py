@@ -3,9 +3,11 @@
 A instalação usa o gerenciador de pacotes da distribuição via pkexec, que abre a
 janela de senha do sistema. Nada é instalado sem o usuário clicar em "Instalar".
 """
+import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 # id: (descrição, obrigatório, como verificar)
@@ -20,6 +22,7 @@ ITENS = [
     ('pdftoppm', 'Miniaturas dos projetos e prévias dos modelos (poppler)', False, ('prog', 'pdftoppm')),
     ('fontes', 'Fontes científicas extras (Times, Palatino, Garamond… via newtx)', False, ('tex', 'binhex.tex')),
     ('qpdf', 'qpdf — salvar a revisão do PDF com as anotações', False, ('prog', 'qpdf')),
+    ('corretor', 'Corretor ortográfico (dicionários de português e inglês)', False, ('dic', 'pt_BR,en_US')),
 ]
 
 PACOTES = {
@@ -27,23 +30,23 @@ PACOTES = {
         'latexmk': ['texlive-binextra'], 'pdflatex': ['texlive-basic', 'texlive-latex', 'texlive-latexrecommended',
                                                       'texlive-latexextra', 'texlive-fontsrecommended', 'texlive-mathscience'],
         'synctex': ['texlive-bin'], 'portugues': ['texlive-langportuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler'], 'fontes': ['texlive-plaingeneric'], 'qpdf': ['qpdf'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler'], 'fontes': ['texlive-plaingeneric'], 'qpdf': ['qpdf'], 'corretor': ['aspell', 'aspell-pt', 'aspell-en', 'enchant'],
     },
     'apt': {
         'latexmk': ['latexmk'], 'pdflatex': ['texlive-latex-base', 'texlive-latex-recommended', 'texlive-latex-extra',
                                              'texlive-fonts-recommended', 'texlive-science'],
         'synctex': ['texlive-binaries'], 'portugues': ['texlive-lang-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-plain-generic'], 'qpdf': ['qpdf'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-plain-generic'], 'qpdf': ['qpdf'], 'corretor': ['hunspell-pt-br', 'hunspell-en-us', 'libenchant-2-2'],
     },
     'dnf': {
         'latexmk': ['latexmk'], 'pdflatex': ['texlive-scheme-medium'], 'synctex': ['texlive-synctex'],
         'portugues': ['texlive-babel-portuges', 'texlive-hyphen-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'], 'corretor': ['hunspell-pt', 'hunspell-en-US', 'enchant2'],
     },
     'zypper': {
         'latexmk': ['texlive-latexmk'], 'pdflatex': ['texlive-scheme-medium'], 'synctex': ['texlive-synctex'],
         'portugues': ['texlive-babel-portuges', 'texlive-hyphen-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-tools'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-tools'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'], 'corretor': ['myspell-pt_BR', 'myspell-en_US', 'libenchant-2-2'],
     },
 }
 
@@ -76,12 +79,25 @@ def _tem(tipo, alvo):
         return False
     if tipo == 'prog':
         return shutil.which(alvo) is not None
+    if tipo == 'dic':
+        return _tem_dicionarios(alvo.split(','))
     if not shutil.which('kpsewhich'):
         return False
     try:
         r = subprocess.run(['kpsewhich', alvo], capture_output=True, text=True, timeout=10)
         return bool(r.stdout.strip())
     except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _tem_dicionarios(nomes):
+    """Pergunta ao processo auxiliar do corretor (libenchant) se os dicionários existem."""
+    aux = Path(__file__).with_name('corretor_aux.py')
+    entrada = ''.join(json.dumps({'op': 'existe', 'd': n}) + '\n' for n in nomes)
+    try:
+        r = subprocess.run([sys.executable, '-I', str(aux)], input=entrada, capture_output=True, text=True, timeout=15)
+        return all(json.loads(l).get('r') is True for l in r.stdout.splitlines()) and len(r.stdout.splitlines()) == len(nomes)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
 
 

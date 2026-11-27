@@ -1,5 +1,13 @@
 # Mudanças
 
+## 2.1 — 2026-11-27
+
+- **Corretor ortográfico.** Palavras escritas errado ficam sublinhadas em vermelho, só no texto do `.tex`: comandos, fórmulas, rótulos, citações, opções entre colchetes, código, TikZ, a bibliografia e o preâmbulo (menos o título) ficam de fora, assim como siglas, identificadores (`eq:gibbs`, `colback=red`) e linhas geradas por programa. O idioma vem do `babel`/`polyglossia` do arquivo principal; no texto em português, palavras em inglês também valem (opção). Uma lista de termos de física vem junto (português, inglês e nomes de físicos), e palavras com hífen valem se cada parte valer (Levi-Civita, mundo-brana, obtemo-las). Botão direito: sugestões e "Adicionar ao dicionário"; Configurações → Editor: idioma, inglês e a lista das suas palavras. Conferido em 185 arquivos `.tex` reais: sobraram só erros de digitação de verdade, nomes próprios e palavras em alemão. A libenchant roda num processo separado: uma falha nela não derruba o editor.
+- **Links do PDF.** `\ref`, `\eqref`, `\cite`, o sumário e os endereços do PDF funcionam: um clique leva ao destino (com uma faixa mostrando onde) ou abre o navegador. O botão "Voltar à página N" e o Alt+← (ou Backspace) devolvem ao ponto de antes. Com o mouse em cima, o link diz para onde vai.
+- **Texto do PDF selecionável.** Arraste para selecionar e Ctrl+C copia (ligaduras e palavras hifenizadas no fim da linha saem inteiras); o botão direito tem "Copiar" e "Buscar no projeto". Um clique simples continua levando ao código, e o clique que só desfaz uma seleção não leva.
+- **Tempo dedicado ao projeto:** rolar o código ou o PDF também conta como atividade; depois de 2 minutos sem nada (antes eram 5), a conta para e esses minutos parados não entram.
+- **Dependências:** item "Corretor ortográfico" (no Arch, `aspell-pt` e `aspell-en`).
+
 ## 2.0 — 2026-11-27
 
 - **Tutorial guiado pelo gato.** Na primeira vez (e para quem atualiza, uma vez), a tela inicial mostra o cartão "Tutorial". Ele abre um projeto de exemplo que não deixa editar (fica no cache e recomeça sempre do original). A tela fica travada e apagada, menos o que está sendo explicado. O gato fala num balão, com o texto aparecendo aos poucos e a boca mexendo; ao terminar, vira de costas e aponta a pata para o botão, inclusive os da barra de cima, que são do GTK. Botões: Voltar, Próximo e Encerrar tutorial; teclado: →, ← e Esc; um clique no balão termina a fala. São 13 passos (14 com a barra fina do GTK). Concluído ou encerrado, o cartão some; em Configurações → Sobre, "Ver o tutorial de novo" o traz de volta à tela inicial por 10 minutos.

@@ -104,7 +104,7 @@ export function menu(x, y, itens, dono = null) {
   for (const it of itens) {
     if (!it) continue;
     if (it === '-') { m.append(el('<div class="sep-menu"></div>')); continue; }
-    const b = el(`<button class="item-menu ${it.perigo ? 'perigo' : ''}">${it.icone ? icone(it.icone) : '<span style="width:15px"></span>'}<span>${esc(it.texto)}</span>${it.atalho ? `<span class="atalho">${esc(it.atalho)}</span>` : ''}</button>`);
+    const b = el(`<button class="item-menu ${it.perigo ? 'perigo' : ''} ${it.classe || ''}"${it.classe === 'apagado' ? ' disabled' : ''}>${it.icone ? icone(it.icone) : '<span style="width:15px"></span>'}<span>${esc(it.texto)}</span>${it.atalho ? `<span class="atalho">${esc(it.atalho)}</span>` : ''}</button>`);
     b.addEventListener('click', () => { fecharMenu(); it.acao && it.acao(); });
     m.append(b);
   }

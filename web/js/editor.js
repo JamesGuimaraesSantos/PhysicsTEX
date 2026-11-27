@@ -1,5 +1,6 @@
 // Editor de código: um EditorView do CodeMirror que troca de estado conforme a aba ativa.
 import { latex, dobrasLatex, fonteLatex, recuoLatex, mudancasRecuo } from './latex.js';
+import { extensaoOrtografia, reverificar } from './corretor.js';
 import { $ } from './ui.js';
 
 const CM = window.CM;
@@ -135,10 +136,14 @@ export class Editor {
         this.comp.recuo.of(this._recuo()),
         this.comp.leitura.of(EditorState.readOnly.of(!!somenteLeitura)),
         CM.search({ top: true }),
-        CM.lintGutter(), campoPiscar,
+        CM.lintGutter(), campoPiscar, extensaoOrtografia(this),
         keymap.of([...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap, ...CM.foldKeymap, ...CM.lintKeymap]),
         EditorView.updateListener.of((u) => this._atualizou(u)),
-        EditorView.domEventHandlers({ scroll: () => { if (this.atual) this.docs.get(this.atual).rolagem = this.view.scrollDOM.scrollTop; } }),
+        EditorView.domEventHandlers({ scroll: () => {
+          if (!this.atual) return;
+          this.docs.get(this.atual).rolagem = this.view.scrollDOM.scrollTop;
+          this.app.registrarAtividade();          // ler rolando o código conta como tempo dedicado
+        } }),
       ],
     });
   }
@@ -186,6 +191,11 @@ export class Editor {
     b.toggle('cursor-sublinhado', this.cfg.cursor === 'sublinhado');
     b.toggle('cursor-fixo', this.cfg.cursor_pisca === false);
     this.view.requestMeasure();
+  }
+
+  // confere a ortografia de novo (mudou o idioma, o dicionário ou a configuração)
+  reverificarOrtografia() {
+    if (this.atual && this.docs.get(this.atual)?.estado) this.view.dispatch({ effects: reverificar.of(null) });
   }
 
   _atualizou(u) {

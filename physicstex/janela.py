@@ -115,6 +115,9 @@ class PhysicsTEX(Gtk.Application):
         janela.present()
         if self.captura:
             GLib.timeout_add(self.espera, self._capturar)
+            if os.environ.get('PHYSICSTEX_TESTE_JS'):            # teste: roda um JS na página antes da captura (console.log sai no stdout)
+                GLib.timeout_add(max(500, self.espera - 3000), lambda: self.web.evaluate_javascript(
+                    os.environ['PHYSICSTEX_TESTE_JS'], -1, None, None, None, None, None) and False)
             if os.environ.get('PHYSICSTEX_TESTE_COMANDOS'):      # teste: aperta o botão "∑ Comandos" da barra
                 GLib.timeout_add(max(500, self.espera - 2500), lambda: self.bt_comandos.emit('clicked') and False)
 

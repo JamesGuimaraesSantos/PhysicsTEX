@@ -20,7 +20,7 @@ TMP = tempfile.mkdtemp(prefix='ptex-testes-')
 os.environ['PHYSICSTEX_CONFIG'] = os.path.join(TMP, 'config')
 os.environ['PHYSICSTEX_CACHE'] = os.path.join(TMP, 'cache')
 
-from physicstex import comandos, compilacao, modelos, registro, sincronia  # noqa: E402
+from physicstex import comandos, compilacao, modelos, ortografia, registro, sincronia  # noqa: E402
 from physicstex.nucleo import limitar  # noqa: E402
 from physicstex.eventos import Eventos  # noqa: E402
 from physicstex.nucleo import Nucleo  # noqa: E402
@@ -230,6 +230,51 @@ class TesteComandosELimites(unittest.TestCase):
         self.assertEqual(limitar('largura_texto', 0), 0)
         self.assertEqual(limitar('autor', 'x'), 'x')
 
+
+
+class TesteOrtografia(unittest.TestCase):
+    def test_idioma_pelo_babel(self):
+        d = ortografia.detectar_idioma
+        self.assertEqual(d('\\documentclass{article}\n\\usepackage[english,brazilian]{babel}'), 'pt_BR')
+        self.assertEqual(d('\\usepackage[brazilian,english]{babel}'), 'en_US')
+        self.assertEqual(d('\\usepackage[main=english,brazil]{babel}'), 'en_US')
+        self.assertEqual(d('\\documentclass[british]{article}\\usepackage{babel}'), 'en_GB')
+        self.assertEqual(d('\\usepackage{polyglossia}\\setmainlanguage{english}'), 'en_US')
+        self.assertEqual(d('% \\usepackage[english]{babel}\n\\documentclass{article}'), 'pt_BR')
+        self.assertEqual(d(''), 'pt_BR')
+
+    @unittest.skipUnless(subprocess.run([sys.executable, '-I', str(ortografia.AUX)], input='{"op":"existe","d":"pt_BR"}\n',
+                                        capture_output=True, text=True).stdout.strip() == '{"r": true}', 'sem dicionário pt_BR')
+    def test_verificar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = ortografia.Corretor(tmp)
+            try:
+                r = c.verificar(['física', 'fisica', 'hamiltoniana', 'Autoestados', 'mundo-brana', 'Obtemo-las', 'xão',
+                                 'Schrödinger', 'schrödinger', 'spin'], 'pt_BR', True)
+                self.assertEqual(sorted(r['erradas']), ['fisica', 'schrödinger', 'xão'])
+                self.assertIn('xão', c.verificar(['xão', 'spin'], 'pt_BR', False)['erradas'])
+                self.assertIn('física', c.sugerir('fisica', 'pt_BR'))
+                c.adicionar('xão')
+                self.assertEqual(c.verificar(['xão'], 'pt_BR')['erradas'], [])
+                self.assertEqual(c.usuario(), ['xão'])
+                c.remover('xão')
+                self.assertEqual(c.verificar(['xão'], 'pt_BR')['erradas'], ['xão'])
+            finally:
+                c.fechar()
+
+    @unittest.skipUnless(shutil.which('node'), 'sem node')
+    def test_extrair_palavras(self):
+        tex = (r'\documentclass{article}\usepackage[brazilian]{babel}\title{Título certo}\begin{document}' '\n'
+               r'Texto com $x = errado$ e \(y\) e \ref{eq:rotulo}, \cite[p.~3]{chave}, \label{sec:um}.' '\n'
+               r'\begin{equation} naomate \end{equation} \begin{tabular}{lcr} célula \end{tabular}' '\n'
+               r'\textbf{negrito} % comentario' '\n'
+               r'\verb|codigo| \url{http://x.org} QCD SyncTeX H2O colback=red auto-energia f\'isica' '\n'
+               r'\begin{tikzpicture} \node {desenho}; \end{tikzpicture} \href{http://y.org}{link}' '\n'
+               r'\end{document} depois')
+        js = ('import(%s).then((m) => { const t = require("fs").readFileSync(0, "utf8"); '
+              'console.log(JSON.stringify(m.extrairPalavras(t).map((w) => w.p))); })' % json.dumps(str(AQUI / 'web/js/ortografia.js')))
+        saida = subprocess.run(['node', '-e', js], input=tex, capture_output=True, text=True, timeout=30)
+        self.assertEqual(json.loads(saida.stdout), ['Título', 'certo', 'Texto', 'com', 'célula', 'negrito', 'auto-energia', 'link'])
 
 class TesteTempo(unittest.TestCase):
     def test_tempo_dedicado_soma_e_sobrevive_a_reabrir(self):

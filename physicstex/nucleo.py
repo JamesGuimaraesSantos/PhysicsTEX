@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, comandos, compilacao, dependencias, locais, modelos, revisao, sincronia
+from . import VERSAO, comandos, compilacao, dependencias, locais, modelos, ortografia, revisao, sincronia
 from .eventos import Eventos
 
 PADRAO = {
@@ -68,6 +68,8 @@ PADRAO = {
     'tutorial_ate': 0,                 # pedido de novo nas configurações: fica na tela inicial até este instante
     'tema_personalizado': None,        # {'base': id do tema, 'cores': {variável: '#rrggbb'}}
     'comandos_quebra': False,          # barra de comandos em várias linhas
+    'ortografia': 'auto',              # auto (pelo babel do projeto) | pt_BR | en_US | desligado
+    'ortografia_ingles': True,         # no texto em português, aceitar também palavras em inglês
     'autor': '',
     'projetos': [],
     'ultimo_projeto': None,
@@ -135,6 +137,7 @@ class Nucleo:
         self.abertos = []
         self.mtimes = {}
         self.compilador = compilacao.Compilador(self.emitir)
+        self.corretor = ortografia.Corretor(locais.pasta_config())
         self.ui = None                 # janela GTK: escolher_pasta(), acao_janela()
         self.abrir_inicial = self._alvo(abrir) if abrir else None
         self._assinatura = None
@@ -675,6 +678,34 @@ class Nucleo:
             raise LookupError('Este projeto não tem um arquivo .tex principal.')
         return Path(alvo)
 
+    # ------------------------------------------------------------------ corretor ortográfico
+    def _idioma(self, c=None):
+        modo = self.cfg.get('ortografia', 'auto')
+        if modo not in ('auto', 'desligado'):
+            return modo
+        try:
+            return self.corretor.idioma_de(self._raiz(c))
+        except (LookupError, PermissionError, OSError):
+            return 'pt_BR'
+
+    def rpc_ortografia(self, palavras=None, c=None):
+        """Quais destas palavras (já separadas pela página) estão erradas no idioma do documento."""
+        if self.cfg.get('ortografia') == 'desligado':
+            return {'idioma': None, 'erradas': [], 'falta': []}
+        return self.corretor.verificar(palavras or [], self._idioma(c), bool(self.cfg.get('ortografia_ingles', True)))
+
+    def rpc_ortografia_sugestoes(self, palavra, c=None):
+        return self.corretor.sugerir(palavra, self._idioma(c), bool(self.cfg.get('ortografia_ingles', True)))
+
+    def rpc_dicionario(self):
+        return self.corretor.usuario()
+
+    def rpc_dicionario_adicionar(self, palavra):
+        return self.corretor.adicionar(palavra)
+
+    def rpc_dicionario_remover(self, palavra):
+        return self.corretor.remover(palavra)
+
     def rpc_raiz(self, c=None):
         try:
             return self._rel(self._raiz(c))
@@ -919,6 +950,7 @@ class Nucleo:
     def rpc_instalar(self, ids):
         def trabalho():
             dependencias.instalar(ids, self.emitir)
+            self.corretor.reiniciar()          # dicionários novos só aparecem num processo novo da libenchant
             self._depend = dependencias.verificar()
             self.emitir('dependencias', self._depend)
         threading.Thread(target=trabalho, daemon=True).start()
@@ -928,6 +960,17 @@ class Nucleo:
         p = self._p(c, existir=True)
         subprocess.Popen(['xdg-open', str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
+        return True
+
+    def rpc_abrir_url(self, url):
+        """Link de um PDF (\\url, \\href, DOI): abre no navegador padrão. Só http(s) e mailto."""
+        url = str(url or '')
+        if not re.match(r'(https?://|mailto:)[^\s]+$', url, re.I):
+            raise ValueError('Endereço não suportado: %s' % url[:80])
+        if os.environ.get('PHYSICSTEX_SEM_NAVEGADOR'):      # testes: não abre o navegador de verdade
+            self.emitir('url_aberta', url)
+            return True
+        subprocess.Popen(['xdg-open', url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return True
 
     def rpc_mostrar_na_pasta(self, c=''):

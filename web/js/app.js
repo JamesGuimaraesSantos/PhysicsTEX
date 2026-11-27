@@ -12,6 +12,7 @@ import * as config from './config.js';
 import { PAPEIS } from './cores.js';
 import { Revisao } from './revisao.js';
 import { Tutorial } from './tutorial.js';
+import { Corretor, erroEm } from './corretor.js';
 
 class App {
   constructor() {
@@ -34,12 +35,13 @@ class App {
     this.temaSistema = null;
     this.inicioVisivel = false;
     this.salvarSessaoDepois = debounce(() => this.salvarSessao(), 900);
-    this._tempo = { ultimaAlt: Date.now(), tick: Date.now(), pendente: 0 };
+    this._tempo = { ultimaAlt: Date.now(), tick: Date.now(), pendente: 0, provisorio: 0 };
   }
 
   // ------------------------------------------------------------------ início
   async iniciar() {
     this._icones();
+    this.corretor = new Corretor(this);
     this.editor = new Editor(this);
     this.arvore = new Arvore(this);
     this.visor = new Visor(this);
@@ -87,7 +89,7 @@ class App {
       '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-pdf-duas': 'duasPaginas',
       '#bt-comandos-ant': 'setaEsq', '#bt-comandos-prox': 'setaDir', '#bt-comandos-quebra': 'quebra', '#bt-comandos-gerenciar': 'config',
       '#bt-zoom-menos': 'menos', '#bt-zoom-mais': 'mais', '#bt-zoom-largura': 'largura', '#bt-zoom-pagina': 'pagina',
-      '#bt-pdf-escuro': 'lua', '#bt-pdf-revisao': 'revisao',
+      '#bt-pdf-escuro': 'lua', '#bt-pdf-revisao': 'revisao', '#pdf-voltar': 'setaEsq',
           };
     for (const [s, n] of Object.entries(pares)) for (const b of $$(s)) b.insertAdjacentHTML('afterbegin', icone(n));
     $('#bt-proj-novo').innerHTML = icone('mais') + 'Novo projeto';
@@ -110,6 +112,7 @@ class App {
       this.arvore.definir(await rpc('arvore'));
     }
     if (['mostrar_avisos', 'mostrar_caixas', 'motor'].some((k) => k in mud) && this.projeto) this.compilar();
+    if (['ortografia', 'ortografia_ingles'].some((k) => k in mud)) { this.corretor.limpar(); this.editor.reverificarOrtografia(); }
   }
 
   aplicarTema() {
@@ -168,17 +171,24 @@ class App {
   alternarTrilho() { this.mudarConfig({ barra_auto: !this.cfg.barra_auto }); }
 
   // ------------------------------------------------------------------ tempo dedicado ao projeto
-  // Conta só com o projeto na tela (não na tela inicial) e enquanto houve alteração nos últimos 5 minutos
-  // (editar, salvar, marcar a revisão; abrir o projeto ou voltar a ele também começa a contar).
-  registrarAtividade() { this._tempo.ultimaAlt = Date.now(); }
+  // Conta só com o projeto na tela (não na tela inicial) e enquanto há atividade: editar, salvar, marcar a revisão,
+  // rolar o código ou o PDF (abrir o projeto ou voltar a ele também começa a contar). Uma pausa de até 2 minutos
+  // entra na conta (pensar, ler a página); passados 2 minutos parado, a tela está só aberta, e esse tempo parado
+  // não entra: o que corre desde a última atividade fica provisório até a próxima.
+  registrarAtividade() {
+    const t = this._tempo;
+    t.pendente += t.provisorio;
+    t.provisorio = 0;
+    t.ultimaAlt = Date.now();
+  }
 
   _tempoTick() {
     const t = this._tempo, agora = Date.now();
     const dt = Math.min(agora - t.tick, 20000);          // computador suspenso não vira horas de trabalho
     t.tick = agora;
     if (!this.projeto || this.projeto.somenteLeitura || this.inicioVisivel) return;
-    if (agora - t.ultimaAlt > 5 * 60000) return;
-    t.pendente += dt;
+    if (agora - t.ultimaAlt > 2 * 60000) { t.provisorio = 0; return; }
+    t.provisorio += dt;
     if (t.pendente >= 60000) this._tempoEnviar();
   }
 
@@ -260,7 +270,7 @@ class App {
     $('#bt-inicio').classList.toggle('ativo', ver);
     this._botoesComandos();
     requestAnimationFrame(() => this._altComandos());
-    if (!ver) this.registrarAtividade();
+    this.registrarAtividade();                  // ir e voltar da tela inicial é uma ação (e fecha a conta do que corria)
     if (ver) { paineis.desenharInicio(this); this._tempoEnviar().then(() => rpc('projetos')).then((p) => { this.projetos = p; if (this.inicioVisivel) paineis.desenharInicio(this); }).catch(() => {}); }
     else this.editor.focar();
   }
@@ -289,6 +299,7 @@ class App {
     this.visor.posicoes = {};
     this.projeto = { caminho: r.caminho, nome: r.nome, principal: r.principal, somenteLeitura: !!r.somente_leitura };
     this._tempo.pendente = 0;
+    this._tempo.provisorio = 0;                 // o que corria era do projeto anterior
     this.registrarAtividade();
     $('#app').classList.remove('sem-projeto');
     $('#titulo-projeto').textContent = r.nome;
@@ -506,6 +517,7 @@ class App {
       this.abas.render();
       if (r.raiz) await this.definirRaiz(r.raiz, { carregar: false });
       if (arquivos.length) this.atualizarDadosCompletar();
+      if (arquivos.length) { this.corretor.esquecerIdiomas(); this.editor.reverificarOrtografia(); }   // o babel pode ter mudado
       this.registrarAtividade();
     } catch (e) {
       avisar('Não consegui salvar: ' + e.message, 'erro', { tempo: 8000 });
@@ -958,13 +970,39 @@ class App {
     await rpc('sessao', { estado }).catch(() => {});
   }
 
+  buscarNoProjeto(texto) { this.mostrarPainel('busca'); this.busca.focar(texto); }
+
   // ------------------------------------------------------------------ menu do editor
-  menuEditor(e) {
+  async menuEditor(e) {
     e.preventDefault();
     const v = this.editor.view;
     const temSel = !v.state.selection.main.empty;
     const cm = window.CM;
-    menu(e.clientX, e.clientY, [
+    const x = e.clientX, y = e.clientY;
+    // palavra sublinhada pelo corretor: as sugestões vêm primeiro no menu
+    const c = this.editor.atual;
+    const erro = erroEm(v.state, v.posAtCoords({ x, y }));
+    let ortografia = [];
+    if (erro && c) {
+      const sugestoes = await this.corretor.sugestoes(c, erro.palavra);
+      const trocar = (s) => {
+        if (v.state.sliceDoc(erro.de, erro.ate) !== erro.palavra) return;     // o texto mudou enquanto o menu estava aberto
+        v.dispatch({ changes: { from: erro.de, to: erro.ate, insert: s }, selection: { anchor: erro.de + s.length }, userEvent: 'input.spell' });
+        v.focus();
+      };
+      ortografia = [
+        ...(sugestoes.length ? sugestoes.slice(0, 6).map((s) => ({ texto: s, classe: 'sugestao', acao: () => trocar(s) }))
+          : [{ texto: 'Nenhuma sugestão', classe: 'apagado' }]),
+        { texto: `Adicionar "${erro.palavra}" ao dicionário`, icone: 'mais', acao: async () => {
+          await this.corretor.adicionar(erro.palavra);
+          this.editor.reverificarOrtografia();
+          avisar(`"${erro.palavra}" entrou no seu dicionário (Configurações → Editor para tirar).`, 'ok', { tempo: 3500 });
+        } },
+        '-',
+      ];
+    }
+    menu(x, y, [
+      ...ortografia,
       { texto: 'Recortar', atalho: 'Ctrl+X', acao: () => { v.focus(); document.execCommand('cut'); } },
       { texto: 'Copiar', icone: 'copiar', atalho: 'Ctrl+C', acao: () => { v.focus(); document.execCommand('copy'); } },
       { texto: 'Colar', atalho: 'Ctrl+V', acao: async () => {
@@ -1158,6 +1196,7 @@ class App {
   }
 
   async _pedidoFechar() {
+    this.registrarAtividade();                  // fechar é uma ação: a pausa curta antes dela conta
     const sujos = this.editor.sujos();
     if (!sujos.length) {
       await this.salvarSessao();

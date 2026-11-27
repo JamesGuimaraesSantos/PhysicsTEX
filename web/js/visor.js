@@ -1,5 +1,7 @@
-// Leitor de PDF (pdf.js): rolagem contínua, zoom, recarga sem piscar e clique → código (SyncTeX).
-import { $, el } from './ui.js';
+// Leitor de PDF (pdf.js): rolagem contínua, zoom, recarga sem piscar, clique → código (SyncTeX), texto
+// selecionável (camada de texto do pdf.js) e links do PDF (\ref, \cite, sumário, URLs).
+import { $, el, avisar, menu } from './ui.js';
+import { rpc } from './ponte.js';
 
 let pdfjs = null;
 async function carregarPdfjs() {
@@ -10,7 +12,15 @@ async function carregarPdfjs() {
   return pdfjs;
 }
 
+// ponto do PDF (origem embaixo à esquerda) → ponto na página em escala 1 (origem no alto), pela matriz da página
+// (o pdf.js 6 não tem mais convertToViewportRectangle)
+const noVp = (vp, x, y) => { const [a, b, c, d, e, f] = vp.transform; return [a * x + c * y + e, b * x + d * y + f]; };
 const destruir = (doc) => { try { (doc.loadingTask || doc).destroy(); } catch (e) { /* já destruído */ } };
+// texto copiado do PDF: ligaduras viram letras (ﬁ → fi), hífens invisíveis somem e a palavra quebrada no fim da
+// linha volta inteira (fun-⏎ção → função)
+const LIGADURAS = { 'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl', 'ﬅ': 'st', 'ﬆ': 'st' };
+const limparCopia = (t) => t.replace(/[ﬀ-ﬆ]/g, (c) => LIGADURAS[c] || c).replace(/\u00ad/g, '').replace(/\0/g, '')
+  .replace(/(\p{Ll})-\n(\p{Ll})/gu, '$1$2');
 const MARGEM = 18, ESPACO = 14, MAX_PIXELS = 24e6;
 
 export class Visor {
@@ -27,6 +37,7 @@ export class Visor {
     this.versao = 0;
     this.carregando = null;
     this.posicoes = {};     // raiz -> {topo, zoom}
+    this.historico = [];    // onde o leitor estava antes de seguir um link: {raiz, topo, pagina}
     this.rolagem.tabIndex = 0;
     this.rolagem.addEventListener('scroll', () => this._aoRolar(), { passive: true });
     // clicar no PDF dá o foco a ele: as setas passam a rolar o PDF (e não o código)
@@ -35,6 +46,7 @@ export class Visor {
     this.rolagem.addEventListener('wheel', (e) => this._roda(e), { passive: false });
     new ResizeObserver(() => { cancelAnimationFrame(this._rafRedim); this._rafRedim = requestAnimationFrame(() => this._aoRedimensionar()); }).observe(this.rolagem);
     this._cliques();
+    this._texto();
     this._barra();
   }
 
@@ -46,6 +58,7 @@ export class Visor {
     if (!forcar && raiz === this.raiz && versao === this.versao && this.doc) return;
     const outraRaiz = raiz !== this.raiz;
     if (outraRaiz && this.raiz) this.posicoes[this.raiz] = this.posicao();
+    if (outraRaiz) { this.historico = []; this._botaoVoltar(); }
     const pedido = Symbol('carga');
     this.carregando = pedido;
     let doc;
@@ -116,6 +129,8 @@ export class Visor {
     this.paginas = [];
     this.raiz = raiz;
     this.versao = 0;
+    this.historico = [];
+    this._botaoVoltar();
     this.lado.classList.add('sem-pdf');
     $('#pdf-vazio').classList.remove('oculto');
     $('#pdf-pagina-total').textContent = '–';
@@ -203,6 +218,7 @@ export class Visor {
     this.paginas.forEach((p, i) => {
       if (!set.has(i) && Math.abs(i - atual) > 8 && p.canvas) {
         p.canvas.remove(); p.canvas = null; p.escala = 0;
+        p.div.querySelector('.textLayer')?.remove(); p.div.querySelector('.pdf-links')?.remove(); p.camadas = null;
       }
     });
   }
@@ -210,6 +226,7 @@ export class Visor {
   async _renderizar(i) {
     const p = this.paginas[i];
     if (!p || !p.pag) return;
+    this._camadas(i);
     const dpr = window.devicePixelRatio || 1;
     if (p.canvas && p.escala === this.escala && p.versao === this.versao) return;
     if (p.tarefa) { if (p.tarefaEscala === this.escala && p.tarefaVersao === this.versao) return; p.tarefa.cancel(); }
@@ -235,6 +252,177 @@ export class Visor {
     p.canvas = canvas; p.escala = escala; p.versao = versao;
   }
 
+  // ------------------------------------------------------------ texto e links de cada página
+  // As duas camadas são montadas em escala 1 e crescem com o zoom pelo CSS (--total-scale-factor = --esc):
+  // trocar o zoom não refaz nada; só um PDF novo (outra compilação) refaz.
+  _camadas(i) {
+    const p = this.paginas[i];
+    // a camada pertence à página carregada (p.pag): o mesmo PDF pode ser carregado duas vezes seguidas, e a
+    // camada feita sobre a cópia descartada se perderia se o controle fosse pela versão
+    if (!p?.pag || p.camadas === p.pag) return;
+    const pag = p.pag;
+    p.camadas = pag;
+    carregarPdfjs().then(async (lib) => {
+      const vp = pag.getViewport({ scale: 1 });
+      const texto = el('<div class="textLayer"></div>');
+      let links = null;
+      try {
+        await new lib.TextLayer({ textContentSource: pag.streamTextContent({ includeMarkedContent: true, disableNormalization: true }), container: texto, viewport: vp }).render();
+        links = this._links(await pag.getAnnotations({ intent: 'display' }), vp);
+      } catch (e) {
+        if (p.camadas === pag) p.camadas = null;
+        if (this.paginas[i] === p && p.pag !== pag) this._camadas(i);       // já há uma cópia mais nova da página
+        return;
+      }
+      texto.append(el('<div class="endOfContent"></div>'));
+      if (this.paginas[i] !== p || p.pag !== pag || p.camadas !== pag) return;
+      p.div.querySelector('.textLayer')?.remove();
+      p.div.querySelector('.pdf-links')?.remove();
+      p.div.append(texto);
+      if (links) p.div.append(links);
+    });
+  }
+
+  _links(anotacoes, vp) {
+    const lista = anotacoes.filter((a) => a.subtype === 'Link' && (a.dest || a.url || a.unsafeUrl || a.action));
+    if (!lista.length) return null;
+    const div = el('<div class="pdf-links"></div>');
+    for (const a of lista) {
+      const r = [...noVp(vp, a.rect[0], a.rect[1]), ...noVp(vp, a.rect[2], a.rect[3])];
+      const x = Math.min(r[0], r[2]), y = Math.min(r[1], r[3]);
+      const link = document.createElement('a');
+      link.className = 'pdf-link';
+      Object.assign(link.style, { left: (100 * x / vp.width) + '%', top: (100 * y / vp.height) + '%',
+        width: (100 * Math.abs(r[2] - r[0]) / vp.width) + '%', height: (100 * Math.abs(r[3] - r[1]) / vp.height) + '%' });
+      link._ptex = a;
+      div.append(link);
+    }
+    return div;
+  }
+
+  // destino de um link interno: {pagina (a partir de 0), topo (em pontos, a partir do alto da página)}
+  async _destino(dest) {
+    let d = dest;
+    if (typeof d === 'string') d = await this.doc.getDestination(d).catch(() => null);
+    if (!Array.isArray(d) || !d.length) return null;
+    let idx = null;
+    if (d[0] && typeof d[0] === 'object') idx = await this.doc.getPageIndex(d[0]).catch(() => null);
+    else if (Number.isInteger(d[0])) idx = d[0];
+    const p = this.paginas[idx];
+    if (idx == null || !p) return null;
+    const tipo = d[1]?.name;
+    let x = null, y = null;
+    if (tipo === 'XYZ') { x = d[2]; y = d[3]; }
+    else if (tipo === 'FitH' || tipo === 'FitBH') y = d[2];
+    else if (tipo === 'FitR') { x = d[2]; y = d[5]; }
+    let topo = 0;
+    if (y != null) topo = noVp(p.pag.getViewport({ scale: 1 }), x || 0, y)[1];
+    return { pagina: idx, topo: Math.max(0, Math.min(p.h, topo)) };
+  }
+
+  async _seguir(a) {
+    const url = a.url || a.unsafeUrl;
+    if (url && !a.dest) {
+      if (/^(https?:|mailto:)/i.test(url)) {
+        rpc('abrir_url', { url }).catch(() => {});
+        avisar('Abrindo no navegador: ' + url, 'info', { tempo: 2500 });
+      }
+      return;
+    }
+    if (a.action) {
+      const n = this.paginaAtual() + 1, total = this.paginas.length;
+      const alvo = { NextPage: n + 1, PrevPage: n - 1, FirstPage: 1, LastPage: total }[a.action];
+      if (a.action === 'GoBack') this.voltarLink();
+      else if (alvo) { this._lembrar(); this.irParaPagina(Math.max(1, Math.min(total, alvo))); }
+      return;
+    }
+    const alvo = await this._destino(a.dest);
+    if (!alvo) return;
+    this._lembrar();
+    const p = this.paginas[alvo.pagina];
+    const y = p.div.offsetTop + alvo.topo * this.escala - 64;          // abaixo do botão "Voltar"
+    this.rolagem.scrollTo({ top: y, behavior: Math.abs(this.rolagem.scrollTop - y) < 3000 ? 'smooth' : 'auto' });
+    // uma faixa mostra onde o link levou
+    const faixa = el('<div class="marca-link"></div>');
+    faixa.style.top = Math.max(0, alvo.topo * this.escala - 4) + 'px';
+    faixa.style.height = Math.max(14, 22 * this.escala) + 'px';
+    p.div.append(faixa);
+    setTimeout(() => faixa.remove(), 1800);
+  }
+
+  // o título do link (aparece com o mouse em cima): a página de destino ou o endereço
+  async _tituloLink(link) {
+    const a = link._ptex;
+    if (!a) return;
+    link.title = ' ';
+    const url = a.url || a.unsafeUrl;
+    if (url && !a.dest) { link.title = 'Abrir no navegador: ' + url; return; }
+    if (a.action) { link.title = { NextPage: 'Próxima página', PrevPage: 'Página anterior', FirstPage: 'Primeira página', LastPage: 'Última página', GoBack: 'Voltar' }[a.action] || ''; return; }
+    const alvo = await this._destino(a.dest);
+    if (alvo) link.title = `Ir para a página ${alvo.pagina + 1} (depois, Alt+← volta)`;
+  }
+
+  _lembrar() {
+    this.historico.push({ raiz: this.raiz, topo: this.rolagem.scrollTop, pagina: this.paginaAtual() + 1 });
+    if (this.historico.length > 30) this.historico.shift();
+    this._botaoVoltar();
+  }
+
+  voltarLink() {
+    const h = this.historico.pop();
+    this._botaoVoltar();
+    if (!h || h.raiz !== this.raiz) return false;
+    this.rolagem.scrollTo({ top: h.topo, behavior: Math.abs(this.rolagem.scrollTop - h.topo) < 3000 ? 'smooth' : 'auto' });
+    return true;
+  }
+
+  _botaoVoltar() {
+    const b = $('#pdf-voltar');
+    if (!b) return;
+    const h = this.historico[this.historico.length - 1];
+    b.classList.toggle('oculto', !h || h.raiz !== this.raiz);
+    if (h) b.querySelector('span').textContent = `Voltar à página ${h.pagina}`;
+  }
+
+  // seleção de texto: copiar (Ctrl+C ou botão direito) e o clique que só desfaz a seleção não vai para o código
+  _texto() {
+    const sel = () => {
+      const s = window.getSelection();
+      if (!s || s.isCollapsed || !s.rangeCount) return '';
+      const no = s.getRangeAt(0).commonAncestorContainer;
+      return this.cont.contains(no.nodeType === 1 ? no : no.parentNode) ? s.toString() : '';
+    };
+    this.selecionado = sel;
+    this.cont.addEventListener('copy', (e) => {
+      const t = sel();
+      if (!t) return;
+      e.clipboardData.setData('text/plain', limparCopia(t));
+      e.preventDefault();
+    });
+    // como no leitor do pdf.js: enquanto arrasta, o fim da camada cobre a página (a seleção não pula)
+    this.cont.addEventListener('mousedown', (e) => {
+      const camada = e.target.closest?.('.textLayer');
+      if (camada) camada.classList.add('selecting');
+    });
+    addEventListener('mouseup', () => { for (const c of this.cont.querySelectorAll('.textLayer.selecting')) c.classList.remove('selecting'); });
+    this.cont.addEventListener('contextmenu', (e) => {
+      const t = sel();
+      if (!t) return;
+      e.preventDefault();
+      const copiar = async () => {
+        try { await navigator.clipboard.writeText(limparCopia(t)); } catch { document.execCommand('copy'); }
+      };
+      menu(e.clientX, e.clientY, [
+        { texto: 'Copiar', icone: 'copiar', atalho: 'Ctrl+C', acao: copiar },
+        { texto: 'Buscar no projeto', icone: 'busca', atalho: 'Ctrl+Shift+F', acao: () => this.app.buscarNoProjeto(limparCopia(t).replace(/\s+/g, ' ').trim().slice(0, 200)) },
+      ]);
+    });
+    this.cont.addEventListener('mouseover', (e) => {
+      const l = e.target.closest?.('.pdf-link');
+      if (l && !l.title) this._tituloLink(l);
+    });
+  }
+
   _aoRolar() {
     if (this._rafRolar) return;
     this._rafRolar = requestAnimationFrame(() => {
@@ -242,6 +430,7 @@ export class Visor {
       this._renderizarVisiveis();
       this._atualizarIndicador(true);
       this.app.salvarSessaoDepois();
+      this.app.registrarAtividade();             // ler rolando o PDF conta como tempo dedicado
     });
   }
 
@@ -261,6 +450,10 @@ export class Visor {
   }
 
   _teclado(e) {
+    if ((e.altKey && e.key === 'ArrowLeft' && !e.ctrlKey) || (e.key === 'Backspace' && !e.ctrlKey && !e.altKey)) {
+      if (this.voltarLink()) e.preventDefault();
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey || !this.paginas.length) return;
     const r = this.rolagem, h = r.clientHeight;
     const passo = { ArrowDown: 70, ArrowUp: -70, PageDown: h * 0.9, PageUp: -h * 0.9, ' ': e.shiftKey ? -h * 0.9 : h * 0.9 }[e.key];
@@ -320,10 +513,16 @@ export class Visor {
   // ------------------------------------------------------------ SyncTeX
   _cliques() {
     let ini = null;
-    this.cont.addEventListener('mousedown', (e) => { if (e.button === 0) ini = { x: e.clientX, y: e.clientY }; });
+    this.cont.addEventListener('mousedown', (e) => { if (e.button === 0) ini = { x: e.clientX, y: e.clientY, tinhaSelecao: !!this.selecionado?.() }; });
     const tratar = (e, tipo) => {
       const pag = e.target.closest('.pagina');
       if (!pag || !this.raiz) return;
+      const link = e.target.closest('.pdf-link');
+      if (link) {
+        if (tipo === 'click' && !(ini && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 4)) { e.preventDefault(); this._seguir(link._ptex); }
+        return;
+      }
+      if (tipo === 'click' && (ini?.tinhaSelecao || this.selecionado?.())) return;   // o clique só desfez (ou fez) uma seleção de texto
       // na revisão o clique só leva ao código depois de "Clicável" (e sem ferramenta escolhida)
       if (this.raiz === '::revisao' && !this.app.revisao?.podeClicar()) return;
       if (ini && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 4) return;
@@ -410,6 +609,7 @@ export class Visor {
       clearTimeout(t);
       t = setTimeout(() => barra.classList.remove('visivel'), 2200);
     });
+    $('#pdf-voltar').onclick = () => { this.voltarLink(); this.focar(); };
     $('#bt-zoom-menos').onclick = () => this.definirZoom(this.escala / 1.15);
     $('#bt-zoom-mais').onclick = () => this.definirZoom(this.escala * 1.15);
     $('#bt-zoom-largura').onclick = () => this.definirZoom('largura');

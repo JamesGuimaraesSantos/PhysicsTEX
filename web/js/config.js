@@ -34,6 +34,8 @@ export const ATALHOS = [
   ['PDF em tela cheia (de novo: volta ao código)', 'Ctrl+3'], ['Barra de comandos', 'Ctrl+Alt+C'], ['Digitar a página do PDF', 'Ctrl+G'],
   ['Refazer o recuo (seleção ou arquivo)', 'Ctrl+Shift+I'],
   ['Ir do código para o PDF', 'Ctrl+Alt+J'], ['Ir do PDF para o código', 'clique no PDF'], ['Fechar aba', 'Ctrl+W'],
+  ['Copiar texto do PDF', 'arrastar + Ctrl+C'], ['Voltar depois de seguir um link do PDF', 'Alt+← (ou Backspace)'],
+  ['Sugestões para uma palavra sublinhada', 'botão direito nela'],
   ['Próxima / anterior aba', 'Ctrl+Tab / Ctrl+Shift+Tab'], ['Aceitar sugestão', 'Tab'], ['Pedir sugestões', 'Ctrl+Espaço'],
   ['Tela inicial', 'Ctrl+Shift+H'], ['Rolar o PDF (clique nele antes)', '↑ ↓ PageUp PageDown'], ['Página anterior / próxima do PDF', '← →'],
   ['Tamanho dos arquivos (barra lateral em foco)', 'Ctrl+= / Ctrl+-'], ['Comentar linhas', 'Ctrl+/'], ['Próxima ocorrência (vários cursores)', 'Ctrl+D'], ['Ir para a linha', 'Ctrl+Alt+G'],
@@ -189,6 +191,25 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       h('Cursor');
       corpo.append(escolha('cursor', 'Formato', 'O desenho do cursor de texto.', [['linha', 'Linha'], ['bloco', 'Bloco'], ['sublinhado', 'Sublinhado']]));
       corpo.append(chave('cursor_pisca', 'Cursor piscando', 'Desligado, o cursor fica parado.'));
+      h('Corretor ortográfico');
+      corpo.append(escolha('ortografia', 'Idioma do corretor', 'Sublinha em vermelho as palavras escritas errado, só no texto: comandos, fórmulas, rótulos, citações e o preâmbulo ficam de fora. Clique com o botão direito numa palavra sublinhada para ver as sugestões ou adicioná-la ao seu dicionário. Em "Automático", o idioma vem do \\usepackage[…]{babel} do arquivo principal (sem babel: português).', [['auto', 'Automático'], ['pt_BR', 'Português'], ['en_US', 'Inglês'], ['desligado', 'Desligado']]));
+      corpo.append(chave('ortografia_ingles', 'Aceitar palavras em inglês no texto em português', 'Termos como spin, loop e bulk, comuns em física, não ficam sublinhados. Desligado, só o dicionário de português vale. Termos de física (hamiltoniana, autoestado, Schrödinger…) já são aceitos de qualquer jeito.'));
+      const dic = el(`<div class="opcao opcao-dicionario"><div class="txt"><b>Seu dicionário</b><span>As palavras que você adicionou pelo botão direito. Clique no × para tirar uma delas (ela volta a ser sublinhada se estiver errada).</span><div class="palavras-dic"><i>Carregando…</i></div></div></div>`);
+      corpo.append(dic);
+      const desenharDic = (lista) => {
+        const caixa = $('.palavras-dic', dic);
+        caixa.innerHTML = lista.length ? '' : '<i>Nenhuma palavra ainda.</i>';
+        for (const w of lista) {
+          const b = el(`<span class="palavra-dic">${esc(w)}<button class="bt-mini" title="Tirar do dicionário">×</button></span>`);
+          $('button', b).onclick = async () => {
+            desenharDic(await rpc('dicionario_remover', { palavra: w }));
+            app.corretor.limpar();
+            app.editor.reverificarOrtografia();
+          };
+          caixa.append(b);
+        }
+      };
+      rpc('dicionario').then(desenharDic).catch(() => {});
       h('Sugestões');
       corpo.append(chave('autocompletar', 'Sugerir enquanto digito', 'Comandos depois de \\, rótulos em \\ref{, citações em \\cite{… Com isto desligado, use Ctrl+Espaço.'));
       corpo.append(chave('enter_aceita', 'Enter também aceita a sugestão', 'Desligado: só o Tab aceita, e o Enter sempre quebra a linha.'));
@@ -330,9 +351,10 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('info', 'Tutorial com o gato', 'Na tela inicial, o cartão <b>Tutorial</b> abre um projeto de exemplo e o gato de Schrödinger mostra o que cada botão faz: a tela fica apagada, menos o botão explicado, e ele fala num balão e aponta. Para ver de novo: Configurações → Sobre.')}
-    ${item('revisao', 'O método das três etapas', 'Escreva sem se preocupar em deixar perfeito; reorganize o .tex; e revise o PDF inteiro de uma vez com <b>Revisar</b>, marcando tudo antes de corrigir. O README do projeto explica o porquê, com as pesquisas.')}
-    <p style="color:var(--texto-3);font-size:12px">Também: o README ganhou um passo a passo de instalação.</p>
+    ${item('lapis', 'Corretor ortográfico', 'Palavras escritas errado ficam sublinhadas em vermelho, só no texto: comandos, fórmulas, rótulos e citações ficam de fora. <b>Botão direito</b> na palavra mostra as sugestões e "Adicionar ao dicionário". O idioma vem do <b>babel</b> do projeto; termos de física (hamiltoniana, autoestado, Schrödinger…) já são aceitos. Ajustes em Configurações → Editor.')}
+    ${item('externo', 'Links do PDF', 'Clique num \\ref, \\cite, numa linha do sumário ou num endereço do PDF e vá direto ao destino (endereços abrem no navegador). Para voltar, o botão <b>Voltar à página N</b> no canto do PDF, ou <b>Alt+←</b>.')}
+    ${item('copiar', 'Selecionar texto no PDF', '<b>Arraste</b> sobre o texto do PDF para selecioná-lo; <b>Ctrl+C</b> copia (o botão direito também oferece "Buscar no projeto"). Um clique simples continua levando ao código.')}
+    <p style="color:var(--texto-3);font-size:12px">Também: o tempo dedicado ao projeto conta a leitura (rolar o código ou o PDF) e para depois de 2 minutos sem atividade, sem contar esses minutos parados.</p>
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });
