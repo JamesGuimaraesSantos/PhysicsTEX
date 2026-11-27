@@ -1336,3 +1336,9 @@ g.rev-pendente rect, g.rev-pendente polyline:first-child { filter: drop-shadow(0
 .rc-trecho, .rc-motivo { color: var(--texto-3); font-size: 12px; line-height: 1.45; }
 .rc-motivo { color: var(--erro); }
 .rc-instrucao { font-size: 12.5px; }
+
+/* textos que dá para selecionar e copiar (o resto da janela não seleciona, como num programa de computador) */
+.config-corpo, #nuvem-corpo .nv-intro, #nuvem-corpo .nv-cartao p, #nuvem-corpo .nv-status, #nuvem-corpo .nv-linha,
+#nuvem-corpo .nv-nota, #nuvem-corpo .nv-txt span, .es-prob span, .nv-lista, .rc-info { user-select: text; -webkit-user-select: text; }
+.config-corpo button, .config-corpo .segmentos, .config-corpo .chave, .config-corpo .tema-cartao, .config-corpo input[type=range],
+.config-corpo .deslizante, .config-corpo .cores-destaque { user-select: none; -webkit-user-select: none; }

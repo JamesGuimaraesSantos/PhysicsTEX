@@ -1128,7 +1128,18 @@ class App {
     });
 
     addEventListener('keydown', (e) => this._teclas(e), true);
-    document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
+    // botão direito: o editor e o PDF têm o seu menu; no resto, com texto selecionado (descrições das
+    // configurações, mensagens da nuvem…), aparece "Copiar"
+    document.addEventListener('contextmenu', (e) => {
+      if (e.defaultPrevented || e.target.closest('input, textarea')) return;
+      e.preventDefault();
+      const sel = window.getSelection();
+      const texto = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+      if (!texto) return;
+      menu(e.clientX, e.clientY, [{ texto: 'Copiar', icone: 'copiar', atalho: 'Ctrl+C', acao: async () => {
+        try { await navigator.clipboard.writeText(texto); } catch { document.execCommand('copy'); }
+      } }]);
+    });
     document.addEventListener('dragover', (e) => e.preventDefault());
     document.addEventListener('drop', (e) => e.preventDefault());
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.aplicarTema());
