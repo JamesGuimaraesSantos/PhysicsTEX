@@ -4,7 +4,7 @@ import { $, el, avisar, menu } from './ui.js';
 import { rpc } from './ponte.js';
 
 let pdfjs = null;
-async function carregarPdfjs() {
+export async function carregarPdfjs() {
   if (!pdfjs) {
     pdfjs = await import('../vendor/pdfjs/pdf.min.mjs');
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;

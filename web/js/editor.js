@@ -1,7 +1,7 @@
 // Editor de código: um EditorView do CodeMirror que troca de estado conforme a aba ativa.
 import { latex, dobrasLatex, fonteLatex, recuoLatex, mudancasRecuo } from './latex.js';
 import { extensaoOrtografia, reverificar } from './corretor.js';
-import { imagensDe, inserirFigura } from './figura.js';
+import { imagensDe, inserirFigura, desenharPdf, dicaFiguras } from './figura.js';
 import { $ } from './ui.js';
 
 const CM = window.CM;
@@ -237,7 +237,7 @@ export class Editor {
         this.comp.recuo.of(this._recuo()),
         this.comp.leitura.of(EditorState.readOnly.of(!!somenteLeitura || !!this.travado)),
         CM.search({ top: true }),
-        CM.lintGutter(), campoPiscar, campoClaude, extensaoOrtografia(this),
+        CM.lintGutter(), campoPiscar, campoClaude, extensaoOrtografia(this), dicaFiguras(this.app),
         keymap.of([...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap, ...CM.foldKeymap, ...CM.lintKeymap]),
         EditorView.updateListener.of((u) => this._atualizou(u)),
         EditorView.domEventHandlers({
@@ -463,6 +463,13 @@ export class Editor {
       img.innerHTML = `<img alt="" src="arquivo?c=${encodeURIComponent(c)}&v=${d.versao}">`;
       return;
     }
+    if (d.tipo === 'pdfimagem') {
+      $('#editor').classList.add('oculto-vista');
+      img.classList.remove('oculto');
+      img.innerHTML = '<div class="pdf-figura"></div>';
+      this._mostrarPdfFigura(c, d, $('.pdf-figura', img));
+      return;
+    }
     img.classList.add('oculto');
     img.innerHTML = '';
     $('#editor').classList.remove('oculto-vista');
@@ -470,6 +477,17 @@ export class Editor {
     const rol = d.rolagem || 0;
     cancelAnimationFrame(this._rafRolagem);
     this._rafRolagem = requestAnimationFrame(() => { this.view.scrollDOM.scrollTop = rol; });
+  }
+
+  // figura em PDF: as páginas do tamanho da área (até 3×)
+  async _mostrarPdfFigura(c, d, caixa) {
+    const area = $('#imagem-vista');
+    try {
+      await desenharPdf(`arquivo?c=${encodeURIComponent(c)}&v=${d.versao || d.mtime || 0}`, caixa,
+        { largura: area.clientWidth - 64, altura: area.clientHeight - 64, continuar: () => this.atual === c });
+    } catch (e) {
+      caixa.innerHTML = '<div class="vazio-vista">Não consegui mostrar este PDF.</div>';
+    }
   }
 
   esvaziar() {

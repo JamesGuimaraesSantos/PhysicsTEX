@@ -3,6 +3,7 @@
 // (o pdfLaTeX não os lê).
 import { rpc } from './ponte.js';
 import { $, $$, el, esc, modal, avisar, confirmar } from './ui.js';
+import { carregarPdfjs } from './visor.js';
 
 const ACEITOS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'application/pdf': 'pdf' };
 
@@ -103,4 +104,61 @@ export async function inserirFigura(app, arquivo) {
   v.focus();
   if (!destino.graphicx && $('#fig-graphicx', corpo)?.checked) await app.inserirNoPreambulo('\\usepackage{graphicx}', destino.raiz);
   avisar(`Imagem salva em ${r.c}. Ctrl+S compila.`, 'ok', { tempo: 4000 });
+}
+
+// ---------------------------------------------------------------- ver as figuras dentro do app
+// Páginas de um PDF desenhadas pelo pdf.js, cada uma cabendo em largura × altura (até 3×), nítidas na tela.
+export async function desenharPdf(url, caixa, { largura, altura, max = 30, continuar = () => true } = {}) {
+  const lib = await carregarPdfjs();
+  const r = await fetch(url);
+  const doc = await lib.getDocument({ data: new Uint8Array(await r.arrayBuffer()), isEvalSupported: false }).promise;
+  try {
+    for (let n = 1; n <= Math.min(doc.numPages, max); n++) {
+      if (!continuar()) break;
+      const pag = await doc.getPage(n);
+      const vp1 = pag.getViewport({ scale: 1 });
+      const escala = Math.min(3, Math.max(0.1, largura / vp1.width), Math.max(0.1, altura / vp1.height));
+      const dpr = window.devicePixelRatio || 1;
+      const vp = pag.getViewport({ scale: escala * dpr });
+      const cv = document.createElement('canvas');
+      cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+      cv.style.width = Math.round(vp.width / dpr) + 'px'; cv.style.height = Math.round(vp.height / dpr) + 'px';
+      await pag.render({ canvasContext: cv.getContext('2d'), viewport: vp, canvas: cv }).promise;
+      if (!continuar()) break;
+      caixa.append(cv);
+    }
+    return doc.numPages;
+  } finally {
+    setTimeout(() => doc.loadingTask.destroy(), 0);
+  }
+}
+
+// Mouse sobre um \includegraphics{…}: a figura aparece num balão; clicar nela abre numa aba.
+const RE_INCLUDE = /\\includegraphics\*?\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/g;
+export function dicaFiguras(app) {
+  const CM = window.CM;
+  return CM.hoverTooltip(async (view, pos) => {
+    const linha = view.state.doc.lineAt(pos);
+    RE_INCLUDE.lastIndex = 0;
+    for (let m; (m = RE_INCLUDE.exec(linha.text));) {
+      const de = linha.from + m.index, ate = de + m[0].length;
+      if (pos < de || pos > ate) continue;
+      const nome = m[1].trim();
+      const arq = await rpc('figura_de', { c: app.editor.atual, nome }).catch(() => null);
+      return { pos: de, end: ate, above: true, create: () => ({ dom: cartaoFigura(app, arq, nome) }) };
+    }
+    return null;
+  }, { hoverTime: 300 });
+}
+
+function cartaoFigura(app, arq, nome) {
+  if (!arq) return el(`<div class="fig-dica"><div class="fig-dica-nome">${esc(nome)}</div><div class="fig-dica-falta">Não achei essa imagem no projeto.</div></div>`);
+  const url = `arquivo?c=${encodeURIComponent(arq)}&v=${Math.floor(Date.now() / 5000)}`;
+  const d = el(`<div class="fig-dica" title="Clique para abrir numa aba"><div class="fig-dica-img"></div>
+    <div class="fig-dica-nome">${esc(arq)}<span>clique para abrir</span></div></div>`);
+  const caixa = $('.fig-dica-img', d);
+  if (/\.pdf$/i.test(arq)) desenharPdf(url, caixa, { largura: 340, altura: 240, max: 1 }).catch(() => { caixa.textContent = 'Não consegui mostrar este PDF.'; });
+  else caixa.append(el(`<img alt="" src="${url}">`));
+  d.onmousedown = (e) => { e.preventDefault(); e.stopPropagation(); app.abrirArquivo(arq); };
+  return d;
 }

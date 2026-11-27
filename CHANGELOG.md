@@ -1,5 +1,16 @@
 # Mudanças
 
+## 3.2 — 2026-11-27
+
+- **Imagens dentro do app.** PNG, JPG, SVG, GIF, WebP e BMP já abriam numa aba; agora também **PDF** (as figuras em PDF, como as do matplotlib, desenhadas pelo pdf.js, todas as páginas) e **EPS** (desenhado pelo Ghostscript, guardado no cache até o arquivo mudar). No código, o mouse sobre um `\includegraphics{…}` mostra a figura num balão (procurada a partir da pasta do arquivo principal, no `\graphicspath` e com ou sem extensão); um clique nela abre numa aba.
+- **Clicar no PDF compilado** (o `main.pdf` ao lado do `main.tex`) leva à aba fixa do PDF; se o projeto tiver outro documento, ele passa a ser o principal. PDFs de figuras (inclusive de um `standalone`) abrem como imagem.
+- **Resolver com o Claude**, no painel Problemas, quando a compilação tem erros: o Claude recebe cada erro com o arquivo, a linha, o trecho onde o LaTeX parou e a dica, corrige só o necessário (ou diz qual pacote falta instalar) e responde erro por erro. As mudanças aparecem com Aceitar e Recusar, como sempre.
+- **Uma engrenagem só.** A da barra de comandos (que leva a Configurações → Comandos) só aparece quando a barra de ícones, que tem a engrenagem das Configurações, está escondida.
+- **Configurações:** a fonte do editor é escolhida em cartões, cada um escrito na própria fonte (todas as monoespaçadas instaladas); as caixas de seleção usam as cores do tema; "Automático" e "Sem limite" ficam embaixo da barra de tamanho; textos mais curtos (corretor, tamanhos, visual personalizado); a seção "Claude" virou **Agentes de IA** e a revisão fala em corrigir "com um agente de IA (Claude, Antigravity, Codex)".
+- **Comandos comuns:** entram **subseção** e **subsubseção** (com `\label`); derivada parcial, integral definida e somatório saem dos comuns e passam para cada tipo de física.
+- **Tela inicial:** "Abrir pasta" virou **Adicionar projeto**, e o "Adicionar vários" saiu dela (continua no painel Projetos).
+- **Textos das configurações selecionáveis**, com "Copiar" no botão direito.
+
 ## 3.1 — 2026-11-27
 
 - **Estrutura do documento.** Painel novo (ícone na barra, abaixo de Arquivos) com o documento inteiro na ordem do PDF, seguindo os `\input`/`\include`: partes, capítulos, seções, quadros do beamer, figuras e tabelas (com legenda) e equações com rótulo, cada um com número e página da última compilação (lidos do `.aux`). Filtros por tipo, seções recolhíveis e a seção do cursor marcada. Um clique leva ao lugar (e ao PDF, no lado a lado). **Arrastar uma seção** move o texto dela, com tudo o que tem dentro, para antes ou depois de outra, inclusive para outro arquivo; um aviso oferece desfazer. Embaixo: referências quebradas, rótulos repetidos, figuras e tabelas não citadas e rótulos sem uso, cada um levando à linha.

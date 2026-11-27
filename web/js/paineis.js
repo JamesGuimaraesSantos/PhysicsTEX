@@ -144,6 +144,25 @@ export function desenharInicio(app) {
 // ---------------------------------------------------------------- problemas
 const filtros = { erro: true, aviso: true, caixa: true };
 
+function resolverComClaude(app) {
+  const erros = (app.problemas || []).filter((p) => p.tipo === 'erro');
+  if (!erros.length) return;
+  const est = app.estadoCompilacao || {};
+  const linhas = erros.slice(0, 40).map((p, i) => [
+    `E${i + 1} · ${p.arquivo || '(sem arquivo)'}${p.linha ? `, linha ${p.linha}` : ''} — ${p.mensagem}`,
+    p.trecho ? `  Trecho: ${p.trecho.replace(' ⟨aqui⟩ ', ' ⟨aqui⟩ ')}` : '',
+    p.detalhe && p.detalhe !== p.mensagem ? `  No registro: ${p.detalhe}` : '',
+    p.dica ? `  Dica: ${p.dica}` : '',
+  ].filter(Boolean).join('\n'));
+  const contexto = `[Erros da compilação no PhysicsTEX]
+A compilação de ${est.raiz || 'main.tex'}${est.motor ? ` (${est.motor})` : ''} terminou com ${erros.length} erro${erros.length > 1 ? 's' : ''}. Corrija no código para a compilação passar, mudando só o necessário. Se um erro vier de um pacote que falta no sistema (e não do código), não invente: diga qual pacote instalar. "⟨aqui⟩" marca onde o LaTeX parou.
+
+${linhas.join('\n\n')}
+
+No fim, diga em uma linha por erro o que fez (E1: …).`;
+  app.assistente.pedir({ pedido: `Resolver ${erros.length} erro${erros.length > 1 ? 's' : ''} da compilação`, contexto, chip: 'erros da compilação' });
+}
+
 export function desenharProblemas(app) {
   const corpo = $('#lista-problemas');
   const todos = app.problemas || [];
@@ -173,6 +192,12 @@ export function desenharProblemas(app) {
   saida.onclick = () => app.abrirRegistro();
   chips.append(saida);
   corpo.append(chips);
+  // os erros vão para o Claude, com o arquivo, a linha, o trecho e a dica de cada um
+  if (n.erro && app.projeto && !app.projeto.somenteLeitura) {
+    const bt = el(`<button class="botao prob-claude" title="O Claude lê os erros, corrige o código e o PhysicsTEX compila de novo (as mudanças aparecem em verde, com Aceitar e Recusar)">${icone('assistente')}Resolver com o Claude</button>`);
+    bt.onclick = () => resolverComClaude(app);
+    corpo.append(bt);
+  }
 
   const visiveis = todos.filter((p) => filtros[p.tipo]);
   if (!todos.length) {

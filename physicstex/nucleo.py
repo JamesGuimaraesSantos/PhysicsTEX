@@ -616,11 +616,18 @@ class Nucleo:
         if p.is_dir():
             raise IsADirectoryError('É uma pasta.')
         ext = p.suffix.lower()
-        if ext in IMAGENS:
+        if ext in IMAGENS or (ext in ('.eps', '.ps') and shutil.which('gs')):
             self.mtimes[c] = p.stat().st_mtime_ns
             return {'tipo': 'imagem', 'mtime': p.stat().st_mtime_ns}
         if ext == '.pdf':
-            return {'tipo': 'pdf'}
+            # o PDF compilado de um .tex do projeto (main.pdf ao lado do main.tex) vai para a aba fixa do PDF;
+            # os outros (figuras em PDF) abrem numa aba dentro do app
+            tex = p.with_suffix('.tex')
+            cab = compilacao.cabecalho(tex, 100000) if tex.is_file() else ''
+            if compilacao.RE_DOCCLASS.search(cab) and not re.search(r'^[^%\n]*\\documentclass\s*(\[[^\]]*\])?\s*\{standalone\}', cab, re.M):
+                return {'tipo': 'pdf', 'compilado_de': self._rel(tex)}
+            self.mtimes[c] = p.stat().st_mtime_ns
+            return {'tipo': 'pdfimagem', 'mtime': p.stat().st_mtime_ns}
         if p.stat().st_size > LIMITE_LEITURA:
             return {'tipo': 'grande', 'tamanho': p.stat().st_size}
         dados = p.read_bytes()
@@ -810,7 +817,57 @@ class Nucleo:
         return True
 
     def caminho_arquivo(self, c):
-        return self._p(c, existir=True)
+        p = self._p(c, existir=True)
+        if p.suffix.lower() in ('.eps', '.ps'):
+            return self._eps_png(p)
+        return p
+
+    def _eps_png(self, p):
+        """EPS não abre no navegador: o Ghostscript desenha um PNG (guardado no cache até o EPS mudar)."""
+        st = p.stat()
+        destino = locais.pasta_cache() / 'eps' / ('%s-%d-%d.png' % (locais.chave(p), st.st_mtime_ns, st.st_size))
+        if not destino.is_file():
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            for velho in destino.parent.glob(locais.chave(p) + '-*.png'):
+                velho.unlink(missing_ok=True)
+            tmp = destino.with_suffix('.tmp.png')
+            r = subprocess.run(['gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dEPSCrop', '-sDEVICE=png16m', '-r200',
+                                '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-dFirstPage=1', '-dLastPage=1',
+                                '-o', str(tmp), str(p)], capture_output=True, timeout=60)
+            if r.returncode != 0 or not tmp.is_file():
+                raise ValueError('Não consegui desenhar este EPS.')
+            tmp.replace(destino)
+        return destino
+
+    EXT_FIGURA = ('', '.pdf', '.png', '.jpg', '.jpeg', '.eps', '.ps', '.svg', '.gif', '.webp', '.bmp')
+
+    def rpc_figura_de(self, c, nome):
+        """O arquivo de um \\includegraphics{nome} escrito em `c`: procura a partir da pasta do .tex principal (de onde
+        o LaTeX compila), nas pastas do \\graphicspath e na pasta do próprio .tex, com ou sem extensão."""
+        nome = str(nome or '').strip().strip('"')
+        if not nome or '\\' in nome or '#' in nome:
+            return None
+        proj = self._projeto_aberto()
+        raiz = self._raiz(c)
+        cab = re.sub(r'(?<!\\)%.*', '', compilacao.cabecalho(raiz, 200000))
+        pastas = [raiz.parent]
+        m = re.search(r'\\graphicspath\s*\{((?:\s*\{[^}]*\})+)\s*\}', cab)
+        if m:
+            pastas += [(raiz.parent / x.strip()).resolve() for x in re.findall(r'\{([^}]*)\}', m.group(1)) if x.strip()]
+        try:
+            pastas.append(self._p(c).parent)
+        except (OSError, ValueError):
+            pass
+        vistos = set()
+        for pasta in pastas:
+            for ext in self.EXT_FIGURA:
+                arq = (pasta / (nome + ext)).resolve()
+                if arq in vistos:
+                    continue
+                vistos.add(arq)
+                if arq.is_file() and (ext or arq.suffix.lower() in self.EXT_FIGURA) and arq.is_relative_to(proj.resolve()):
+                    return self._rel(arq)
+        return None
 
     # ------------------------------------------------------------------ compilação
     def _opcoes(self, dados=None):

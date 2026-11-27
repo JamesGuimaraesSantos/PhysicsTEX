@@ -160,6 +160,25 @@ class TesteNucleo(unittest.TestCase):
         self.assertEqual(d['citacoes'][0]['titulo'], 'The TeXbook')
         self.assertEqual(d['comandos'][0], {'nome': '\\vetor', 'args': 1, 'c': 'cap/a.tex', 'linha': 2})
 
+    def test_pdfs_e_figuras(self):
+        (self.base / 'main.pdf').write_bytes(b'%PDF-1.4\n')
+        (self.base / 'figs').mkdir()
+        (self.base / 'figs/grafico.pdf').write_bytes(b'%PDF-1.4\n')
+        (self.base / 'figs/esquema.tex').write_text('\\documentclass{standalone}\n\\begin{document}x\\end{document}\n')
+        (self.base / 'figs/esquema.pdf').write_bytes(b'%PDF-1.4\n')
+        (self.base / 'figs/foto.png').write_bytes(b'\x89PNG\r\n')
+        # o PDF compilado vai para a aba do PDF; figuras em PDF (inclusive de um standalone) abrem numa aba
+        self.assertEqual(self.n.rpc_ler('main.pdf'), {'tipo': 'pdf', 'compilado_de': 'main.tex'})
+        self.assertEqual(self.n.rpc_ler('figs/grafico.pdf')['tipo'], 'pdfimagem')
+        self.assertEqual(self.n.rpc_ler('figs/esquema.pdf')['tipo'], 'pdfimagem')
+        # \includegraphics{…}: com ou sem extensão, pelo \graphicspath, e nunca fora do projeto
+        self.assertEqual(self.n.rpc_figura_de('main.tex', 'figs/grafico'), 'figs/grafico.pdf')
+        self.assertEqual(self.n.rpc_figura_de('main.tex', 'figs/foto.png'), 'figs/foto.png')
+        self.assertIsNone(self.n.rpc_figura_de('main.tex', 'foto'))
+        (self.base / 'main.tex').write_text('\\documentclass{article}\n\\graphicspath{{figs/}}\n\\begin{document}\nOi\n\\end{document}\n')
+        self.assertEqual(self.n.rpc_figura_de('main.tex', 'foto'), 'figs/foto.png')
+        self.assertIsNone(self.n.rpc_figura_de('main.tex', '../../etc/passwd'))
+
     def test_busca(self):
         achados = self.n.rpc_buscar('sec:a')
         self.assertEqual(achados[0]['c'], 'cap/a.tex')

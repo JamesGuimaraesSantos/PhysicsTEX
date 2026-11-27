@@ -405,11 +405,11 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('estrutura', 'Estrutura do documento', 'Um ícone novo na barra mostra o documento inteiro como no sumário: capítulos, seções, figuras, tabelas e equações, com número e página. Um clique leva ao lugar; <b>arraste uma seção</b> para mudar a ordem (o texto vai junto, até para outro arquivo; dá para desfazer). Embaixo: referências quebradas, rótulos repetidos e figuras não citadas.')}
-    ${item('assistente', 'Corrigir a revisão com o Claude', 'Na barra da revisão, <b>Corrigir com o Claude</b> mostra todas as suas marcas (com o recorte do PDF e onde ficam no código). Escolha quais vão e, nas que não têm nota, diga o que fazer. No fim, as que ele corrigiu ficam apagadas na revisão e as que não conseguiu ficam em destaque, com o motivo.')}
-    ${item('ok', 'Aceitar ou recusar cada mudança do Claude', 'Cada trecho que o Claude mudou tem <b>Aceitar</b> e <b>Recusar</b> (recusar volta ao texto antigo e salva). No painel do Claude, "Aceitar tudo" e "Recusar tudo". Um arquivo que ele mudou e não estava aberto abre sozinho para você conferir.')}
-    ${item('imagem', 'Colar imagem vira figura', '<b>Ctrl+V</b> com um print (ou arrastar uma imagem para o código) salva a imagem na pasta de imagens do projeto e insere a figura com legenda e rótulo (ou só o \\includegraphics).')}
-    <p style="color:var(--texto-3);font-size:12px">Também: Configurações → PDF tem uma opção para desligar a revisão (o botão, a aba e as ferramentas somem; as marcas ficam guardadas).</p>
+    ${item('imagem', 'Ver as imagens sem sair do app', 'Um clique numa imagem da árvore (PNG, JPG, SVG, <b>PDF</b> e <b>EPS</b>) abre numa aba. No código, <b>passe o mouse</b> sobre um <code>\\includegraphics{…}</code> para ver a figura; clique nela para abrir.')}
+    ${item('soPdf', 'O PDF do projeto vai para a aba do PDF', 'Clicar no PDF compilado (o <code>main.pdf</code>) na árvore leva à aba fixa do PDF, em vez de perguntar se abre em outro programa.')}
+    ${item('assistente', 'Resolver os erros com o Claude', 'Quando a compilação falha, o painel Problemas tem o botão <b>Resolver com o Claude</b>: ele recebe cada erro (arquivo, linha, trecho e dica) e corrige o código; você aceita ou recusa cada mudança.')}
+    ${item('config', 'Configurações mais enxutas', 'A fonte do editor agora tem uma <b>prévia</b> de cada letra; "Automático" e "Sem limite" ficam embaixo das barras; a seção do Claude se chama <b>Agentes de IA</b>.')}
+    <p style="color:var(--texto-3);font-size:12px">Também: comandos comuns com subseção e subsubseção (derivada, integral e somatório foram para cada tipo de física); "Adicionar projeto" na tela inicial; uma engrenagem só na tela de cada vez.</p>
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

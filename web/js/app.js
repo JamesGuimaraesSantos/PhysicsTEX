@@ -395,6 +395,12 @@ class App {
     if (!this.editor.tem(c)) {
       let dados;
       try { dados = await rpc('ler', { c }); } catch (e) { avisar(e.message, 'erro'); return false; }
+      if (dados.tipo === 'pdf' && dados.compilado_de) {
+        // o PDF compilado: a aba fixa do PDF (com a raiz certa, se o projeto tiver mais de um documento)
+        if (dados.compilado_de !== this.raizAtiva) await this.definirRaiz(dados.compilado_de);
+        this.mostrarPdf();
+        return false;
+      }
       if (dados.tipo === 'pdf' || dados.tipo === 'binario' || dados.tipo === 'grande') {
         const ok = await confirmar(nomeDe(c), dados.tipo === 'grande' ? 'O arquivo é grande demais para o editor. Abrir com outro programa?' : 'Este arquivo não é de texto. Abrir com o programa padrão do sistema?', { sim: 'Abrir' });
         if (ok) rpc('abrir_externo', { c });
@@ -1256,7 +1262,7 @@ class App {
     const d = this.editor.doc(c);
     if (!d) return;
     if (!existe) { avisar(`${nomeDe(c)} foi apagado ou movido fora do PhysicsTEX.`, 'aviso', { tempo: 6000 }); return; }
-    if (d.tipo === 'imagem') { d.versao = Date.now(); if (this.abas.ativa === c) this.editor.mostrar(c); return; }
+    if (d.tipo === 'imagem' || d.tipo === 'pdfimagem') { d.versao = Date.now(); if (this.abas.ativa === c) this.editor.mostrar(c); return; }
     const dados = await rpc('ler', { c }).catch(() => null);
     if (!dados || dados.tipo !== 'texto') return;
     if (this.editor.texto(c) === dados.texto) { this.editor.marcarSalvo(c, dados.texto); return; }

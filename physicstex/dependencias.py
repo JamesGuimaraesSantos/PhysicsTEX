@@ -26,6 +26,7 @@ ITENS = [
     ('git', 'git — guardar os projetos no GitHub', False, ('prog', 'git')),
     ('gh', 'GitHub CLI (gh) — entrar no GitHub e criar repositórios', False, ('prog', 'gh')),
     ('rclone', 'rclone — guardar os projetos no Google Drive e em outros serviços', False, ('prog', 'rclone')),
+    ('gs', 'Ghostscript — mostrar figuras EPS dentro do app', False, ('prog', 'gs')),
 ]
 
 PACOTES = {
@@ -33,23 +34,23 @@ PACOTES = {
         'latexmk': ['texlive-binextra'], 'pdflatex': ['texlive-basic', 'texlive-latex', 'texlive-latexrecommended',
                                                       'texlive-latexextra', 'texlive-fontsrecommended', 'texlive-mathscience'],
         'synctex': ['texlive-bin'], 'portugues': ['texlive-langportuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler'], 'fontes': ['texlive-plaingeneric'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['github-cli'], 'rclone': ['rclone'], 'corretor': ['aspell', 'aspell-pt', 'aspell-en', 'enchant'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler'], 'fontes': ['texlive-plaingeneric'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['github-cli'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['aspell', 'aspell-pt', 'aspell-en', 'enchant'],
     },
     'apt': {
         'latexmk': ['latexmk'], 'pdflatex': ['texlive-latex-base', 'texlive-latex-recommended', 'texlive-latex-extra',
                                              'texlive-fonts-recommended', 'texlive-science'],
         'synctex': ['texlive-binaries'], 'portugues': ['texlive-lang-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-plain-generic'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'corretor': ['hunspell-pt-br', 'hunspell-en-us', 'libenchant-2-2'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-plain-generic'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['hunspell-pt-br', 'hunspell-en-us', 'libenchant-2-2'],
     },
     'dnf': {
         'latexmk': ['latexmk'], 'pdflatex': ['texlive-scheme-medium'], 'synctex': ['texlive-synctex'],
         'portugues': ['texlive-babel-portuges', 'texlive-hyphen-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'corretor': ['hunspell-pt', 'hunspell-en-US', 'enchant2'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['hunspell-pt', 'hunspell-en-US', 'enchant2'],
     },
     'zypper': {
         'latexmk': ['texlive-latexmk'], 'pdflatex': ['texlive-scheme-medium'], 'synctex': ['texlive-synctex'],
         'portugues': ['texlive-babel-portuges', 'texlive-hyphen-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-tools'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'corretor': ['myspell-pt_BR', 'myspell-en_US', 'libenchant-2-2'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-tools'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['myspell-pt_BR', 'myspell-en_US', 'libenchant-2-2'],
     },
 }
 
