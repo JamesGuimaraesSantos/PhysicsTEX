@@ -15,7 +15,6 @@
     <div class="trilho-grupo">
       <button class="bt-trilho" id="bt-inicio" title="Tela inicial (Ctrl+Shift+H)"></button>
       <button class="bt-trilho" data-painel="arquivos" title="Arquivos (Ctrl+Shift+E)"></button>
-      <button class="bt-trilho" data-painel="busca" title="Buscar no projeto (Ctrl+Shift+F)"></button>
       <button class="bt-trilho" data-painel="problemas" title="Problemas (Ctrl+Shift+M)"><span class="selo oculto"></span></button>
       <button class="bt-trilho" data-painel="projetos" title="Projetos (Ctrl+Shift+O)"></button>
     </div>
@@ -23,6 +22,7 @@
     <div class="trilho-grupo">
       <button class="bt-trilho" id="bt-compilar" title="Compilar (Ctrl+S salva e compila)"></button>
       <button class="bt-trilho" id="bt-config" title="Configurações (Ctrl+,)"></button>
+      <button class="bt-trilho" id="bt-fixar-trilho" title="Ocultar esta barra (ela aparece ao passar o mouse na borda direita)"></button>
     </div>
   </nav>
 
@@ -63,23 +63,24 @@
   </aside>
 
   <div id="barra-comandos" class="oculto">
+    <button class="bt-tipo" id="bt-tipo-barra" title="Tipo de física deste projeto: muda os comandos"></button>
+    <button class="bt-mini seta-comandos" id="bt-comandos-ant" title="Comandos anteriores"></button>
     <div class="comandos-lista"></div>
+    <button class="bt-mini seta-comandos" id="bt-comandos-prox" title="Mais comandos"></button>
     <div class="comandos-acoes">
-      <button class="bt-mini" id="bt-comando-novo" title="Novo comando"></button>
-      <button class="bt-mini" id="bt-comandos-gerenciar" title="Gerenciar comandos (Configurações → Comandos)"></button>
-      <button class="bt-mini" id="bt-comandos-fechar" title="Esconder a barra de comandos (Ctrl+Alt+C)"></button>
+      <button class="bt-mini" id="bt-comandos-quebra" title="Mostrar todos os comandos (quebrar a lista em linhas)"></button>
+      <button class="bt-mini" id="bt-comandos-gerenciar" title="Criar e editar comandos (Configurações → Comandos)"></button>
     </div>
   </div>
 
   <main id="principal">
     <div id="abas">
-      <button class="bt-mini bt-abas-lado" id="bt-painel" title="Mostrar/esconder os arquivos (Ctrl+B)"></button>
       <div class="lista-abas"></div>
       <div class="abas-espaco"></div>
       <div class="abas-acoes">
         <button class="bt-mini" id="bt-comandos-abas" title="Barra de comandos (Ctrl+Alt+C)"></button>
         <button class="bt-mini" id="bt-lado" title="Código e PDF lado a lado (Ctrl+2)"></button>
-        <button class="bt-mini" id="bt-pdf-cheio" title="PDF ocupando todo o espaço (Ctrl+3)"></button>
+        <button class="bt-mini" id="bt-painel" title="Mostrar/esconder os arquivos (Ctrl+B)"></button>
       </div>
     </div>
     <div id="area">
@@ -96,7 +97,7 @@
         <div id="pdf-barra">
           <div class="grupo">
             <button class="bt-mini" id="bt-zoom-menos" title="Diminuir (−)"></button>
-            <button class="valor" id="pdf-zoom-valor" title="100% / ajustar à largura">100%</button>
+            <span class="valor" id="pdf-zoom-valor" title="Zoom atual">100%</span>
             <button class="bt-mini" id="bt-zoom-mais" title="Aumentar (+)"></button>
             <button class="bt-mini" id="bt-zoom-largura" title="Ajustar à largura"></button>
             <button class="bt-mini" id="bt-zoom-pagina" title="Página inteira"></button>
@@ -106,9 +107,8 @@
             <input id="pdf-pagina-entrada" inputmode="numeric" autocomplete="off" spellcheck="false" value="1"><span>de <b id="pdf-pagina-total">–</b></span></label>
           <span class="esp"></span>
           <div class="grupo">
-            <button class="bt-mini" id="bt-pdf-escuro" title="Cores do PDF: normal, escuro, sépia"></button>
-            <button class="bt-mini" id="bt-pdf-lado" title="Lado a lado com o código (Ctrl+2)"></button>
-            <button class="bt-mini" id="bt-pdf-maximizar" title="PDF ocupando todo o espaço (Ctrl+3)"></button>
+            <button class="bt-mini" id="bt-pdf-duas" title="Duas páginas lado a lado"></button>
+            <button class="bt-mini" id="bt-pdf-escuro" title="PDF escuro (liga/desliga)"></button>
           </div>
         </div>
         <div id="pdf-rolagem"><div id="pdf-paginas"></div></div>

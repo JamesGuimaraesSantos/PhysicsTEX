@@ -45,6 +45,8 @@ class Roteador:
                 self.pool.submit(self._binario, lambda: self.nucleo.caminho_pdf(consulta.get('r', '')), responder)
             elif caminho == '/arquivo':
                 self.pool.submit(self._binario, lambda: self.nucleo.caminho_arquivo(consulta.get('c', '')), responder)
+            elif caminho == '/previa':
+                self.pool.submit(self._binario, lambda: self.nucleo.imagem_previa(consulta.get('k', ''), consulta.get('p', '1')), responder)
             elif caminho == '/miniatura':
                 self.pool.submit(self._binario, lambda: self.nucleo.miniatura(consulta.get('p', '')), responder)
             else:

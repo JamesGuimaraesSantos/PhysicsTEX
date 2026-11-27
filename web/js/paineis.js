@@ -75,7 +75,6 @@ export function desenharInicio(app) {
   <div class="ini-conteudo">
     <div class="ini-topo">${LOGO}<div><h1>Physics<b>TEX</b></h1><p class="saudacao">${saudacao(app)}</p><p class="lema">Só o código e o PDF — o resto fica a um atalho de distância.</p></div>
       <div class="acoes">
-        ${app.projeto ? `<button class="botao" data-a="voltar">${icone('pdfVoltar')}Voltar ao projeto</button>` : ''}
         <button class="botao" data-a="abrir">${icone('pastaAbrir')}Abrir pasta</button>
         <button class="botao primario" data-a="novo">${icone('mais')}Novo projeto</button>
       </div>
@@ -109,18 +108,12 @@ export function desenharInicio(app) {
       c.oncontextmenu = (e) => menuProjeto(app, p, e);
       grade.append(c);
     }
-    if (!f) {
-      const novo = el(`<button class="cartao-novo">${icone('mais')}<span>Novo projeto</span></button>`);
-      novo.onclick = () => app.novoProjeto();
-      grade.append(novo);
-    }
   };
   desenharGrade();
   $('.ini-busca', ini)?.addEventListener('input', (e) => desenharGrade(e.target.value));
   $('[data-a=abrir]', ini).onclick = () => app.abrirPasta();
   $('[data-a=novo]', ini).onclick = () => app.novoProjeto();
   $('[data-a=varios]', ini).onclick = () => app.adicionarVarios();
-  if ($('[data-a=voltar]', ini)) $('[data-a=voltar]', ini).onclick = () => app.mostrarInicio(false);
   const cont = $('.continuar', ini);
   if (cont) {
     cont.onclick = () => app.abrirProjeto(destaque.caminho);

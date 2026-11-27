@@ -53,7 +53,7 @@ PADRAO = {
     'pdf_cor': 'normal',              # normal | escuro | sepia
     'pdf_barra': 'sempre',            # sempre (fixa no topo do PDF) | mouse (aparece no topo ao passar o mouse) | nunca
     'novidades_vistas': '',
-    'versao_config': 2,
+    'versao_config': 3,
     'pdf_zoom': 'largura',            # largura | pagina
     'ao_abrir': 'ultimo',             # ultimo | inicio
     'tamanho_botoes_janela': 22,      # px dos botões minimizar/maximizar/fechar
@@ -61,6 +61,8 @@ PADRAO = {
     'comandos': None,                 # None = só os padrões (physicstex/comandos.py)
     'comandos_removidos': [],
     'comandos_visiveis': False,
+    'pdf_duas': False,                 # PDF com duas páginas lado a lado
+    'comandos_quebra': False,          # barra de comandos em várias linhas
     'autor': '',
     'projetos': [],
     'ultimo_projeto': None,
@@ -138,7 +140,9 @@ class Nucleo:
         if salvo and salvo.get('versao_config', 1) < 2:   # vindo da 1.0/1.1: a barra do PDF agora fica fixa no topo
             if salvo.get('pdf_barra', 'mouse') == 'mouse':
                 cfg['pdf_barra'] = 'sempre'
-            cfg['versao_config'] = 2
+        if salvo and salvo.get('versao_config', 1) < 3:   # 1.3: a barra de ícones (agora à direita) aparece por padrão
+            cfg['barra_auto'] = False
+        cfg['versao_config'] = 3
         for k in LIMITES:
             if k in cfg:
                 cfg[k] = limitar(k, cfg[k])
@@ -232,30 +236,46 @@ class Nucleo:
 
     # ------------------------------------------------------------------ comandos personalizados
     def rpc_comandos(self):
-        return comandos.mesclar(self.cfg.get('comandos'), self.cfg.get('comandos_removidos'))
+        return comandos.mesclar(self.cfg.get('comandos'))
 
-    def rpc_comandos_salvar(self, lista):
-        lista = [{'id': str(c['id']), 'rotulo': str(c.get('rotulo') or c.get('nome') or '?')[:40],
-                  'nome': str(c.get('nome') or '')[:120], 'modelo': str(c.get('modelo') or '')} for c in (lista or []) if c.get('id')]
-        ids = {c['id'] for c in lista}
-        removidos = set(self.cfg.get('comandos_removidos') or [])
-        for c in comandos.padroes():
-            if c['id'] not in ids:
-                removidos.add(c['id'])
-            else:
-                removidos.discard(c['id'])
+    def rpc_comandos_salvar(self, estrutura):
+        antes = comandos.normalizar(self.cfg.get('comandos')) or {}
         with self.lock:
-            self.cfg['comandos'] = lista
-            self.cfg['comandos_removidos'] = sorted(removidos)
+            self.cfg['comandos'] = comandos.salvar(estrutura, antes.get('removidos'))
             self._salvar_cfg()
         return self.rpc_comandos()
 
     def rpc_comandos_restaurar(self):
         with self.lock:
             self.cfg['comandos'] = comandos.restaurar(self.cfg.get('comandos'))
-            self.cfg['comandos_removidos'] = []
             self._salvar_cfg()
         return self.rpc_comandos()
+
+    def rpc_tipo(self, tipo=None):
+        """Tipo de física do projeto aberto (escolhe os comandos da barra). Sem valor: lê (ou adivinha)."""
+        if not self.projeto:
+            return None
+        if tipo:
+            self._gravar_projeto(self.projeto, {'tipo': tipo})
+            return tipo
+        salvo = self._dados_projeto(self.projeto).get('tipo')
+        if salvo:
+            return salvo
+        principal = self._principal()
+        amostra = compilacao.cabecalho(self.projeto / principal, 4000) if principal else ''
+        return comandos.detectar_tipo(self.projeto.name, amostra)
+
+    # ------------------------------------------------------------------ modelos e prévias
+    def rpc_fontes(self):
+        d = self.rpc_dependencias()
+        instalados = {i['id']: i['ok'] for i in d['itens']}
+        return modelos.listar_fontes(instalados)
+
+    def rpc_previa_modelo(self, modelo, fonte='latin-modern'):
+        return modelos.previa(modelo, fonte, locais.pasta_cache())
+
+    def imagem_previa(self, chave, pagina):
+        return modelos.imagem_previa(locais.pasta_cache(), chave, pagina)
 
     def rpc_config(self, valores):
         proibidas = {'projetos', 'ultimo_projeto'}
@@ -361,12 +381,14 @@ class Nucleo:
             self._salvar_cfg()
         return self.rpc_projetos()
 
-    def rpc_criar_projeto(self, pasta, nome, modelo='notas', titulo='', autor='', git=False):
+    def rpc_criar_projeto(self, pasta, nome, modelo='notas', titulo='', autor='', git=False, fonte='latin-modern', tipo=None):
         nome = (nome or '').strip()
         if not nome or '/' in nome or nome in ('.', '..'):
             raise ValueError('Dê um nome válido à pasta do projeto.')
         destino = Path(pasta).expanduser().resolve() / nome
-        modelos.criar(destino, modelo, titulo or nome, autor, git)
+        modelos.criar(destino, modelo, titulo or nome, autor, git, fonte=fonte)
+        if tipo:
+            self._gravar_projeto(destino, {'tipo': tipo})
         if autor and autor != self.cfg.get('autor'):
             self.cfg['autor'] = autor
             self._salvar_cfg()

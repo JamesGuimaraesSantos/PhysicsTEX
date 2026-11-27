@@ -25,7 +25,7 @@ IGNORAR_AVISOS = (
     'There were undefined references', 'There were multiply-defined labels',
     'Label(s) may have changed', 'Rerun to get', 'has changed. Rerun', 'Please (re)run',
     'Please rerun', 'There were undefined citations', 'Unused global option',
-    'Writing or overwriting file', 'Tab has been converted',
+    'Writing or overwriting file', 'Tab has been converted', 'not supported for command \\fa@naming',
 )
 
 # Explicações curtas em português para os erros mais comuns.

@@ -2,6 +2,9 @@
 
 const ui = {
   inicio: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V19a1 1 0 0 0 1 1h4v-5.5h3V20h4a1 1 0 0 0 1-1V9.5"/>',
+  fixar: '<path d="M14.5 4.5 19.5 9.5M16 6l-5.5 5.5-3-1-2 2 6 6 2-2-1-3L18 8M8.5 15.5 4.5 19.5"/>',
+  ocultarBarra: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16M8 9.5l2.5 2.5L8 14.5"/>',
+  duasPaginas: '<rect x="2.5" y="4.5" width="8.5" height="15" rx="1.5"/><rect x="13" y="4.5" width="8.5" height="15" rx="1.5"/><path d="M5 9h3.5M5 12h3.5M15.5 9H19M15.5 12H19"/>',
   painel: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9.5 4v16M5.5 8.5h1.5M5.5 11.5h1.5"/>',
   sigma: '<path d="M18 5.5V4H6l6.5 8L6 20h12v-1.5"/>',
   recuo: '<path d="M4 6h16M10 10h10M10 14h10M4 18h16M4 9.5l3 2.5-3 2.5"/>',
@@ -31,6 +34,8 @@ const ui = {
   maximizar: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
   restaurar: '<rect x="5" y="8.5" width="10.5" height="10.5" rx="1.5"/><path d="M8.5 5.5h8.5a1.5 1.5 0 0 1 1.5 1.5v8.5"/>',
   setaDir: '<path d="m9 6 6 6-6 6"/>',
+  setaEsq: '<path d="m15 6-6 6 6 6"/>',
+  quebra: '<path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M4 18h5M15 16l-2 2 2 2"/>',
   setaBaixo: '<path d="m6 9 6 6 6-6"/>',
   pastaAbrir: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   lixeira: '<path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2l1-12M9 7V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V7"/>',

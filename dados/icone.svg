@@ -1,41 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <defs>
     <linearGradient id="fundo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3486"/><stop offset="1" stop-color="#16143d"/></linearGradient>
-    <linearGradient id="caixa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9b267"/><stop offset="1" stop-color="#c07a35"/></linearGradient>
-    <linearGradient id="aba" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8995a"/><stop offset="1" stop-color="#a9662c"/></linearGradient>
-    <radialGradient id="brilho" cx=".5" cy=".38" r=".55"><stop offset="0" stop-color="#8f7dff" stop-opacity=".55"/><stop offset="1" stop-color="#8f7dff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="brilho" cx=".5" cy=".42" r=".5"><stop offset="0" stop-color="#9d8cff" stop-opacity=".5"/><stop offset="1" stop-color="#9d8cff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="pelo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf8f2"/><stop offset="1" stop-color="#e4ddd2"/></linearGradient>
     <clipPath id="placa"><rect x="4" y="4" width="120" height="120" rx="28"/></clipPath>
-    <clipPath id="metade-esq"><rect x="0" y="0" width="64" height="128"/></clipPath>
-    <clipPath id="metade-dir"><rect x="64" y="0" width="64" height="128"/></clipPath>
   </defs>
   <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#fundo)"/>
-  <circle cx="64" cy="44" r="46" fill="url(#brilho)" clip-path="url(#placa)"/>
-  <g fill="#fff" opacity=".7"><circle cx="24" cy="26" r="1.3"/><circle cx="102" cy="22" r="1.6"/><circle cx="108" cy="52" r="1"/><circle cx="18" cy="58" r="1"/><circle cx="88" cy="12" r="1"/></g>
-  <!-- gato: metade viva (sólida) e metade "morta" (fantasma, tracejada) -->
-  <g id="gato">
-    <path id="cabeca" d="M38 80 C34 62 36 50 40 44 L37 24 L52 35 C57 33.5 71 33.5 76 35 L91 24 L88 44 C92 50 94 62 90 80 Z"/>
+  <g clip-path="url(#placa)">
+    <circle cx="64" cy="56" r="58" fill="url(#brilho)"/>
+    <g fill="#fff" opacity=".75"><circle cx="20" cy="24" r="1.4"/><circle cx="106" cy="20" r="1.7"/><circle cx="112" cy="48" r="1"/><circle cx="16" cy="60" r="1.1"/><circle cx="96" cy="10" r="1"/><circle cx="30" cy="12" r="0.9"/></g>
+    <text x="104" y="40" font-family="DejaVu Serif, Georgia, serif" font-style="italic" font-size="15" fill="#c9c0ff" opacity=".55">ψ</text>
+    <ellipse cx="64" cy="114" rx="36" ry="4.5" fill="#0b0a24" opacity=".45"/>
   </g>
-  <g transform="translate(0 -8)">
-  <g clip-path="url(#metade-esq)">
-    <use href="#cabeca" fill="#f3f0fa" stroke="#1d1a3f" stroke-width="3.2" stroke-linejoin="round"/>
-    <path d="M42 29 L45.5 37.5 L50 34.5 Z" fill="#f2a7c3"/>
-    <circle cx="53" cy="55" r="6.2" fill="#9be7b5" stroke="#1d1a3f" stroke-width="2.4"/>
-    <ellipse cx="53" cy="55" rx="1.9" ry="4.6" fill="#1d1a3f"/>
-    <circle cx="51.6" cy="52.6" r="1.2" fill="#fff"/>
-    <path d="M28 60 L44 62 M28 67 L44 66" stroke="#1d1a3f" stroke-width="1.8" stroke-linecap="round"/>
-  </g>
-  <g clip-path="url(#metade-dir)">
-    <use href="#cabeca" fill="#c9c3ef" fill-opacity=".45" stroke="#e8e4ff" stroke-width="3" stroke-linejoin="round" stroke-dasharray="5 4"/>
-    <path d="M70 50 L80 60 M80 50 L70 60" stroke="#e8e4ff" stroke-width="3.2" stroke-linecap="round"/>
-    <path d="M84 62 L100 60 M84 66 L100 67" stroke="#e8e4ff" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="3 3"/>
-  </g>
-  <path d="M60 64.5 L68 64.5 L64 69 Z" fill="#f08fb2" stroke="#1d1a3f" stroke-width="1.6" stroke-linejoin="round"/>
-  <path d="M64 69 C64 73 59 74 57 71.5 M64 69 C64 73 69 74 71 71.5" fill="none" stroke="#1d1a3f" stroke-width="1.8" stroke-linecap="round"/>
-  </g>
-  <!-- caixa -->
-  <path d="M22 72 L10 60 L42 60 L48 72 Z" fill="url(#aba)" stroke="#6e3d14" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M106 72 L118 60 L86 60 L80 72 Z" fill="url(#aba)" stroke="#6e3d14" stroke-width="2" stroke-linejoin="round"/>
-  <rect x="22" y="72" width="84" height="40" rx="3" fill="url(#caixa)" stroke="#6e3d14" stroke-width="2.4"/>
-  <path d="M22 80 H106" stroke="#6e3d14" stroke-opacity=".35" stroke-width="2"/>
-  <text x="64" y="104" text-anchor="middle" font-family="DejaVu Serif, Georgia, serif" font-style="italic" font-size="21" font-weight="700" fill="#4a250a">|ψ⟩</text>
+  <!-- rabo (contorno + pelo) -->
+  <path d="M84 106 C102 108 110 94 105 82 C101 73 104 64 112 61" fill="none" stroke="#1d1a3f" stroke-width="13" stroke-linecap="round"/>
+  <path d="M84 106 C102 108 110 94 105 82 C101 73 104 64 112 61" fill="none" stroke="#efe9df" stroke-width="7" stroke-linecap="round"/>
+  <path d="M106.5 66 L110.5 62.5" stroke="#8f8798" stroke-width="3" stroke-linecap="round"/>
+  <!-- corpo sentado -->
+  <path d="M64 50 C47 50 39 66 37 82 C35 97 40 109 52 111 L76 111 C88 109 93 97 91 82 C89 66 81 50 64 50 Z" fill="url(#pelo)" stroke="#1d1a3f" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M42 92 C44 99 49 104 54 104 M86 92 C84 99 79 104 74 104" fill="none" stroke="#b9b0c4" stroke-width="2" stroke-linecap="round"/>
+  <ellipse cx="64" cy="72" rx="10" ry="11" fill="#fffdf9"/>
+  <!-- patas da frente -->
+  <path d="M52.5 80 C52 92 52 101 52.5 108.5 L63 108.5 C63.4 101 63.4 92 63 80" fill="#f7f3ec" stroke="#1d1a3f" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M65 80 C64.6 92 64.6 101 65 108.5 L75.5 108.5 C76 101 76 92 75.5 80" fill="#f7f3ec" stroke="#1d1a3f" stroke-width="2.4" stroke-linejoin="round"/>
+  <ellipse cx="57.8" cy="109.5" rx="6.6" ry="3.4" fill="#fbf8f2" stroke="#1d1a3f" stroke-width="2.4"/>
+  <ellipse cx="70.2" cy="109.5" rx="6.6" ry="3.4" fill="#fbf8f2" stroke="#1d1a3f" stroke-width="2.4"/>
+  <path d="M55.5 110.5 L55.8 108 M58.3 110.8 L58.3 108.2 M68 110.5 L68 108 M70.8 110.8 L70.6 108.2" stroke="#1d1a3f" stroke-width="1.1" stroke-linecap="round" opacity=".6"/>
+  <!-- cabeça -->
+  <path d="M45 30 L41 10 L57 22 Z M83 30 L87 10 L71 22 Z" fill="#fbf8f2" stroke="#1d1a3f" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M46 25 L44 15 L52.5 21.5 Z M82 25 L84 15 L75.5 21.5 Z" fill="#f2a7c3"/>
+  <ellipse cx="64" cy="38" rx="23" ry="19" fill="url(#pelo)" stroke="#1d1a3f" stroke-width="3"/>
+  <path d="M60 22.5 L60.8 28 M64 21.5 L64 27.5 M68 22.5 L67.2 28" stroke="#a79fb3" stroke-width="2" stroke-linecap="round"/>
+  <!-- olhos vivos -->
+  <ellipse cx="55.5" cy="38" rx="5.2" ry="6.2" fill="#8fe3a8" stroke="#1d1a3f" stroke-width="2.2"/>
+  <ellipse cx="72.5" cy="38" rx="5.2" ry="6.2" fill="#8fe3a8" stroke="#1d1a3f" stroke-width="2.2"/>
+  <ellipse cx="55.5" cy="38.5" rx="1.7" ry="4.6" fill="#1d1a3f"/>
+  <ellipse cx="72.5" cy="38.5" rx="1.7" ry="4.6" fill="#1d1a3f"/>
+  <circle cx="54" cy="35.5" r="1.3" fill="#fff"/><circle cx="71" cy="35.5" r="1.3" fill="#fff"/>
+  <path d="M61 45 L67 45 L64 48.5 Z" fill="#f08fb2" stroke="#1d1a3f" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M64 48.5 C64 51.5 60.5 52.5 59 50.5 M64 48.5 C64 51.5 67.5 52.5 69 50.5" fill="none" stroke="#1d1a3f" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M49 45 L33 42 M49 48 L33 50 M79 45 L95 42 M79 48 L95 50" stroke="#1d1a3f" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>
+  <!-- coleira com a plaquinha ψ -->
+  <path d="M48.5 54 C56 59 72 59 79.5 54" fill="none" stroke="#e9b267" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="64" cy="61.5" r="5.6" fill="#e9b267" stroke="#6e3d14" stroke-width="1.6"/>
+  <text x="64" y="64.6" text-anchor="middle" font-family="DejaVu Serif, Georgia, serif" font-style="italic" font-weight="700" font-size="8.5" fill="#4a250a">ψ</text>
 </svg>

@@ -236,6 +236,9 @@ class PhysicsTEX(Gtk.Application):
             self._cores_barra(dados or {})
         elif acao == 'comandos':
             (self.bt_comandos.add_css_class if dados else self.bt_comandos.remove_css_class)('ativo')
+        elif acao == 'tipo':
+            self.rotulo_tipo.set_label((dados or 'Tipo') + '  ▾')
+            self.bt_tipo.set_visible(bool(dados))
         elif acao == 'zoom':
             self.zoom = max(0.6, min(2.0, float(dados or 1.0)))
             self.web.set_zoom_level(self.zoom)
@@ -262,7 +265,21 @@ class PhysicsTEX(Gtk.Application):
         self.bt_comandos.set_tooltip_text('Mostrar/esconder a barra de comandos (Ctrl+Alt+C)')
         self.bt_comandos.connect('clicked', lambda _b: self.web.evaluate_javascript(
             'window.ptex && window.ptex.alternarComandos()', -1, None, None, None, None, None))
-        caixa.set_start_widget(self.bt_comandos)
+        # seletor do tipo de física (escolhe quais comandos aparecem), antes do "Comandos"
+        self.bt_tipo = Gtk.Button()
+        self.rotulo_tipo = Gtk.Label(label='Tipo ▾')
+        self.bt_tipo.set_child(self.rotulo_tipo)
+        self.bt_tipo.add_css_class('ptex-bt-comandos')
+        self.bt_tipo.add_css_class('ptex-bt-tipo')
+        self.bt_tipo.set_tooltip_text('Tipo de física deste projeto: muda os comandos da barra')
+        self.bt_tipo.set_focusable(False)
+        self.bt_tipo.set_focus_on_click(False)
+        self.bt_tipo.connect('clicked', lambda _b: self.web.evaluate_javascript(
+            'window.ptex && window.ptex.menuTipos()', -1, None, None, None, None, None))
+        inicio = Gtk.Box(spacing=6)
+        inicio.append(self.bt_tipo)
+        inicio.append(self.bt_comandos)
+        caixa.set_start_widget(inicio)
         caixa.set_center_widget(self.titulo)
         caixa.set_end_widget(controles)
         alca.set_child(caixa)
@@ -287,7 +304,7 @@ class PhysicsTEX(Gtk.Application):
             -gtk-icon-size: %(icone)dpx; color: %(texto)s; background: alpha(%(texto)s, 0.16); box-shadow: none; }
         .ptex-barra windowcontrols > button:hover > image { background: alpha(%(texto)s, 0.32); }
         .ptex-barra windowcontrols > button.close:hover > image { background: #e5484d; color: #ffffff; }
-        .ptex-barra button.ptex-bt-comandos { min-height: 0; min-width: 0; padding: 1px 10px; margin: 0; border-radius: 9999px; border: none; box-shadow: none;
+        .ptex-barra button.ptex-bt-comandos { min-height: 0; min-width: 0; padding: 1px 10px; margin: 2px 0; border-radius: 2px; border: none; box-shadow: none;
             background: alpha(%(texto)s, 0.12); color: %(texto)s; font-size: %(fonte)dpx; font-weight: 600; }
         .ptex-barra button.ptex-bt-comandos:hover { background: alpha(%(texto)s, 0.26); }
         .ptex-barra button.ptex-bt-comandos.ativo { background: %(destaque)s; color: %(fundo)s; }

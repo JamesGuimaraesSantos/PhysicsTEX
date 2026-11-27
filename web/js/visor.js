@@ -125,8 +125,10 @@ export class Visor {
     const altura = this.rolagem.clientHeight - 2 * MARGEM;
     const maxW = Math.max(...this.paginas.map((p) => p.w));
     const ref = this.paginas[0];
-    if (this.zoom === 'largura') return Math.max(0.1, largura / maxW);
-    if (this.zoom === 'pagina') return Math.max(0.1, Math.min(largura / ref.w, altura / ref.h));
+    const duas = this.cfg.pdf_duas && this.paginas.length > 1;
+    const util = duas ? (largura - ESPACO) / 2 : largura;
+    if (this.zoom === 'largura') return Math.max(0.1, util / maxW - (duas ? 0.002 : 0));
+    if (this.zoom === 'pagina') return Math.max(0.1, Math.min(util / ref.w, altura / ref.h));
     return this.zoom;
   }
 
@@ -372,8 +374,21 @@ export class Visor {
     this.lado.classList.toggle('barra-sempre', barra === 'sempre');
     this.lado.classList.toggle('barra-mouse', barra === 'mouse');
     this.lado.classList.toggle('barra-nunca', barra === 'nunca');
-    $('#bt-pdf-escuro').classList.toggle('ligado', cor !== 'normal');
-    $('#bt-pdf-escuro').title = { normal: 'PDF: cores normais (clique para escuro)', escuro: 'PDF: escuro (clique para sépia)', sepia: 'PDF: sépia (clique para normal)' }[cor];
+    $('#bt-pdf-escuro').classList.toggle('ligado', cor === 'escuro');
+    $('#bt-pdf-escuro').title = cor === 'escuro' ? 'Voltar às cores normais' : 'PDF escuro';
+    const duas = !!this.cfg.pdf_duas;
+    $('#bt-pdf-duas').classList.toggle('ligado', duas);
+    $('#bt-pdf-duas').title = duas ? 'Uma página por vez' : 'Duas páginas lado a lado';
+    if (this.cont.classList.contains('duas') !== duas) {
+      this.cont.classList.toggle('duas', duas);
+      if (this.paginas.length && this.rolagem.clientWidth) {
+        const atual = this.paginaAtual();
+        this._layout();
+        const p = this.paginas[atual];
+        if (p) this.rolagem.scrollTop = p.div.offsetTop - MARGEM;
+        this._renderizarVisiveis();
+      }
+    }
     if (!this.doc && this.cfg.pdf_zoom) this.zoom = this.cfg.pdf_zoom;
   }
 
@@ -389,13 +404,10 @@ export class Visor {
     });
     $('#bt-zoom-menos').onclick = () => this.definirZoom(this.escala / 1.15);
     $('#bt-zoom-mais').onclick = () => this.definirZoom(this.escala * 1.15);
-    $('#pdf-zoom-valor').onclick = () => this.definirZoom(Math.abs(this.escala - 1) < 0.01 ? 'largura' : 1);
     $('#bt-zoom-largura').onclick = () => this.definirZoom('largura');
     $('#bt-zoom-pagina').onclick = () => this.definirZoom('pagina');
-    $('#bt-pdf-escuro').onclick = () => {
-      const prox = { normal: 'escuro', escuro: 'sepia', sepia: 'normal' }[this.cfg.pdf_cor || 'normal'];
-      this.app.mudarConfig({ pdf_cor: prox });
-    };
+    $('#bt-pdf-escuro').onclick = () => this.app.mudarConfig({ pdf_cor: this.cfg.pdf_cor === 'escuro' ? 'normal' : 'escuro' });
+    $('#bt-pdf-duas').onclick = () => this.app.mudarConfig({ pdf_duas: !this.cfg.pdf_duas });
     const campo = $('#pdf-pagina-entrada');
     campo.addEventListener('focus', () => { barra.classList.add('fixa'); campo.select(); });
     campo.addEventListener('blur', () => { barra.classList.remove('fixa'); campo.value = this.paginaAtual() + 1; });

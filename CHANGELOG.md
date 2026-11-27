@@ -1,5 +1,25 @@
 # Mudanças
 
+## 1.3 — 2026-11-26
+
+- **Comandos por tipo de física.** Um seletor na barra de cima, antes de "∑ Comandos", escolhe o tipo do projeto: Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística ou Teoria Quântica de Campos. São 132 comandos ao todo, cada tipo com os seus, mais os comuns a todos. Cada projeto lembra o tipo (adivinhado pelo nome na primeira vez). Dá para criar tipos, mover comandos entre tipos e restaurar os padrões sem perder os seus. Os botões do tipo e de Comandos ficaram retangulares.
+- **Barra de comandos:** setas para percorrer a lista e botão para quebrá-la em linhas (mostra todos).
+- **Novo projeto:**
+  - 12 modelos (novos: artigo em duas colunas, dissertação/tese, notas de aula, lista de exercícios, relatório de laboratório, resumo para congresso, livro e pôster);
+  - 20 fontes científicas;
+  - escolha do tipo de física;
+  - pré-visualização antes de criar.
+
+  As 50 combinações testadas (12 modelos + 19 fontes no artigo e na apresentação) compilam sem erro nem aviso.
+- **PDF:** duas páginas lado a lado. O botão escuro/claro alterna com um clique (antes eram três, passando pelo sépia).
+- **Barra de ícones à direita**, longe da árvore, com botão para ocultar. Oculta, ela aparece ao passar o mouse na borda; por padrão fica visível.
+- **Um botão por função:**
+  - saíram o "PDF em tela cheia" (o lado a lado já alterna), o "buscar no projeto" (a busca continua no Ctrl+Shift+F) e o "×" e o "+" da barra de comandos;
+  - saíram o cartão "Novo projeto" e o "Voltar ao projeto" da tela inicial, e o "100%" clicável do PDF;
+  - o botão de esconder os arquivos foi para a direita.
+- **Ícone novo:** o gato de Schrödinger vivo, de corpo inteiro e fora da caixa.
+- **Dependências:** item "Fontes científicas extras" (pacote `texlive-plaingeneric` no Arch), instalado com permissão quando uma fonte pede.
+
 ## 1.2 — 2026-11-26
 
 - **O PDF virou uma aba.** O padrão agora é o código ocupando todo o espaço, com o PDF como primeira aba (Ctrl+3 alterna). O lado a lado ficou opcional (Ctrl+2 ou o botão no canto das abas). Há também um botão para o PDF ocupar todo o espaço.

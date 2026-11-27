@@ -1,18 +1,20 @@
 # PhysicsTEX
 
-<img src="dados/icone.svg" width="96" align="right" alt="Ícone do PhysicsTEX: o gato de Schrödinger numa caixa |ψ⟩">
+<img src="dados/icone.svg" width="96" align="right" alt="Ícone do PhysicsTEX: o gato de Schrödinger, vivo, com a plaquinha ψ">
 
 Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S** e o PDF se atualiza. Um clique no PDF leva ao trecho do código que o gerou.
 
 **A ideia é ser minimalista:** na tela ficam só o código `.tex` e o PDF. Todo o resto está a um atalho de distância, e o programa incentiva o uso dos atalhos.
 
-![O código ocupando a tela, com a barra de comandos aberta](docs/captura-escura.png)
+![O código ocupando a tela, com a barra de comandos de Mecânica Quântica aberta](docs/captura-escura.png)
 
-![A aba do PDF, com a barra de zoom e página no topo](docs/captura-pdf.png)
+![A aba do PDF em duas páginas, com a barra de zoom e página no topo](docs/captura-pdf.png)
 
 ![Lado a lado, no tema Catppuccin Latte com o PDF em sépia](docs/captura-clara.png)
 
 ![Tela inicial com os projetos](docs/captura-inicio.png)
+
+![Novo projeto: 12 modelos, 20 fontes e pré-visualização](docs/captura-novo-projeto.png)
 
 ## O que tem
 
@@ -20,14 +22,14 @@ Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S*
 - **Compila a cada salvamento.** O Ctrl+S salva todos os arquivos alterados e roda o `latexmk`. Os arquivos temporários (`.aux`, `.log`…) ficam fora do projeto, em `~/.cache/physicstex`, e na pasta vai só o PDF.
 - **Erros que levam ao lugar certo.** O painel Problemas mostra arquivo, linha e uma explicação em português dos erros mais comuns. Um clique abre o arquivo na linha do erro.
 - **PDF ↔ código (SyncTeX).** Um clique no PDF leva o código para a linha certa, e o foco continua no PDF, então as setas rolam o PDF. **Ctrl+Alt+J** faz o caminho inverso e destaca no PDF a linha do cursor ou o ambiente selecionado (uma equação inteira, por exemplo).
-- **Barra do PDF no topo:** zoom, cores (normal, escuro, sépia), lado a lado e **Página [ ] de N**, onde você digita a página e aperta Enter (**Ctrl+G**).
+- **Barra do PDF no topo:** zoom, **duas páginas lado a lado**, PDF escuro (um clique liga, outro desliga) e **Página [ ] de N**, onde você digita a página e aperta Enter (**Ctrl+G**).
 - **PDF pelo teclado:** clique nele e use ↑ ↓, PageUp/PageDown, Home/End; ← e → pulam de página.
-- **Barra de comandos para físicos** (botão **∑ Comandos** na barra de cima, ou **Ctrl+Alt+C**). Ela traz ket/bra/braket, valor esperado, comutador, derivadas parciais e funcionais, integrais (inclusive de caminho), tensores, Christoffel, equação com `\label` ou sem número (`equation*`), `align`, figura, tabela, matriz, casos e seção com rótulo. Um clique insere no cursor; com texto selecionado, ele entra no lugar certo. Dá para criar, editar, remover e reordenar comandos, e **restaurar os padrões** sem perder os seus.
+- **Comandos por tipo de física.** Na barra de cima, antes de **∑ Comandos**, você escolhe o tipo do projeto: **Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística ou Teoria Quântica de Campos**. São 132 comandos prontos, de Euler–Lagrange e Christoffel a Schrödinger, partição de Boltzmann e Yang–Mills. Cada projeto lembra o seu tipo, adivinhado pelo nome na primeira vez. Depois de um traço vêm os comuns a todos: equação com `\label` ou sem número, `align`, figura, tabela, matriz… Um clique insere no cursor, e texto selecionado entra no lugar certo. As setas percorrem a lista, e a quebra de linha mostra tudo. Dá para criar tipos e comandos, editar, remover, reordenar e **restaurar os padrões** sem perder os seus.
 - **Recuo automático:** depois de `\begin{…}` e de `{` a linha nova já entra recuada; `\end{…}` volta sozinho. **Ctrl+Shift+I** refaz o recuo da seleção ou do arquivo.
-- **Árvore de arquivos** (botão no começo das abas ou **Ctrl+B** para esconder) com ícone próprio para cada tipo (`.tex`, `.bib`, `.sty`, imagens, PDF…) e pastas especiais. O tamanho das letras e ícones acompanha a largura da barra lateral (ou é fixo, como preferir). Dá para criar, renomear (F2), mover arrastando e mandar para a lixeira.
+- **Árvore de arquivos** (botão no canto direito das abas ou **Ctrl+B** para esconder) com ícone próprio para cada tipo (`.tex`, `.bib`, `.sty`, imagens, PDF…) e pastas especiais. O tamanho das letras e ícones acompanha a largura da barra lateral (ou é fixo, como preferir). Dá para criar, renomear (F2), mover arrastando e mandar para a lixeira.
 - **Abas como no Code OSS:** prévia em itálico, duplo clique fixa, botão do meio fecha, arrastar reordena.
 - **Autocompletar com Tab:** comandos (inclusive os seus `\newcommand`), ambientes com o `\end` automático, rótulos em `\ref`/`\eqref` (mostrando a fórmula), citações em `\cite` (com título e autor do `.bib`), arquivos e pacotes.
-- **Tela limpa:** uma barra de título fina na cor do tema (arraste para mover, duplo clique para maximizar) e uma barra de ícones à esquerda, que pode se esconder sozinha.
+- **Tela limpa, um botão por função:** uma barra de título fina na cor do tema (arraste para mover, duplo clique para maximizar) e uma barra de ícones **à direita**, longe da árvore de arquivos. O último botão dela a oculta; oculta, ela aparece ao passar o mouse na borda.
 - **Tela inicial** com os projetos (capa do PDF de cada um), "continuar de onde parei", busca e atalhos (**Ctrl+Shift+H**).
 - **15 temas:** Grafite, Lousa, Meia-noite, Nord, Dracula, Gruvbox, Catppuccin, Tokyo Night, Solarized e Rosé Pine (escuros), além de Claro, Papel, Catppuccin Latte, Gruvbox Claro e Solarized Claro. Também há modo "sistema".
 - **Personalização:**
@@ -42,7 +44,14 @@ Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S*
   - PDF normal, escuro ou sépia;
   - barra de zoom do PDF sempre visível, ao passar o mouse ou escondida;
   - animações ligadas ou desligadas.
-- **Projetos:** abrir pasta, criar a partir de modelos (notas com capítulos, artigo, apresentação, em branco, opcionalmente já com git) e adicionar de uma vez uma pasta com vários projetos. Cada projeto lembra as abas e onde você parou.
+- **Projetos:** abrir pasta e adicionar de uma vez uma pasta com vários projetos. Para criar um projeto há **12 modelos**:
+  - notas de estudo, notas de aula e livro;
+  - artigo, artigo em duas colunas e resumo para congresso;
+  - dissertação/tese;
+  - lista de exercícios e relatório de laboratório;
+  - apresentação, pôster e em branco.
+
+  Há também **20 fontes científicas** (Latin Modern, Libertinus, Times, Palatino, Charter, Garamond, STIX Two, Kp Fonts, Utopia…), o tipo de física e uma **pré-visualização** do resultado antes de criar. Cada projeto lembra as abas e onde você parou.
 - **Instala o que falta:** se não houver TeX Live, `latexmk` ou SyncTeX, o PhysicsTEX mostra o que falta e o comando exato, e só instala se você aceitar (a senha é pedida pelo próprio sistema).
 
 ## Instalar
@@ -70,7 +79,7 @@ O instalador conhece `pacman` (Arch), `apt` (Debian/Ubuntu), `dnf` (Fedora) e `z
 | Salvar e compilar | Ctrl+S |
 | Compilar sem salvar | Ctrl+Enter |
 | Abrir arquivo do projeto | Ctrl+P |
-| Buscar no projeto | Ctrl+Shift+F |
+| Buscar no projeto (sem botão) | Ctrl+Shift+F |
 | Tela inicial | Ctrl+Shift+H |
 | Barra lateral | Ctrl+B |
 | Arquivos · Problemas · Projetos | Ctrl+Shift+E · M · O |
@@ -91,7 +100,7 @@ O instalador conhece `pacman` (Arch), `apt` (Debian/Ubuntu), `dnf` (Fedora) e `z
 
 Criado por **James Guimaraes Santos**. Projeto **100% criado utilizando o Claude, da Anthropic**.
 
-A intenção do PhysicsTEX é ser minimalista: o criador queria deixar na tela somente o código `.tex` e o PDF, com o resto a um atalho de distância. O ícone é o gato de Schrödinger, metade vivo e metade fantasma, dentro da caixa |ψ⟩.
+A intenção do PhysicsTEX é ser minimalista: o criador queria deixar na tela somente o código `.tex` e o PDF, com o resto a um atalho de distância, e nunca dois botões fazendo a mesma coisa. O ícone é o gato de Schrödinger — vivo, fora da caixa, com a plaquinha ψ.
 
 ## Como funciona
 

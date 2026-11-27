@@ -165,22 +165,42 @@ class TesteNucleo(unittest.TestCase):
     def test_modelos(self):
         for m in modelos.MODELOS:
             destino = Path(TMP) / ('modelo-' + m)
-            modelos.criar(destino, m, 'Título & 1', 'Eu')
-            self.assertIn('\\&', (destino / 'main.tex').read_text())
+            modelos.criar(destino, m, 'Título & 1', 'Eu', fonte='kpfonts')
+            texto = ''.join(p.read_text() for p in destino.rglob('*.tex'))
+            self.assertIn('\\&', texto)
+            self.assertNotIn('<<', texto)
+            self.assertIn('kpfonts', texto)
 
 
 class TesteComandosELimites(unittest.TestCase):
-    def test_restaurar_mantem_os_do_usuario(self):
-        meus = [{'id': 'u:1', 'rotulo': 'x', 'nome': '', 'modelo': 'x'}]
-        lista = comandos.mesclar(meus, [c['id'] for c in comandos.padroes()])
-        self.assertEqual([c['id'] for c in lista], ['u:1'])          # padrões removidos não voltam sozinhos
-        restaurados = comandos.restaurar(lista)
-        self.assertEqual(len(restaurados), len(comandos.padroes()) + 1)
-        self.assertEqual(restaurados[-1]['id'], 'u:1')
+    def test_tipos_e_comuns(self):
+        p = comandos.padrao()
+        self.assertEqual([t['nome'] for t in p['tipos']][:2], ['Mecânica Newtoniana', 'Relatividade Geral'])
+        rg = next(t for t in p['tipos'] if t['id'] == 't:relatividade')
+        self.assertFalse(any('ket' in c['id'] for c in rg['comandos']))      # sem kets na relatividade
+        self.assertTrue(any(c['id'] == 'p:comum:equacao-label' for c in p['comuns']))
+        self.assertNotIn('${0}', repr(p))
 
-    def test_padrao_novo_aparece(self):
-        salvos = comandos.padroes()[:3]
-        self.assertEqual(len(comandos.mesclar(salvos, [])), len(comandos.padroes()))
+    def test_remover_e_restaurar_mantem_os_do_usuario(self):
+        e = comandos.padrao()
+        e['tipos'][0]['comandos'] = e['tipos'][0]['comandos'][1:]          # remove um padrão
+        e['tipos'].append({'id': 'u:t1', 'nome': 'Meu tipo', 'comandos': [{'id': 'u:1', 'rotulo': 'x', 'nome': '', 'modelo': 'x'}]})
+        salvo = comandos.salvar(e, [])
+        self.assertEqual(salvo['removidos'], ['p:nw:vetor'])
+        self.assertNotIn('p:nw:vetor', [c['id'] for c in comandos.mesclar(salvo)['tipos'][0]['comandos']])
+        r = comandos.restaurar(salvo)
+        self.assertIn('p:nw:vetor', [c['id'] for c in r['tipos'][0]['comandos']])
+        self.assertEqual(r['tipos'][-1]['id'], 'u:t1')
+
+    def test_migra_lista_da_versao_12(self):
+        e = comandos.mesclar([{'id': 'u:9', 'rotulo': 'meu', 'nome': '', 'modelo': 'y'}, {'id': 'p:ket', 'rotulo': 'k', 'modelo': 'k'}])
+        self.assertEqual(len(e['tipos']), 5)
+        self.assertIn('u:9', [c['id'] for c in e['comuns']])
+
+    def test_detectar_tipo(self):
+        self.assertEqual(comandos.detectar_tipo('RELATIVIDADE GERAL'), 't:relatividade')
+        self.assertEqual(comandos.detectar_tipo('TEORIA QUÂNTICA DE CAMPOS'), 't:campos')
+        self.assertEqual(comandos.detectar_tipo('Termodinâmica'), 't:estatistica')
 
     def test_limites(self):
         self.assertEqual(limitar('tamanho_fonte', 99), 28)

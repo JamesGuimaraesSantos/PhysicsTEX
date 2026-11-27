@@ -1,7 +1,7 @@
 // PhysicsTEX — orquestra a interface: projeto, abas, editor, PDF, compilação e painéis.
 import { rpc, ouvir, escutar } from './ponte.js';
 import { icone, LOGO } from './icones.js';
-import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, nomeDe, modalAberto, fecharModal } from './ui.js';
+import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, nomeDe, modalAberto, fecharModal, perguntar } from './ui.js';
 import { Editor } from './editor.js';
 import { Arvore } from './arvore.js';
 import { Visor } from './visor.js';
@@ -48,12 +48,13 @@ class App {
     this.cfg = ini.cfg;
     this.projetos = ini.projetos;
     this.modelos = ini.modelos;
-    this.comandos = ini.comandos || [];
+    this.comandos = ini.comandos || { tipos: [], comuns: [] };
     this.limites = ini.limites || {};
     this.janelaNativa = ini.janela_nativa || new URLSearchParams(location.search).has('nativa');
     this.temaSistema = ini.tema_sistema;
     this.aplicarConfig();
     this.desenharComandos();
+    this.quebrarComandos(!!this.cfg.comandos_quebra, false);
     this.mostrarComandos(!!this.cfg.comandos_visiveis, false);
     escutar(ini.seq);
     paineis.desenharProjetos(this);
@@ -69,13 +70,12 @@ class App {
 
   _icones() {
     const pares = {
-      '#bt-inicio': 'inicio', '[data-painel=arquivos]': 'arquivos', '[data-painel=busca]': 'busca', '[data-painel=problemas]': 'problemas',
+      '#bt-inicio': 'inicio', '[data-painel=arquivos]': 'arquivos', '[data-painel=problemas]': 'problemas',
       '[data-painel=projetos]': 'projetos', '#bt-compilar': 'compilar', '#bt-config': 'config',
       '#bt-novo-arquivo': 'novoArquivo', '#bt-nova-pasta': 'novaPasta', '#bt-recolher': 'recolher',
       '#busca-maiusculas': 'maiusculas', '#busca-regex': 'regex',
-      '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-pdf-cheio': 'soPdf', '#bt-comandos-abas': 'sigma',
-      '#bt-comando-novo': 'mais', '#bt-comandos-gerenciar': 'config', '#bt-comandos-fechar': 'fechar',
-      '#bt-pdf-lado': 'lado', '#bt-pdf-maximizar': 'tela',
+      '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-pdf-duas': 'duasPaginas',
+      '#bt-comandos-ant': 'setaEsq', '#bt-comandos-prox': 'setaDir', '#bt-comandos-quebra': 'quebra', '#bt-comandos-gerenciar': 'config',
       '#bt-zoom-menos': 'menos', '#bt-zoom-mais': 'mais', '#bt-zoom-largura': 'largura', '#bt-zoom-pagina': 'pagina',
       '#bt-pdf-escuro': 'lua',
           };
@@ -132,6 +132,9 @@ class App {
     this.editor.aplicarConfig();
     this.visor.aplicarConfig();
     $('#app').classList.toggle('barra-auto', !!this.cfg.barra_auto);
+    const fixar = $('#bt-fixar-trilho');
+    fixar.innerHTML = icone(this.cfg.barra_auto ? 'fixar' : 'ocultarBarra');
+    fixar.title = this.cfg.barra_auto ? 'Fixar esta barra na tela' : 'Ocultar esta barra (ela aparece ao passar o mouse na borda direita)';
     $('#principal').classList.toggle('pdf-esquerda', this.cfg.pdf_lado === 'esquerda');
     document.body.classList.toggle('sem-animacoes', this.cfg.animacoes === false);
     $('#app').style.setProperty('--ic-tam', (this.cfg.tamanho_icones || 20) + 'px');
@@ -208,6 +211,8 @@ class App {
     else this.abas.render();
     if (!this.raizAtiva || !ativa) await this.definirRaiz(s.raiz && this.arvore.existe(s.raiz) ? s.raiz : r.principal);
     this.atualizarDadosCompletar();
+    this.tipo = await rpc('tipo').catch(() => null);
+    this.desenharComandos();
   }
 
   async abrirPasta() {
@@ -560,10 +565,6 @@ class App {
     p.classList.toggle('ver-pdf', abas && this.verPdf);
     $('#bt-lado').classList.toggle('ligado', !abas);
     $('#bt-lado').title = abas ? 'Código e PDF lado a lado (Ctrl+2)' : 'Voltar ao modo abas: código e PDF ocupando todo o espaço (Ctrl+2)';
-    $('#bt-pdf-cheio').classList.toggle('ligado', abas && this.verPdf);
-    $('#bt-pdf-cheio').title = abas && this.verPdf ? 'Voltar ao código (Ctrl+3)' : 'PDF ocupando todo o espaço (Ctrl+3)';
-    $('#bt-pdf-lado').classList.toggle('ligado', !abas);
-    $('#bt-pdf-maximizar').classList.toggle('oculto', abas);
     $('#lado-codigo').style.flex = `${this.proporcao} 1 0`;
     $('#lado-pdf').style.flex = `${1 - this.proporcao} 1 0`;
     $('#app').style.setProperty('--l-painel', this.painelAberto ? this.larguraPainel + 'px' : '0px');
@@ -593,29 +594,49 @@ class App {
     else this.mostrarPainel(nome, true);
   }
 
-  // ------------------------------------------------------------------ comandos personalizados
+  // ------------------------------------------------------------------ comandos personalizados (por tipo)
+  _tipoAtual() {
+    const tipos = this.comandos?.tipos || [];
+    return tipos.find((t) => t.id === this.tipo) || tipos[0] || null;
+  }
+
+  _grupo(estrutura, gid) {
+    return gid === 'comuns' ? estrutura.comuns : (estrutura.tipos.find((t) => t.id === gid) || {}).comandos;
+  }
+
   desenharComandos() {
     const lista = $('.comandos-lista');
     lista.innerHTML = '';
-    for (const c of this.comandos) {
-      const mat = /[\u0370-\u03FF\u2070-\u209F\u2100-\u22FF\u27E8\u27E9\u1D00-\u1DBF]/.test(c.rotulo);
-      const b = el(`<button class="comando${mat ? ' mat' : ''}" draggable="true" data-id="${esc(c.id)}" title="${esc(c.nome || c.rotulo)}\n${esc(config.limparModelo(c.modelo))}">${esc(c.rotulo)}</button>`);
-      b.onmousedown = (e) => { if (e.button === 0) e.preventDefault(); };   // não tira o foco do editor
-      b.onclick = () => this.usarComando(c);
-      b.oncontextmenu = (e) => {
-        e.preventDefault();
-        const i = this.comandos.indexOf(c);
-        menu(e.clientX, e.clientY, [
-          { texto: 'Inserir', icone: 'mais', acao: () => this.usarComando(c) },
-          { texto: 'Editar…', icone: 'lapis', acao: () => config.editarComando(this, c) },
-          i > 0 ? { texto: 'Mover para a esquerda', acao: () => this.moverComando(i, i - 1) } : null,
-          i < this.comandos.length - 1 ? { texto: 'Mover para a direita', acao: () => this.moverComando(i, i + 1) } : null,
-          '-',
-          { texto: 'Remover', icone: 'lixeira', perigo: true, acao: () => this.removerComando(c) },
-        ]);
-      };
-      lista.append(b);
-    }
+    const tipo = this._tipoAtual();
+    const bt = $('#bt-tipo-barra');
+    bt.textContent = tipo ? tipo.nome : 'Tipo';
+    bt.classList.toggle('oculto', !this.projeto || (this.janelaNativa && !this.cfg.barra_sistema));
+    if (this.janelaNativa) rpc('janela', { acao: 'tipo', dados: this.projeto && tipo ? tipo.nome : '' }).catch(() => {});
+    const grupos = [[tipo ? tipo.comandos : [], tipo?.id], [this.comandos?.comuns || [], 'comuns']];
+    grupos.forEach(([cmds, gid], i) => {
+      if (i === 1 && cmds.length && grupos[0][0].length) lista.append(el('<span class="comandos-sep" title="Comuns a todos os tipos"></span>'));
+      cmds.forEach((c, k) => lista.append(this._botaoComando(c, gid, k, cmds.length)));
+    });
+    requestAnimationFrame(() => this._setasComandos());
+  }
+
+  _botaoComando(c, gid, i, total) {
+    const mat = /[\u0370-\u03FF\u2070-\u209F\u2100-\u22FF\u27E8\u27E9\u1D00-\u1DBF]/.test(c.rotulo);
+    const b = el(`<button class="comando${mat ? ' mat' : ''}" draggable="true" data-id="${esc(c.id)}" data-grupo="${esc(gid)}" title="${esc(c.nome || c.rotulo)}\n${esc(config.limparModelo(c.modelo))}">${esc(c.rotulo)}</button>`);
+    b.onmousedown = (e) => { if (e.button === 0) e.preventDefault(); };   // não tira o foco do editor
+    b.onclick = () => this.usarComando(c);
+    b.oncontextmenu = (e) => {
+      e.preventDefault();
+      menu(e.clientX, e.clientY, [
+        { texto: 'Inserir', icone: 'mais', acao: () => this.usarComando(c) },
+        { texto: 'Editar…', icone: 'lapis', acao: () => config.editarComando(this, c, gid) },
+        i > 0 ? { texto: 'Mover para a esquerda', acao: () => this.moverComando(gid, i, i - 1) } : null,
+        i < total - 1 ? { texto: 'Mover para a direita', acao: () => this.moverComando(gid, i, i + 1) } : null,
+        '-',
+        { texto: 'Remover', icone: 'lixeira', perigo: true, acao: () => this.removerComando(c) },
+      ]);
+    };
+    return b;
   }
 
   usarComando(c) {
@@ -624,38 +645,80 @@ class App {
     if (!this.editor.inserirModelo(c.modelo)) avisar('Abra um arquivo .tex para inserir o comando.', 'aviso');
   }
 
-  async salvarComandos(lista) {
-    this.comandos = await rpc('comandos_salvar', { lista });
+  copiaComandos() { return JSON.parse(JSON.stringify(this.comandos)); }
+
+  async salvarComandos(estrutura) {
+    this.comandos = await rpc('comandos_salvar', { estrutura });
     this.desenharComandos();
   }
 
-  moverComando(de, para) {
-    const lista = [...this.comandos];
-    const [item] = lista.splice(de, 1);
-    lista.splice(para, 0, item);
-    this.salvarComandos(lista);
+  moverComando(gid, de, para) {
+    const e = this.copiaComandos();
+    const g = this._grupo(e, gid);
+    if (!g) return;
+    const [item] = g.splice(de, 1);
+    g.splice(para, 0, item);
+    this.salvarComandos(e);
   }
 
   async removerComando(c) {
-    await this.salvarComandos(this.comandos.filter((x) => x !== c));
-    avisar(`"${c.rotulo}" removido.${c.id.startsWith('p:') ? ' Dá para trazer de volta em Configurações → Comandos.' : ''}`, 'info');
+    const e = this.copiaComandos();
+    e.comuns = e.comuns.filter((x) => x.id !== c.id);
+    for (const t of e.tipos) t.comandos = t.comandos.filter((x) => x.id !== c.id);
+    await this.salvarComandos(e);
+    avisar(`"${c.rotulo}" removido.${c.id.startsWith('p:') ? ' Dá para trazer de volta em Configurações → Comandos (restaurar).' : ''}`, 'info');
+  }
+
+  menuTipos(x = 8, y = 4) {
+    const tipos = this.comandos?.tipos || [];
+    if (!this.projeto) { avisar('Abra um projeto para escolher o tipo.', 'aviso'); return; }
+    menu(x, y, [
+      ...tipos.map((t) => ({ texto: t.nome, icone: t.id === this._tipoAtual()?.id ? 'ok' : null, acao: () => this.definirTipo(t.id) })),
+      '-',
+      { texto: 'Novo tipo…', icone: 'mais', acao: () => this.novoTipo() },
+      { texto: 'Editar tipos e comandos…', icone: 'config', acao: () => config.abrirConfiguracoes(this, 'comandos') },
+    ]);
+  }
+
+  async definirTipo(id) {
+    this.tipo = id;
+    this.desenharComandos();
+    if (!this.comandosVisiveis) this.mostrarComandos(true);
+    await rpc('tipo', { tipo: id }).catch(() => {});
+  }
+
+  async novoTipo() {
+    const nome = await perguntar('Novo tipo', 'Nome do tipo (ex.: Eletromagnetismo, Cosmologia)', '');
+    if (!nome || !nome.trim()) return;
+    const e = this.copiaComandos();
+    const id = 'u:t' + Date.now().toString(36);
+    e.tipos.push({ id, nome: nome.trim(), comandos: [] });
+    await this.salvarComandos(e);
+    await this.definirTipo(id);
+    avisar('Tipo criado. Botão direito na barra de comandos → "Novo comando" para preenchê-lo.', 'ok', { tempo: 6000 });
   }
 
   _arrastarComandos() {
     const lista = $('.comandos-lista');
     let origem = null;
-    lista.addEventListener('dragstart', (e) => { const b = e.target.closest('.comando'); if (!b) return; origem = b.dataset.id; b.classList.add('arrastado'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', origem); });
-    lista.addEventListener('dragover', (e) => { if (!origem) return; e.preventDefault(); $$('.solta-antes', lista).forEach((x) => x.classList.remove('solta-antes')); const b = e.target.closest('.comando'); if (b && b.dataset.id !== origem) b.classList.add('solta-antes'); });
+    lista.addEventListener('dragstart', (e) => { const b = e.target.closest('.comando'); if (!b) return; origem = b; b.classList.add('arrastado'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', b.dataset.id); });
+    lista.addEventListener('dragover', (e) => {
+      if (!origem) return;
+      const b = e.target.closest('.comando');
+      $$('.solta-antes', lista).forEach((x) => x.classList.remove('solta-antes'));
+      if (b && b !== origem && b.dataset.grupo === origem.dataset.grupo) { e.preventDefault(); b.classList.add('solta-antes'); }
+    });
     lista.addEventListener('drop', (e) => {
       e.preventDefault();
-      if (!origem) return;
       const alvo = e.target.closest('.comando');
-      const de = this.comandos.findIndex((c) => c.id === origem);
-      let para = alvo ? this.comandos.findIndex((c) => c.id === alvo.dataset.id) : this.comandos.length - 1;
+      if (!origem || !alvo || alvo.dataset.grupo !== origem.dataset.grupo) { origem = null; return; }
+      const g = this._grupo(this.comandos, origem.dataset.grupo) || [];
+      const de = g.findIndex((c) => c.id === origem.dataset.id);
+      let para = g.findIndex((c) => c.id === alvo.dataset.id);
       origem = null;
       if (de < 0 || para < 0 || de === para) { this.desenharComandos(); return; }
       if (para > de) para--;
-      this.moverComando(de, para);
+      this.moverComando(alvo.dataset.grupo, de, para);
     });
     lista.addEventListener('dragend', () => { origem = null; this.desenharComandos(); });
   }
@@ -670,6 +733,30 @@ class App {
   }
 
   alternarComandos() { this.mostrarComandos(!this.comandosVisiveis); }
+
+  // Lista inteira em várias linhas (liga/desliga) ou numa linha só, percorrida pelas setas
+  quebrarComandos(quebrar, salvar = true) {
+    $('#barra-comandos').classList.toggle('quebrada', quebrar);
+    $('#bt-comandos-quebra').classList.toggle('ligado', quebrar);
+    $('#bt-comandos-quebra').title = quebrar ? 'Voltar a uma linha só' : 'Mostrar todos os comandos (quebrar a lista em linhas)';
+    if (salvar) this.mudarConfig({ comandos_quebra: quebrar });
+    requestAnimationFrame(() => { this._setasComandos(); this._altComandos(); });
+  }
+
+  _rolarComandos(dir) {
+    const l = $('.comandos-lista');
+    l.scrollBy({ left: dir * Math.max(120, l.clientWidth * 0.85), behavior: 'smooth' });
+  }
+
+  _setasComandos() {
+    const l = $('.comandos-lista');
+    const quebrada = $('#barra-comandos').classList.contains('quebrada');
+    const sobra = l.scrollWidth - l.clientWidth > 2;
+    $('#bt-comandos-ant').classList.toggle('oculto', quebrada || !sobra);
+    $('#bt-comandos-prox').classList.toggle('oculto', quebrada || !sobra);
+    $('#bt-comandos-ant').disabled = l.scrollLeft <= 1;
+    $('#bt-comandos-prox').disabled = l.scrollLeft >= l.scrollWidth - l.clientWidth - 1;
+  }
 
   _altComandos() {
     const b = $('#barra-comandos');
@@ -717,14 +804,24 @@ class App {
   _eventosInterface() {
     $$('[data-painel]').forEach((b) => { b.onclick = () => this.alternarPainel(b.dataset.painel); });
     $('#bt-lado').onclick = () => this.alternarLado();
-    $('#bt-pdf-cheio').onclick = () => this.pdfCheio();
-    $('#bt-pdf-lado').onclick = () => this.alternarLado();
-    $('#bt-pdf-maximizar').onclick = () => this.pdfCheio();
-    $('#bt-painel').onclick = () => this.alternarPainel();
+    $('#bt-fixar-trilho').onclick = () => this.mudarConfig({ barra_auto: !this.cfg.barra_auto });
+    $('#bt-tipo-barra').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); this.menuTipos(r.left, r.bottom + 4); };
+    $('.comandos-lista').addEventListener('contextmenu', (e) => {
+      if (e.target.closest('.comando')) return;
+      e.preventDefault();
+      const tipo = this._tipoAtual();
+      menu(e.clientX, e.clientY, [
+        tipo ? { texto: `Novo comando em "${tipo.nome}"…`, icone: 'mais', acao: () => config.editarComando(this, null, tipo.id) } : null,
+        { texto: 'Novo comando comum (todos os tipos)…', icone: 'mais', acao: () => config.editarComando(this, null, 'comuns') },
+      ]);
+    });    $('#bt-painel').onclick = () => this.alternarPainel();
     $('#bt-comandos-abas').onclick = () => this.alternarComandos();
-    $('#bt-comandos-fechar').onclick = () => this.mostrarComandos(false);
-    $('#bt-comando-novo').onclick = () => config.editarComando(this, null);
     $('#bt-comandos-gerenciar').onclick = () => config.abrirConfiguracoes(this, 'comandos');
+    $('#bt-comandos-ant').onclick = () => this._rolarComandos(-1);
+    $('#bt-comandos-prox').onclick = () => this._rolarComandos(1);
+    $('#bt-comandos-quebra').onclick = () => this.quebrarComandos(!this.cfg.comandos_quebra);
+    $('.comandos-lista').addEventListener('scroll', () => this._setasComandos(), { passive: true });
+    new ResizeObserver(() => requestAnimationFrame(() => { this._setasComandos(); this._altComandos(); })).observe($('.comandos-lista'));
     $('.comandos-lista').addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
     this._arrastarComandos();
     $('#bt-config').onclick = () => config.abrirConfiguracoes(this);
@@ -750,13 +847,13 @@ class App {
     // divisores
     this._divisor($('#divisor-pdf'), (x) => {
       const r = $('#principal').getBoundingClientRect();
-      let p = (x - r.left) / r.width;
+      let p = (x - r.left) / r.width;   // r: área principal
       if (this.cfg.pdf_lado === 'esquerda') p = 1 - p;
       this.proporcao = Math.max(0.18, Math.min(0.82, p));
       this.aplicarLayout();
     });
     this._divisor($('#divisor-painel'), (x) => {
-      const base = $('#trilho').getBoundingClientRect().right;
+      const base = $('#painel').getBoundingClientRect().left;
       this.larguraPainel = Math.max(180, Math.min(600, Math.round(x - base)));
       this.aplicarLayout();
     });

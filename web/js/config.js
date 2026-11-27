@@ -1,6 +1,6 @@
 // Configurações, novo projeto e instalação de dependências.
 import { icone, LOGO } from './icones.js';
-import { $, $$, el, esc, modal, fimModal, avisar, confirmar } from './ui.js';
+import { $, $$, el, esc, modal, fimModal, avisar, confirmar, perguntar } from './ui.js';
 import { rpc, ouvir } from './ponte.js';
 
 export const TEMAS = {
@@ -118,6 +118,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
   };
 
   let atual = secao;
+  let tipoEd = app._tipoAtual?.()?.id || null;
   const desenhar = (s) => {
     atual = s;
     $$('.config-nav button', raiz).forEach((b) => b.classList.toggle('ativo', b.dataset.s === s));
@@ -189,7 +190,6 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
       corpo.append(escolha('pdf_lado', 'Lado do PDF', '', [['direita', 'Direita'], ['esquerda', 'Esquerda']]));
     } else if (s === 'interface') {
       h('Barras');
-      corpo.append(chave('barra_auto', 'Esconder a barra de ícones', 'Ela aparece quando o mouse encosta na borda esquerda.'));
       corpo.append(chave('barra_sistema', 'Usar a barra de título do sistema', 'Desligado: uma barra fina na cor do tema (arraste para mover, duplo clique para maximizar).'));
       corpo.append(chave('mostrar_ocultos', 'Mostrar arquivos ocultos e auxiliares', '.git, .vscode, .aux, .log…'));
       h('Projetos');
@@ -201,33 +201,64 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
       corpo.append(el('<div style="color:var(--texto-3);font-size:12px;margin:2px 0 8px">Verificando…</div>'));
       rpc('dependencias', { novamente: true }).then((d) => { if (atual === 'dependencias') { corpo.innerHTML = ''; corpo.append(listaDependencias(app, d, true)); } });
     } else if (s === 'comandos') {
-      h('Barra de comandos');
-      const ver = el(`<div class="opcao"><div class="txt"><b>Mostrar a barra de comandos</b><span>Também pelo botão "∑ Comandos" na barra de cima, ou Ctrl+Alt+C.</span></div><button class="chave${app.comandosVisiveis ? ' ligada' : ''}" role="switch"></button></div>`);
-      $('.chave', ver).onclick = () => { app.alternarComandos(); desenhar('comandos'); };
-      corpo.append(ver);
-      h('Comandos');
-      corpo.append(el('<p style="color:var(--texto-3);font-size:12px;margin:0">Clique num comando da barra para inseri-lo no cursor; com texto selecionado, ele entra no primeiro lugar do comando. Arraste os botões na barra para mudar a ordem; o botão direito edita ou remove.</p>'));
-      const lista = el('<div class="lista-comandos"></div>');
-      for (const c of app.comandos) {
-        const item = el(`<div class="item-comando"><div class="rot">${esc(c.rotulo)}</div><div><div class="nome-cmd">${esc(c.nome || '')}${c.id.startsWith('u:') ? ' · <i>seu</i>' : ''}</div><div class="cod">${esc(limparModelo(c.modelo).replace(/\n\s*/g, ' ⏎ '))}</div></div>
+      const e = app.comandos;
+      if (!e.tipos.some((t) => t.id === tipoEd)) tipoEd = e.tipos[0]?.id || null;
+      const item = (c, gid) => {
+        const it = el(`<div class="item-comando"><div class="rot">${esc(c.rotulo)}</div><div><div class="nome-cmd">${esc(c.nome || '')}${c.id.startsWith('u:') ? ' · <i>seu</i>' : ''}</div><div class="cod">${esc(limparModelo(c.modelo).replace(/\n\s*/g, ' ⏎ '))}</div></div>
           <div class="acoes-cmd"><button class="bt-mini" title="Editar">${icone('lapis')}</button><button class="bt-mini" title="Remover">${icone('lixeira')}</button></div></div>`);
-        const [bEd, bRm] = $$('button', item);
-        bEd.onclick = async () => { await editarComando(app, c); desenhar('comandos'); };
+        const [bEd, bRm] = $$('button', it);
+        bEd.onclick = async () => { await editarComando(app, c, gid); desenhar('comandos'); };
         bRm.onclick = async () => { await app.removerComando(c); desenhar('comandos'); };
-        lista.append(item);
+        return it;
+      };
+      h('Tipos de física');
+      corpo.append(el('<p style="color:var(--texto-3);font-size:12px;margin:0 0 8px">Cada projeto lembra o seu tipo, escolhido no seletor da barra de cima (antes de <b>∑ Comandos</b>). A barra mostra os comandos do tipo e, depois do traço, os comuns a todos.</p>'));
+      const abasTipos = el('<div class="segmentos" style="flex-wrap:wrap"></div>');
+      for (const t of e.tipos) {
+        const b = el(`<button class="${t.id === tipoEd ? 'ativo' : ''}">${esc(t.nome)}</button>`);
+        b.onclick = () => { tipoEd = t.id; desenhar('comandos'); };
+        abasTipos.append(b);
       }
-      corpo.append(lista);
-      const acoes = el(`<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="botao primario">${icone('mais')}Novo comando</button><button class="botao">${icone('atualizar')}Restaurar comandos padrão</button></div>`);
-      const [bNovo, bRest] = $$('button', acoes);
-      bNovo.onclick = async () => { await editarComando(app, null); desenhar('comandos'); };
+      corpo.append(abasTipos);
+      const tipo = e.tipos.find((t) => t.id === tipoEd);
+      if (tipo) {
+        const lista = el('<div class="lista-comandos"></div>');
+        tipo.comandos.forEach((c) => lista.append(item(c, tipo.id)));
+        if (!tipo.comandos.length) lista.append(el('<div class="vazio-vista" style="padding:8px 0">Nenhum comando neste tipo ainda.</div>'));
+        corpo.append(lista);
+        const acoes = el(`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="botao primario">${icone('mais')}Novo comando em "${esc(tipo.nome)}"</button><button class="botao">${icone('lapis')}Renomear tipo</button><button class="botao">${icone('lixeira')}Remover tipo</button><button class="botao">${icone('mais')}Novo tipo</button></div>`);
+        const [bNovo, bRen, bRem, bTipo] = $$('button', acoes);
+        bNovo.onclick = async () => { await editarComando(app, null, tipo.id); desenhar('comandos'); };
+        bRen.onclick = async () => {
+          const nome = await perguntar('Renomear tipo', 'Nome do tipo', tipo.nome);
+          if (nome && nome.trim()) { const c = app.copiaComandos(); c.tipos.find((t) => t.id === tipo.id).nome = nome.trim(); await app.salvarComandos(c); }
+          abrirConfiguracoes(app, 'comandos');
+        };
+        bRem.onclick = async () => {
+          const ok = await confirmar('Remover tipo?', `O tipo <b>${esc(tipo.nome)}</b> e os comandos dele saem da lista.${tipo.id.startsWith('t:') ? ' Ele volta com "Restaurar padrões".' : ''}`, { sim: 'Remover', perigo: true });
+          if (ok) { const c = app.copiaComandos(); c.tipos = c.tipos.filter((t) => t.id !== tipo.id); await app.salvarComandos(c); tipoEd = null; }
+          abrirConfiguracoes(app, 'comandos');
+        };
+        bTipo.onclick = async () => { await app.novoTipo(); tipoEd = app.tipo; abrirConfiguracoes(app, 'comandos'); };
+        corpo.append(acoes);
+      }
+      h('Comuns a todos os tipos');
+      const comuns = el('<div class="lista-comandos"></div>');
+      e.comuns.forEach((c) => comuns.append(item(c, 'comuns')));
+      corpo.append(comuns);
+      const bComum = el(`<button class="botao">${icone('mais')}Novo comando comum</button>`);
+      bComum.onclick = async () => { await editarComando(app, null, 'comuns'); desenhar('comandos'); };
+      corpo.append(bComum);
+      h('Padrões');
+      const bRest = el(`<button class="botao">${icone('atualizar')}Restaurar tipos e comandos padrão</button>`);
       bRest.onclick = async () => {
-        if (!(await confirmar('Restaurar comandos padrão?', 'Os comandos padrão voltam ao original (inclusive os que você removeu). <b>Os comandos que você criou continuam lá.</b>', { sim: 'Restaurar' }))) { abrirConfiguracoes(app, 'comandos'); return; }
+        if (!(await confirmar('Restaurar padrões?', 'Os tipos e comandos padrão voltam ao original (inclusive os que você removeu). <b>Os tipos e comandos que você criou continuam lá.</b>', { sim: 'Restaurar' }))) { abrirConfiguracoes(app, 'comandos'); return; }
         app.comandos = await rpc('comandos_restaurar');
         app.desenharComandos();
-        avisar('Comandos padrão restaurados.', 'ok');
+        avisar('Tipos e comandos padrão restaurados.', 'ok');
         abrirConfiguracoes(app, 'comandos');
       };
-      corpo.append(acoes);
+      corpo.append(bRest);
     } else if (s === 'atalhos') {
       h('Teclado');
       corpo.append(el(`<div class="lista-atalhos">${ATALHOS.map(([a, k]) => `<span>${a}</span><span>${k.split(' ').map((p) => /^[·/]$/.test(p) ? p : `<kbd>${esc(p)}</kbd>`).join(' ')}</span>`).join('')}</div>`));
@@ -241,7 +272,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia') {
         dos atalhos de teclado: Ctrl+S para compilar, Ctrl+P para abrir arquivos, Ctrl+B para a barra lateral, Ctrl+1/2/3
         para escolher o que fica na tela (a lista completa está em <b>Atalhos</b>).</p>
         <p>Por dentro: compila com <b>latexmk</b>, desenha o PDF com <b>pdf.js</b>, liga PDF e código com <b>SyncTeX</b> e edita
-        com <b>CodeMirror</b>. O ícone é o gato de Schrödinger: metade vivo, metade fantasma, dentro da caixa |ψ⟩. Licença MIT.</p></div>`));
+        com <b>CodeMirror</b>. O ícone é o gato de Schrödinger — vivo, fora da caixa, com a plaquinha ψ na coleira. Licença MIT.</p></div>`));
       const bNov = el(`<button class="botao" style="margin-top:8px">${icone('info')}Ver as novidades desta versão</button>`);
       bNov.onclick = () => novidades(app);
       corpo.append(bNov);
@@ -262,24 +293,25 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('soPdf', 'O PDF virou uma aba', 'O código ocupa a tela toda. O PDF é a primeira aba (<b>main.pdf</b>); <kbd>Ctrl</kbd>+<kbd>3</kbd> alterna entre PDF e código. Para lado a lado: botão de duas colunas no canto direito das abas, ou <kbd>Ctrl</kbd>+<kbd>2</kbd>.')}
-    ${item('pagina', 'Barra do PDF no topo', 'Zoom, cores e <b>Página [ ] de N</b>: digite o número e aperte Enter (ou <kbd>Ctrl</kbd>+<kbd>G</kbd>).')}
-    ${item('painel', 'Esconder os arquivos', 'Botão no começo da linha das abas, ou <kbd>Ctrl</kbd>+<kbd>B</kbd>.')}
-    ${item('sigma', 'Barra de comandos', 'Botão <b>∑ Comandos</b> na barra de cima (ou <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>). Clique insere no cursor; botão direito edita ou remove; em Configurações → Comandos dá para criar e restaurar os padrões.')}
-    ${item('recuo', 'Recuo automático', 'Depois de \\begin{…} a linha nova já entra recuada. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> refaz o recuo da seleção ou do arquivo.')}
-    ${item('config', 'Tamanhos com mínimo e máximo', 'Configurações → Aparência: botões da janela, ícones, interface e arquivos.')}
-    <p style="color:var(--texto-3);font-size:12px">Todos os atalhos: Configurações → Atalhos. Esta janela aparece de novo em Configurações → Sobre.</p>
+    ${item('sigma', 'Comandos por tipo de física', 'Na barra de cima, antes de <b>∑ Comandos</b>, escolha o tipo: Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística ou Teoria Quântica de Campos. Cada projeto lembra o seu. Depois do traço vêm os comandos comuns (equações, figura, tabela…). Dá para criar tipos novos no mesmo menu.')}
+    ${item('lado', 'Barra de ícones à direita', 'Longe da árvore de arquivos, para não abrir nada sem querer. O último botão dela a oculta; oculta, ela aparece ao passar o mouse na borda direita.')}
+    ${item('duasPaginas', 'Duas páginas no PDF', 'Botão na barra do PDF. O botão da lua agora alterna claro/escuro com um clique.')}
+    ${item('mais', 'Projetos novos', '12 modelos (dissertação, notas de aula, lista de exercícios, relatório, pôster…), 20 fontes científicas e <b>pré-visualização</b> antes de criar.')}
+    <p style="color:var(--texto-3);font-size:12px">Também: o botão de PDF em tela cheia e o de buscar no projeto saíram (o de lado a lado já alterna; a busca continua em <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>). Todos os atalhos: Configurações → Atalhos.</p>
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });
 }
 
 // ---------------------------------------------------------------- editar/criar comando
-export async function editarComando(app, c) {
+export async function editarComando(app, c, gid) {
   const novo = !c;
+  gid = gid || app._tipoAtual()?.id || 'comuns';
+  const opcoes = [...app.comandos.tipos.map((t) => [t.id, t.nome]), ['comuns', 'Comuns a todos os tipos']];
   const corpo = el(`<div>
     <div class="campo"><label>Texto do botão</label><input type="text" id="cmd-rotulo" autofocus value="${esc(c?.rotulo || '')}" placeholder="Ex.: |ψ⟩, eq*, Figura"></div>
     <div class="campo"><label>Descrição (aparece ao passar o mouse)</label><input type="text" id="cmd-nome" value="${esc(c?.nome || '')}" placeholder="Ex.: Ket com psi"></div>
+    <div class="campo"><label>Onde fica</label><select id="cmd-grupo">${opcoes.map(([v, n]) => `<option value="${esc(v)}"${v === gid ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
     <div class="campo"><label>Código LaTeX</label><textarea id="cmd-modelo" spellcheck="false" placeholder="\\ket{\${\\psi}}">${esc(c?.modelo || '')}</textarea>
       <div class="ajuda-campo">Use <code>\${}</code> onde o Tab deve parar e <code>\${texto}</code> para um lugar com texto sugerido (o Tab passa por eles na ordem em que aparecem).
       Texto selecionado no editor entra no primeiro lugar. Tab nesta caixa insere um recuo.</div></div>
@@ -296,8 +328,18 @@ export async function editarComando(app, c) {
         const rotulo = $('#cmd-rotulo', corpo).value.trim(), modelo = area.value;
         if (!rotulo || !modelo.trim()) { avisar('Preencha o texto do botão e o código.', 'aviso'); return false; }
         const item = { id: c?.id || 'u:' + Date.now().toString(36), rotulo, nome: $('#cmd-nome', corpo).value.trim(), modelo };
-        const lista = novo ? [...app.comandos, item] : app.comandos.map((x) => (x === c ? item : x));
-        await app.salvarComandos(lista);
+        const destino = $('#cmd-grupo', corpo).value;
+        const e = app.copiaComandos();
+        const grupoDe = (id) => (id === 'comuns' ? e.comuns : e.tipos.find((t) => t.id === id).comandos);
+        const lista = grupoDe(destino);
+        const i = lista.findIndex((x) => x.id === item.id);
+        if (i >= 0) lista[i] = item;
+        else {
+          e.comuns = e.comuns.filter((x) => x.id !== item.id);
+          for (const t of e.tipos) t.comandos = t.comandos.filter((x) => x.id !== item.id);
+          grupoDe(destino).push(item);
+        }
+        await app.salvarComandos(e);
         m._fim(true);
         return false;
       },
@@ -375,28 +417,80 @@ export async function avisoDependencias(app, d) {
 
 // ---------------------------------------------------------------- novo projeto
 export async function novoProjeto(app) {
-  const pasta = await rpc('pasta_padrao');
-  let modelo = 'notas';
-  const corpo = el(`<div>
+  const [pasta, fontes] = await Promise.all([rpc('pasta_padrao'), rpc('fontes')]);
+  let modelo = 'notas', chavePrevia = null, pedidoPrevia = 0;
+  const estilos = [...new Set(fontes.map((f) => f.estilo))];
+  const corpo = el(`<div class="np-grade"><div class="np-form">
     <div class="campo"><label>Nome da pasta</label><input type="text" id="np-nome" autofocus placeholder="Ex.: Mecânica Quântica" spellcheck="false"></div>
     <div class="campo"><label>Onde criar</label><div class="linha-campo"><input type="text" id="np-pasta" value="${esc(pasta)}" spellcheck="false"><button class="botao" id="np-escolher">${icone('pastaAbrir')}Escolher…</button></div></div>
-    <div class="campo"><label>Modelo</label><div class="modelos">${app.modelos.map((m) => `<button class="modelo${m.id === modelo ? ' escolhido' : ''}" data-m="${m.id}"><b>${esc(m.nome)}</b><span>${esc(m.descricao)}</span></button>`).join('')}</div></div>
+    <div class="campo"><label>Modelo</label><div class="modelos">${app.modelos.map((m) => `<button class="modelo${m.id === modelo ? ' escolhido' : ''}" data-m="${m.id}" title="${esc(m.descricao)}"><b>${esc(m.nome)}</b><span>${esc(m.descricao)}</span></button>`).join('')}</div></div>
+    <div class="linha-campo">
+      <div class="campo"><label>Fonte do documento</label><select id="np-fonte">${estilos.map((e) => `<optgroup label="${e === 'serifa' ? 'Com serifa' : 'Sem serifa'}">${fontes.filter((f) => f.estilo === e).map((f) => `<option value="${f.id}">${esc(f.nome)}${f.disponivel ? '' : ' (instalar)'}</option>`).join('')}</optgroup>`).join('')}</select></div>
+      <div class="campo"><label>Tipo de física</label><select id="np-tipo"><option value="">Adivinhar pelo nome</option>${app.comandos.tipos.map((t) => `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join('')}</select></div>
+    </div>
     <div class="campo"><label>Título do documento</label><input type="text" id="np-titulo" placeholder="(igual ao nome da pasta)"></div>
     <div class="campo"><label>Autor</label><input type="text" id="np-autor" value="${esc(app.cfg.autor || '')}"></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:6px;color:var(--texto)"><input type="checkbox" id="np-git" checked> Criar repositório git (para versionar no GitHub)</label>
+  </div>
+  <div class="np-previa"><div class="np-previa-topo"><b>Pré-visualização</b><button class="botao" id="np-ver">${icone('soPdf')}Pré-visualizar</button></div>
+    <div class="np-paginas"><div class="vazio-vista">Veja como fica o modelo com a fonte escolhida antes de criar.</div></div></div>
   </div>`);
-  $$('.modelo', corpo).forEach((b) => { b.onclick = () => { modelo = b.dataset.m; $$('.modelo', corpo).forEach((x) => x.classList.toggle('escolhido', x === b)); }; });
+  const paginas = $('.np-paginas', corpo);
+  const fonteSel = $('#np-fonte', corpo);
+  // fonte que precisa de um pacote ainda não instalado: instala ali mesmo, no painel da prévia (sem fechar o formulário)
+  const garantirFonte = async () => {
+    const f = fontes.find((x) => x.id === fonteSel.value);
+    if (!f || f.disponivel) return true;
+    const d = await rpc('dependencias', { novamente: true });
+    if (d.itens.find((i) => i.id === f.requer)?.ok) { f.disponivel = true; return true; }
+    chavePrevia = null;
+    const caixa = el(`<div class="vazio-vista"><p>A fonte <b>${esc(f.nome)}</b> precisa de um pacote do TeX que não está instalado.</p>
+      <button class="botao primario">${icone('baixar')}Instalar (o sistema pede a senha)</button><div class="terminal oculto"></div></div>`);
+    paginas.innerHTML = '';
+    paginas.append(caixa);
+    const term = $('.terminal', caixa);
+    $('button', caixa).onclick = async () => {
+      term.classList.remove('oculto');
+      app._ouvinteInstalacao = (ev) => {
+        term.textContent += ev.texto + (ev.texto.endsWith('\n') ? '' : '\n');
+        term.scrollTop = term.scrollHeight;
+        if (ev.estado === 'ok') { f.disponivel = true; app._ouvinteInstalacao = null; verPrevia(); }
+        if (ev.estado === 'erro') app._ouvinteInstalacao = null;
+      };
+      await rpc('instalar', { ids: [f.requer] });
+    };
+    return false;
+  };
+  const verPrevia = async () => {
+    const n = ++pedidoPrevia;
+    paginas.innerHTML = `<div class="vazio-vista"><span class="girando"></span> Compilando a prévia…</div>`;
+    try {
+      const r = await rpc('previa_modelo', { modelo, fonte: fonteSel.value });
+      if (n !== pedidoPrevia) return;
+      chavePrevia = r.chave;
+      paginas.innerHTML = '';
+      for (let i = 1; i <= r.paginas; i++) paginas.append(el(`<img alt="Página ${i}" src="previa?k=${encodeURIComponent(r.chave)}&p=${i}">`));
+    } catch (e) {
+      if (n === pedidoPrevia) paginas.innerHTML = `<div class="vazio-vista">${esc(e.message)}</div>`;
+    }
+  };
+  const atualizarPrevia = () => { if (chavePrevia !== null) verPrevia(); };
+  $$('.modelo', corpo).forEach((b) => { b.onclick = () => { modelo = b.dataset.m; $$('.modelo', corpo).forEach((x) => x.classList.toggle('escolhido', x === b)); atualizarPrevia(); }; });
+  fonteSel.onchange = async () => { if (await garantirFonte()) atualizarPrevia(); };
+  $('#np-ver', corpo).onclick = async () => { if (await garantirFonte()) verPrevia(); };
   $('#np-escolher', corpo).onclick = async () => { const p = await rpc('escolher_pasta', { titulo: 'Onde criar o projeto', inicial: $('#np-pasta', corpo).value }); if (p) $('#np-pasta', corpo).value = p; };
   const r = await modal({
-    titulo: 'Novo projeto', corpo,
+    titulo: 'Novo projeto', corpo, classe: 'largo novo-projeto', fecharFora: false,
     botoes: [{ texto: 'Cancelar', valor: null }, {
       texto: 'Criar projeto', classe: 'primario', acao: async () => {
         const nome = $('#np-nome', corpo).value.trim();
         if (!nome) { avisar('Dê um nome ao projeto.', 'aviso'); $('#np-nome', corpo).focus(); return false; }
+        if (!(await garantirFonte())) return false;
         try {
           const res = await rpc('criar_projeto', {
             pasta: $('#np-pasta', corpo).value, nome, modelo, titulo: $('#np-titulo', corpo).value.trim() || nome,
             autor: $('#np-autor', corpo).value.trim(), git: $('#np-git', corpo).checked,
+            fonte: fonteSel.value, tipo: $('#np-tipo', corpo).value || null,
           });
           fimModal(res.caminho);
         } catch (e) { avisar(e.message, 'erro'); }
