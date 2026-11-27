@@ -22,6 +22,7 @@ const LIGADURAS = { 'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 
 const limparCopia = (t) => t.replace(/[ﬀ-ﬆ]/g, (c) => LIGADURAS[c] || c).replace(/\u00ad/g, '').replace(/\0/g, '')
   .replace(/(\p{Ll})-\n(\p{Ll})/gu, '$1$2');
 const MARGEM = 18, ESPACO = 14, MAX_PIXELS = 24e6;
+const ORCAMENTO = 60e6;     // pixels guardados em páginas fora da tela (≈ 240 MB); além disso, as mais longe são liberadas
 
 export class Visor {
   constructor(app) {
@@ -48,6 +49,9 @@ export class Visor {
     this._cliques();
     this._texto();
     this._barra();
+    setInterval(() => this._conferirDesenhos(), 4000);
+    document.addEventListener('visibilitychange', () => setTimeout(() => this._conferirDesenhos(), 200));
+    addEventListener('focus', () => setTimeout(() => this._conferirDesenhos(), 200));
   }
 
   get cfg() { return this.app.cfg; }
@@ -213,14 +217,17 @@ export class Visor {
     const vis = this._visiveis();
     const set = new Set(vis);
     vis.forEach((i) => this._renderizar(i));
-    // libera desenhos distantes (economia de memória em documentos longos)
+    // libera desenhos distantes (economia de memória em documentos longos): mais de 8 páginas longe, ou além do
+    // orçamento de pixels (com zoom alto cada página pesa dezenas de MB), começando pelas mais distantes
     const atual = this.paginaAtual();
-    this.paginas.forEach((p, i) => {
-      if (!set.has(i) && Math.abs(i - atual) > 8 && p.canvas) {
-        p.canvas.remove(); p.canvas = null; p.escala = 0;
-        p.div.querySelector('.textLayer')?.remove(); p.div.querySelector('.pdf-links')?.remove(); p.camadas = null;
-      }
-    });
+    const fora = this.paginas.map((p, i) => [p, i]).filter(([p, i]) => p.canvas && !set.has(i)).sort((a, b) => Math.abs(a[1] - atual) - Math.abs(b[1] - atual));
+    let soma = 0;
+    for (const [p, i] of fora) {
+      soma += p.canvas.width * p.canvas.height;
+      if (Math.abs(i - atual) <= 8 && soma <= ORCAMENTO) continue;
+      p.canvas.remove(); p.canvas = null; p.escala = 0;
+      p.div.querySelector('.textLayer')?.remove(); p.div.querySelector('.pdf-links')?.remove(); p.camadas = null;
+    }
   }
 
   async _renderizar(i) {
@@ -229,7 +236,11 @@ export class Visor {
     this._camadas(i);
     const dpr = window.devicePixelRatio || 1;
     if (p.canvas && p.escala === this.escala && p.versao === this.versao) return;
-    if (p.tarefa) { if (p.tarefaEscala === this.escala && p.tarefaVersao === this.versao) return; p.tarefa.cancel(); }
+    if (p.tarefa) {
+      // o mesmo desenho já está em andamento (a não ser que esteja travado há mais de 15 s: aí começa de novo)
+      if (p.tarefaEscala === this.escala && p.tarefaVersao === this.versao && performance.now() - p.tarefaInicio < 15000) return;
+      p.tarefa.cancel();
+    }
     let fator = this.escala * dpr;
     const px = p.w * p.h * fator * fator;
     if (px > MAX_PIXELS) fator *= Math.sqrt(MAX_PIXELS / px);
@@ -238,8 +249,10 @@ export class Visor {
     canvas.width = Math.ceil(vp.width);
     canvas.height = Math.ceil(vp.height);
     const escala = this.escala, versao = this.versao;
-    const tarefa = p.pag.render({ canvasContext: canvas.getContext('2d', { alpha: false }), viewport: vp, canvas });
-    p.tarefa = tarefa; p.tarefaEscala = escala; p.tarefaVersao = versao;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return;                          // sem memória para o desenho agora: a conferência periódica tenta de novo
+    const tarefa = p.pag.render({ canvasContext: ctx, viewport: vp, canvas });
+    p.tarefa = tarefa; p.tarefaEscala = escala; p.tarefaVersao = versao; p.tarefaInicio = performance.now();
     try {
       await tarefa.promise;
     } catch (e) {
@@ -257,18 +270,26 @@ export class Visor {
   // trocar o zoom não refaz nada; só um PDF novo (outra compilação) refaz.
   _camadas(i) {
     const p = this.paginas[i];
-    // a camada pertence à página carregada (p.pag): o mesmo PDF pode ser carregado duas vezes seguidas, e a
+    if (!p?.pag) return;
+    // cada camada pertence à página carregada (p.pag): o mesmo PDF pode ser carregado duas vezes seguidas, e a
     // camada feita sobre a cópia descartada se perderia se o controle fosse pela versão
-    if (!p?.pag || p.camadas === p.pag) return;
     const pag = p.pag;
+    // links primeiro e independentes do texto: são rápidos, e uma falha na camada de texto não os tira da página
+    if (p.camadaLinks !== pag) {
+      p.camadaLinks = pag;
+      this._anotacoes(p).then((lista) => {
+        if (this.paginas[i] !== p || p.pag !== pag) return;
+        p.div.querySelector('.pdf-links')?.remove();
+        const links = this._links(lista, pag.getViewport({ scale: 1 }));
+        if (links) p.div.append(links);
+      }).catch(() => { if (p.camadaLinks === pag) p.camadaLinks = null; });
+    }
+    if (p.camadas === pag) return;
     p.camadas = pag;
     carregarPdfjs().then(async (lib) => {
-      const vp = pag.getViewport({ scale: 1 });
       const texto = el('<div class="textLayer"></div>');
-      let links = null;
       try {
-        await new lib.TextLayer({ textContentSource: pag.streamTextContent({ includeMarkedContent: true, disableNormalization: true }), container: texto, viewport: vp }).render();
-        links = this._links(await pag.getAnnotations({ intent: 'display' }), vp);
+        await new lib.TextLayer({ textContentSource: pag.streamTextContent({ includeMarkedContent: true, disableNormalization: true }), container: texto, viewport: pag.getViewport({ scale: 1 }) }).render();
       } catch (e) {
         if (p.camadas === pag) p.camadas = null;
         if (this.paginas[i] === p && p.pag !== pag) this._camadas(i);       // já há uma cópia mais nova da página
@@ -277,14 +298,36 @@ export class Visor {
       texto.append(el('<div class="endOfContent"></div>'));
       if (this.paginas[i] !== p || p.pag !== pag || p.camadas !== pag) return;
       p.div.querySelector('.textLayer')?.remove();
-      p.div.querySelector('.pdf-links')?.remove();
-      p.div.append(texto);
-      if (links) p.div.append(links);
+      p.div.prepend(texto);
+      if (p.canvas) p.div.prepend(p.canvas);                                  // ordem: desenho, texto, links
     });
   }
 
-  _links(anotacoes, vp) {
-    const lista = anotacoes.filter((a) => a.subtype === 'Link' && (a.dest || a.url || a.unsafeUrl || a.action));
+  // links da página (anotações do PDF), guardados por página carregada
+  _anotacoes(p) {
+    if (p.anotPag !== p.pag || !p.anot) {
+      p.anotPag = p.pag;
+      p.anot = p.pag.getAnnotations({ intent: 'display' })
+        .then((l) => l.filter((a) => a.subtype === 'Link' && (a.dest || a.url || a.unsafeUrl || a.action)));
+      p.anot.catch(() => { if (p.anotPag === p.pag) p.anot = null; });
+    }
+    return p.anot;
+  }
+
+  // o link no ponto (x, y em pontos, a partir do alto da página), mesmo que a camada de links ainda não exista
+  async _linkNoPonto(i, x, y) {
+    const p = this.paginas[i];
+    if (!p?.pag) return null;
+    const lista = await this._anotacoes(p).catch(() => []);
+    const vp = p.pag.getViewport({ scale: 1 });
+    for (const a of lista) {
+      const [x1, y1] = noVp(vp, a.rect[0], a.rect[1]), [x2, y2] = noVp(vp, a.rect[2], a.rect[3]);
+      if (x >= Math.min(x1, x2) - 1 && x <= Math.max(x1, x2) + 1 && y >= Math.min(y1, y2) - 1 && y <= Math.max(y1, y2) + 1) return a;
+    }
+    return null;
+  }
+
+  _links(lista, vp) {
     if (!lista.length) return null;
     const div = el('<div class="pdf-links"></div>');
     for (const a of lista) {
@@ -423,6 +466,24 @@ export class Visor {
     });
   }
 
+  // Rede de segurança: uma página visível cujo desenho se perdeu (o canvas fica transparente e aparece o branco da
+  // página) é desenhada de novo sem esperar a próxima compilação. Um canvas válido sem transparência tem sempre
+  // alfa 255; alfa 0 num canto = desenho perdido. Roda a cada 4 s com a janela à vista e ao voltar para ela.
+  _conferirDesenhos() {
+    if (document.visibilityState !== 'visible' || !this.paginas.length || !this.rolagem.clientHeight || this._pendente) return;
+    for (const i of this._visiveis()) {
+      const p = this.paginas[i];
+      if (!p?.canvas || p.tarefa) continue;
+      let perdido = false;
+      try { perdido = p.canvas.getContext('2d', { alpha: false })?.getImageData(0, 0, 1, 1).data[3] === 0; } catch (e) { perdido = true; }
+      if (perdido) {
+        console.warn(`PhysicsTEX: o desenho da página ${i + 1} se perdeu; desenhando de novo`);
+        p.canvas.remove(); p.canvas = null; p.escala = 0;
+      }
+    }
+    this._renderizarVisiveis();
+  }
+
   _aoRolar() {
     if (this._rafRolar) return;
     this._rafRolar = requestAnimationFrame(() => {
@@ -517,28 +578,32 @@ export class Visor {
     const tratar = (e, tipo) => {
       const pag = e.target.closest('.pagina');
       if (!pag || !this.raiz) return;
-      const link = e.target.closest('.pdf-link');
-      if (link) {
-        if (tipo === 'click' && !(ini && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 4)) { e.preventDefault(); this._seguir(link._ptex); }
-        return;
-      }
-      if (tipo === 'click' && (ini?.tinhaSelecao || this.selecionado?.())) return;   // o clique só desfez (ou fez) uma seleção de texto
-      // na revisão o clique só leva ao código depois de "Clicável" (e sem ferramenta escolhida)
-      if (this.raiz === '::revisao' && !this.app.revisao?.podeClicar()) return;
-      if (ini && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 4) return;
-      const modo = this.cfg.clique_pdf || 'simples';
-      if (modo === 'simples' && tipo !== 'click') return;
-      if (modo === 'duplo' && tipo !== 'dblclick') return;
-      if (modo === 'ctrl' && !(tipo === 'click' && (e.ctrlKey || e.metaKey))) return;
-      const r = pag.getBoundingClientRect();
+      if (ini && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 4) return;          // arrastou (seleção de texto)
+      if (this.raiz === '::revisao' && this.app.revisao?.ferramenta) return;            // marcando a revisão
+      const i = +pag.dataset.i, r = pag.getBoundingClientRect();
       const x = (e.clientX - r.left) / this.escala, y = (e.clientY - r.top) / this.escala;
-      const onda = el('<div class="onda"></div>');
-      onda.style.left = (e.clientX - r.left) + 'px';
-      onda.style.top = (e.clientY - r.top) + 'px';
-      pag.append(onda);
-      setTimeout(() => onda.remove(), 650);
-      if (this.raiz === '::revisao') this.app.sincronizarRevisao(+pag.dataset.i + 1, x, y);
-      else this.app.sincronizarParaCodigo(this.raiz, +pag.dataset.i + 1, x, y);
+      const link = e.target.closest('.pdf-link');
+      if (link) { if (tipo === 'click') { e.preventDefault(); this._seguir(link._ptex); } return; }
+      if (tipo === 'click' && (ini?.tinhaSelecao || this.selecionado?.())) return;   // o clique só desfez (ou fez) uma seleção de texto
+      const sincronizar = () => {
+        // na revisão o clique só leva ao código depois de "Clicável" (e sem ferramenta escolhida)
+        if (this.raiz === '::revisao' && !this.app.revisao?.podeClicar()) return;
+        const modo = this.cfg.clique_pdf || 'simples';
+        if (modo === 'simples' && tipo !== 'click') return;
+        if (modo === 'duplo' && tipo !== 'dblclick') return;
+        if (modo === 'ctrl' && !(tipo === 'click' && (e.ctrlKey || e.metaKey))) return;
+        const onda = el('<div class="onda"></div>');
+        onda.style.left = (e.clientX - r.left) + 'px';
+        onda.style.top = (e.clientY - r.top) + 'px';
+        pag.append(onda);
+        setTimeout(() => onda.remove(), 650);
+        if (this.raiz === '::revisao') this.app.sincronizarRevisao(i + 1, x, y);
+        else this.app.sincronizarParaCodigo(this.raiz, i + 1, x, y);
+      };
+      // a camada de links da página pode ainda não estar pronta (página recém-desenhada ou recompilada):
+      // o clique confere direto nas anotações do PDF antes de ir para o código
+      if (tipo === 'click') this._linkNoPonto(i, x, y).then((a) => (a ? this._seguir(a) : sincronizar()));
+      else sincronizar();
     };
     this.cont.addEventListener('click', (e) => tratar(e, 'click'));
     this.cont.addEventListener('dblclick', (e) => tratar(e, 'dblclick'));

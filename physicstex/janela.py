@@ -94,6 +94,10 @@ class PhysicsTEX(Gtk.Application):
         aj.set_enable_developer_extras(bool(os.environ.get('PHYSICSTEX_DEV')))
         aj.set_enable_back_forward_navigation_gestures(False)
         aj.set_javascript_can_access_clipboard(True)
+        # As páginas do PDF são desenhadas em <canvas>. Com a aceleração 2D (padrão do WebKitGTK), o desenho fica na
+        # memória da placa de vídeo e pode ser descartado quando a memória aperta (placa integrada, que divide a RAM):
+        # a página ficava branca até a próxima compilação. Desenhadas pela CPU, elas não se perdem.
+        aj.set_enable_2d_canvas_acceleration(os.environ.get('PHYSICSTEX_CANVAS_GPU') == '1')
         if self.captura or os.environ.get('PHYSICSTEX_DEV'):
             aj.set_enable_write_console_messages_to_stdout(True)
         web.connect('decide-policy', self._politica)
@@ -116,7 +120,7 @@ class PhysicsTEX(Gtk.Application):
         if self.captura:
             GLib.timeout_add(self.espera, self._capturar)
             if os.environ.get('PHYSICSTEX_TESTE_JS'):            # teste: roda um JS na página antes da captura (console.log sai no stdout)
-                GLib.timeout_add(max(500, self.espera - 3000), lambda: self.web.evaluate_javascript(
+                GLib.timeout_add(int(os.environ.get('PHYSICSTEX_TESTE_JS_MS') or max(500, self.espera - 3000)), lambda: self.web.evaluate_javascript(
                     os.environ['PHYSICSTEX_TESTE_JS'], -1, None, None, None, None, None) and False)
             if os.environ.get('PHYSICSTEX_TESTE_COMANDOS'):      # teste: aperta o botão "∑ Comandos" da barra
                 GLib.timeout_add(max(500, self.espera - 2500), lambda: self.bt_comandos.emit('clicked') and False)
