@@ -1074,13 +1074,14 @@ body.sem-animacoes #tutorial .tg-cauda, body.sem-animacoes #tutorial .tg-olhos {
 .pdf-link:hover { background: color-mix(in srgb, var(--destaque) 16%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--destaque) 55%, transparent); }
 .marca-link { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 2; background: color-mix(in srgb, var(--destaque) 22%, transparent);
   border-left: 3px solid var(--destaque); animation: sumir 1.8s ease-out forwards; }
-#pdf-voltar-ancora { position: sticky; top: 0; left: 0; height: 0; z-index: 6; }
-#pdf-voltar { position: absolute; top: 10px; left: 12px; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 8px;
-  border-radius: 9px; background: var(--fundo-elev); color: var(--texto); border: 1px solid var(--borda-2); box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
-  font-size: 12.5px; white-space: nowrap; transition: background .12s, border-color .12s; }
-#pdf-voltar .ic { width: 16px; height: 16px; color: var(--destaque); }
-#pdf-voltar:hover { background: var(--hover); border-color: var(--destaque); }
+/* "Voltar à p. N" na barra do PDF, ao lado de "Página inteira": aparece depois de seguir um link e some em 1 min */
+#pdf-voltar { display: inline-flex; align-items: center; gap: 3px; height: calc(var(--ic-tam) + 8px); padding: 0 9px 0 4px; margin-left: 4px;
+  border-radius: 7px; background: var(--destaque-suave); color: var(--destaque); font-size: 12px; font-weight: 600; white-space: nowrap;
+  transition: background .12s; animation: voltar-entra .18s ease-out; }
+#pdf-voltar .ic { width: 16px; height: 16px; }
+#pdf-voltar:hover { background: color-mix(in srgb, var(--destaque) 26%, transparent); }
 #pdf-voltar.oculto { display: none; }
+@keyframes voltar-entra { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
 
 /* ---------------------------------------------------------------- Claude (painel embaixo do código) */
 #assistente { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--borda); background: var(--fundo-2);

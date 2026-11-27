@@ -383,7 +383,7 @@ export class Visor {
     if (!alvo) return;
     this._lembrar();
     const p = this.paginas[alvo.pagina];
-    const y = p.div.offsetTop + alvo.topo * this.escala - 64;          // abaixo do botão "Voltar"
+    const y = p.div.offsetTop + alvo.topo * this.escala - 36;
     this.rolagem.scrollTo({ top: y, behavior: Math.abs(this.rolagem.scrollTop - y) < 3000 ? 'smooth' : 'auto' });
     // uma faixa mostra onde o link levou
     const faixa = el('<div class="marca-link"></div>');
@@ -419,12 +419,18 @@ export class Visor {
     return true;
   }
 
+  // o botão "Voltar à p. N" fica na barra do PDF e some sozinho 1 minuto depois de aparecer (Alt+← continua valendo)
   _botaoVoltar() {
     const b = $('#pdf-voltar');
     if (!b) return;
     const h = this.historico[this.historico.length - 1];
-    b.classList.toggle('oculto', !h || h.raiz !== this.raiz);
-    if (h) b.querySelector('span').textContent = `Voltar à página ${h.pagina}`;
+    const mostrar = !!h && h.raiz === this.raiz;
+    b.classList.toggle('oculto', !mostrar);
+    clearTimeout(this._tVoltar);
+    if (!mostrar) return;
+    b.querySelector('span').textContent = `Voltar à p. ${h.pagina}`;
+    b.title = `Voltar à página ${h.pagina}, onde você estava antes de clicar no link (Alt+←). Some sozinho depois de 1 minuto.`;
+    this._tVoltar = setTimeout(() => b.classList.add('oculto'), 60000);
   }
 
   // seleção de texto: copiar (Ctrl+C ou botão direito) e o clique que só desfaz a seleção não vai para o código
