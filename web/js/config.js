@@ -213,6 +213,9 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(escolha('pdf_cor', 'Cores das páginas', 'Escuro inverte as cores para ler à noite; sépia deixa o papel amarelado. Só muda a tela, nunca o arquivo. O botão da lua, na barra do PDF, alterna normal e escuro.', [['normal', 'Normal'], ['escuro', 'Escuro'], ['sepia', 'Sépia']]));
       corpo.append(escolha('pdf_zoom', 'Zoom ao abrir', 'Como o PDF aparece ao ser aberto: ocupando a largura toda ou mostrando a página inteira de uma vez.', [['largura', 'Largura da página'], ['pagina', 'Página inteira']]));
       corpo.append(escolha('pdf_barra', 'Barra do PDF (zoom, página, cores)', 'Fica no topo do PDF. Clique no PDF e use as setas, PageUp/PageDown, Home/End; as setas para os lados pulam de página; Ctrl+G digita a página.', [['sempre', 'Sempre visível'], ['mouse', 'Ao passar o mouse'], ['nunca', 'Escondida']]));
+      h('Revisão');
+      corpo.append(chave('revisao_resumo', 'Página de anotações ao salvar a revisão', 'O PDF de revisão salvo ganha no fim uma página que lista, página por página, todas as notas, textos escritos e trechos marcados. Nos leitores de PDF as notas são post-its que só mostram o comentário com um clique; modelos de IA (Claude, Codex…) e buscas de texto nem sempre leem esses post-its, mas sempre leem essa página.'));
+      h('Lado a lado');
       corpo.append(escolha('pdf_lado', 'Lado do PDF', 'No modo lado a lado (Ctrl+2), de que lado da tela fica o PDF.', [['direita', 'Direita'], ['esquerda', 'Esquerda']]));
     } else if (s === 'interface') {
       h('Barras');
@@ -319,11 +322,11 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('recuo', 'Recuo automático ao salvar', 'A cada <kbd>Ctrl</kbd>+<kbd>S</kbd>, o .tex é arrumado: o conteúdo de equações, <code>\\[ … \\]</code>, listas e outros ambientes entra um nível. Só os espaços do começo das linhas mudam; o PDF fica igual. Desliga em Configurações → Editor.')}
-    ${item('lado', 'Barra de ícones', 'Agora ela fica logo abaixo das barras do topo. O botão redondo com a seta, antes do minimizar, mostra e oculta a barra.')}
-    ${item('lua', 'Cores novas', 'Cada tema tem a sua própria paleta para o código, e dá para <b>criar um tema personalizado</b> escolhendo a cor de cada tipo de código num seletor de cores (quadrado, triângulo ou disco). Fica em Configurações → Aparência.')}
-    ${item('sigma', 'Comandos', 'O botão do tipo recolhe o menu se clicado de novo; o tipo e o ∑ Comandos só aparecem com um projeto aberto. A janela de criar comando ficou maior.')}
-    <p style="color:var(--texto-3);font-size:12px">Também: a janela abre maximizada, as barras de rolagem ficaram mais grossas (e engrossam ao passar o mouse), os textos da tela inicial cresceram e cada configuração ganhou uma explicação.</p>
+    ${item('revisao', 'Revisão do PDF', 'O botão <b>Revisar</b> na barra do PDF cria uma cópia fixa do PDF, que não muda quando você compila. A ideia é ler o trabalho inteiro de uma vez, sem parar para editar, e marcar tudo: <b>caneta</b>, <b>marca-texto</b>, <b>texto</b> e <b>nota</b> (post-it com comentário). A revisão é a segunda aba de PDF, cor de âmbar.')}
+    ${item('clicavel', 'Depois de revisar: Clicável', 'Terminada a leitura, ligue <b>Clicável</b>: código e revisão ficam lado a lado, e um clique numa marca leva ao trecho no código LaTeX. Antes disso o clique na revisão não faz nada, para você não se distrair.')}
+    ${item('salvar', 'Salvar PDF', 'Grava <b>main - revisão.pdf</b> com as marcas (qualquer leitor de PDF mostra e deixa apagar) e uma página final listando as notas, que modelos de IA conseguem ler.')}
+    ${item('recuo', 'Recuo na quebra de linha', 'Linha longa quebrada na tela continua alinhada com o recuo dela, como no Python: o conteúdo de uma equação fica todo alinhado, e um ambiente dentro de outro soma o recuo.')}
+    <p style="color:var(--texto-3);font-size:12px">Também: o ícone do arquivo na aba e o da casa começam na mesma borda do botão de tipo, e os botões da barra do PDF ficam na mesma coluna dos de cima.</p>
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

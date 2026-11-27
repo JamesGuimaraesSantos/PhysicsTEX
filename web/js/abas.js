@@ -61,14 +61,16 @@ export class Abas {
   }
 
   vizinha(passo) {
-    const ids = (this.comPdf ? ['::pdf'] : []).concat(this.lista.map((a) => a.c));
+    const pdfs = this.comPdf ? ['::pdf'].concat(this.app.revisao?.info.existe ? ['::revisao'] : []) : [];
+    const ids = pdfs.concat(this.lista.map((a) => a.c));
     if (!ids.length) return null;
-    const atual = this.comPdf && this.app.verPdf ? '::pdf' : this.ativa;
+    const atual = this.comPdf && this.app.verPdf ? (this.app.fontePdf === 'revisao' ? '::revisao' : '::pdf') : this.ativa;
     const i = ids.indexOf(atual);
     return ids[(i + passo + ids.length) % ids.length];
   }
 
-  get comPdf() { return this.app.layout === 'abas' && !!this.app.projeto; }
+  // as abas de PDF aparecem no modo abas; no lado a lado, só quando há revisão (para escolher o que vai do lado)
+  get comPdf() { return !!this.app.projeto && (this.app.layout === 'abas' || !!this.app.revisao?.info.existe); }
 
   render() {
     const nomes = new Map();
@@ -81,10 +83,27 @@ export class Abas {
       const nomePdf = nomeDe(raiz).replace(/\.tex$/i, '') + '.pdf';
       const est = this.app.estadoCompilacao?.estado;
       const estado = est === 'iniciada' || est === 'rodando' ? 'rodando' : est === 'erro' ? 'erro' : '';
-      const aba = el(`<div class="aba aba-pdf${this.app.verPdf ? ' ativa' : ''}" title="PDF de ${esc(raiz)} (Ctrl+3)">
+      const emAbas = this.app.layout === 'abas', rev = this.app.fontePdf === 'revisao';
+      const ligada = (eRev) => (emAbas ? this.app.verPdf && rev === eRev : rev === eRev) ? (emAbas ? ' ativa' : ' no-lado') : '';
+      const aba = el(`<div class="aba aba-pdf${ligada(false)}" title="PDF de ${esc(raiz)}: muda a cada compilação (Ctrl+3)">
         ${iconeArquivo('x.pdf')}<span class="nome">${esc(nomePdf)}</span><span class="estado ${estado}"></span></div>`);
       aba.addEventListener('click', () => this.app.mostrarPdf());
       this.el.append(aba);
+      if (this.app.revisao?.info.existe) {
+        // a revisão: segunda aba de PDF, com cor própria para não confundir com o PDF compilado
+        const n = this.app.revisao.itens.length;
+        const r = el(`<div class="aba aba-revisao${ligada(true)}" title="Revisão: cópia fixa do PDF (não muda ao compilar)${n ? ` · ${n} marca${n > 1 ? 's' : ''}` : ''}">
+          ${icone('revisao')}<span class="nome">Revisão</span>${n ? `<span class="contagem">${n}</span>` : ''}</div>`);
+        r.addEventListener('click', () => this.app.mostrarRevisao());
+        r.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          menu(e.clientX, e.clientY, [
+            { texto: 'Recomeçar com o PDF compilado agora', icone: 'atualizar', acao: () => this.app.revisao.recomecar() },
+            { texto: 'Excluir a revisão', icone: 'lixeira', perigo: true, acao: () => this.app.revisao.excluir() },
+          ]);
+        });
+        this.el.append(r);
+      }
     }
     for (const a of this.lista) {
       const doc = this.app.editor.doc(a.c);

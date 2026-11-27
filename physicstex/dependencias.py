@@ -19,6 +19,7 @@ ITENS = [
     ('biber', 'Biber (biblatex com backend=biber)', False, ('prog', 'biber')),
     ('pdftoppm', 'Miniaturas dos projetos e prévias dos modelos (poppler)', False, ('prog', 'pdftoppm')),
     ('fontes', 'Fontes científicas extras (Times, Palatino, Garamond… via newtx)', False, ('tex', 'binhex.tex')),
+    ('qpdf', 'qpdf — salvar a revisão do PDF com as anotações', False, ('prog', 'qpdf')),
 ]
 
 PACOTES = {
@@ -26,23 +27,23 @@ PACOTES = {
         'latexmk': ['texlive-binextra'], 'pdflatex': ['texlive-basic', 'texlive-latex', 'texlive-latexrecommended',
                                                       'texlive-latexextra', 'texlive-fontsrecommended', 'texlive-mathscience'],
         'synctex': ['texlive-bin'], 'portugues': ['texlive-langportuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler'], 'fontes': ['texlive-plaingeneric'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler'], 'fontes': ['texlive-plaingeneric'], 'qpdf': ['qpdf'],
     },
     'apt': {
         'latexmk': ['latexmk'], 'pdflatex': ['texlive-latex-base', 'texlive-latex-recommended', 'texlive-latex-extra',
                                              'texlive-fonts-recommended', 'texlive-science'],
         'synctex': ['texlive-binaries'], 'portugues': ['texlive-lang-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-plain-generic'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-plain-generic'], 'qpdf': ['qpdf'],
     },
     'dnf': {
         'latexmk': ['latexmk'], 'pdflatex': ['texlive-scheme-medium'], 'synctex': ['texlive-synctex'],
         'portugues': ['texlive-babel-portuges', 'texlive-hyphen-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-binhex'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'],
     },
     'zypper': {
         'latexmk': ['texlive-latexmk'], 'pdflatex': ['texlive-scheme-medium'], 'synctex': ['texlive-synctex'],
         'portugues': ['texlive-babel-portuges', 'texlive-hyphen-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-tools'], 'fontes': ['texlive-binhex'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-tools'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'],
     },
 }
 

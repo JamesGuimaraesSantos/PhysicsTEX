@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, comandos, compilacao, dependencias, locais, modelos, sincronia
+from . import VERSAO, comandos, compilacao, dependencias, locais, modelos, revisao, sincronia
 from .eventos import Eventos
 
 PADRAO = {
@@ -63,6 +63,7 @@ PADRAO = {
     'comandos_visiveis': False,
     'pdf_duas': False,                 # PDF com duas páginas lado a lado
     'recuar_ao_salvar': True,          # refaz o recuo dos .tex a cada Ctrl+S
+    'revisao_resumo': True,            # PDF de revisão salvo com uma página final listando as notas
     'tema_personalizado': None,        # {'base': id do tema, 'cores': {variável: '#rrggbb'}}
     'comandos_quebra': False,          # barra de comandos em várias linhas
     'autor': '',
@@ -679,6 +680,55 @@ class Nucleo:
         if rel.startswith('..'):
             raise LookupError('O trecho vem de um arquivo fora do projeto: %s' % r['arquivo'])
         return {'c': rel.replace(os.sep, '/'), 'linha': r['linha'], 'coluna': r['coluna']}
+
+    # ------------------------------------------------------------------ revisão (cópia fixa do PDF com anotações)
+    def _projeto_aberto(self):
+        if not self.projeto:
+            raise LookupError('Abra um projeto primeiro.')
+        return self.projeto
+
+    def rpc_revisao(self):
+        return revisao.info(self.projeto) if self.projeto else {'existe': False}
+
+    def rpc_revisao_criar(self, raiz=None):
+        proj = self._projeto_aberto()
+        r = self._raiz(raiz)
+        pasta = compilacao.pasta_de(r)
+        pdf = pasta / 'visor.pdf' if (pasta / 'visor.pdf').is_file() else r.with_suffix('.pdf')
+        return revisao.criar(proj, self._rel(r), pdf, pasta / 'visor.synctex.gz')
+
+    def rpc_revisao_anotacoes(self, itens, clicavel=None):
+        return revisao.salvar_itens(self._projeto_aberto(), itens, clicavel)
+
+    def rpc_revisao_salvar(self):
+        proj = self._projeto_aberto()
+        info = revisao.info(proj)
+        if not info.get('existe'):
+            raise LookupError('Não há revisão aberta neste projeto.')
+        r = self._raiz(info.get('raiz'))
+        destino = r.with_name(r.stem + ' - revisão.pdf')
+        res = revisao.exportar(proj, destino, self.cfg.get('autor') or '', bool(self.cfg.get('revisao_resumo', True)))
+        return {'c': self._rel(destino), 'paginas_resumo': res['paginas_resumo']}
+
+    def rpc_revisao_excluir(self):
+        return revisao.excluir(self._projeto_aberto())
+
+    def caminho_revisao(self):
+        return revisao.caminho_pdf(self.projeto) if self.projeto else None
+
+    def rpc_revisao_editar(self, pagina, x, y):
+        proj = self._projeto_aberto()
+        r = revisao.sincronizar(proj, self._raiz(revisao.info(proj).get('raiz')), pagina, x, y)
+        try:
+            rel = os.path.relpath(r['arquivo'], str(proj))
+        except ValueError:
+            rel = '..'
+        if rel.startswith('..'):
+            raise LookupError('O trecho vem de um arquivo fora do projeto: %s' % r['arquivo'])
+        return {'c': rel.replace(os.sep, '/'), 'linha': r['linha'], 'coluna': r['coluna']}
+
+    def rpc_revisao_ver(self, c, linha, coluna=0):
+        return revisao.ver(self._projeto_aberto(), str(self._p(c)), linha, coluna)
 
     def rpc_synctex_ver(self, raiz, c, linha, coluna=0):
         return sincronia.ver(self._raiz(raiz), str(self._p(c)), linha, coluna)

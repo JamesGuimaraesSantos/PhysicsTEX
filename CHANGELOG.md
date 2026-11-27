@@ -1,5 +1,18 @@
 # Mudanças
 
+## 1.5 — 2026-11-27
+
+- **Revisão do PDF.** O botão "Revisar" cria uma cópia fixa do PDF (não muda ao compilar), aberta numa segunda aba de PDF cor de âmbar, para ler o trabalho de uma vez e marcar tudo:
+  - **caneta**, **marca-texto** (gruda nas palavras e guarda o trecho), **texto** e **nota** (post-it com comentário);
+  - apagar e desfazer;
+  - **Clicável**: só depois de revisar, um clique na revisão leva ao código (passa a lado a lado; usa o SyncTeX da própria cópia, e o Ctrl+Alt+J também);
+  - **Salvar PDF**: grava `<nome> - revisão.pdf` com anotações de PDF de verdade (Ink, Highlight, FreeText e Text com post-it, todas com aparência própria, via `qpdf`) e uma página final "Anotações da revisão" com o texto de tudo, para quem lê só o texto (IAs, busca).
+
+  A revisão fica em `.physicstex/revisao/` no projeto, ignorada pelo git.
+- **Quebra de linha com recuo:** uma linha longa quebrada na tela continua alinhada com o recuo dela (o conteúdo de uma equação fica todo alinhado; ambientes dentro de ambientes somam o recuo).
+- **Alinhamento:** o traço do ícone do arquivo na aba e o da casa começam na mesma borda do botão de tipo da barra de cima; os botões da direita da barra do PDF ficam na mesma coluna dos de cima.
+- **Dependências:** `qpdf` (opcional, para salvar a revisão).
+
 ## 1.4 — 2026-11-27
 
 - **Recuo automático ao salvar.** A cada Ctrl+S o `.tex` alterado é recuado: conteúdo de equações, `\[ … \]`, listas e outros ambientes entra um nível, `\end{…}` volta. Só os espaços do começo das linhas mudam: conferido em 185 arquivos de projetos reais (conteúdo idêntico) e compilando um projeto de 83 páginas antes e depois (mesmo PDF). `verbatim`/`lstlisting`/`minted` ficam intactos; uma chave esquecida não empurra o arquivo todo. Ctrl+Z desfaz; dá para desligar em Configurações → Editor.

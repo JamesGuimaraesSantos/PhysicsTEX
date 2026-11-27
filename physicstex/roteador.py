@@ -43,6 +43,8 @@ class Roteador:
                 self.nucleo.eventos.esperar(desde, lambda pac: responder(200, JSON, json.dumps(pac, ensure_ascii=False).encode()))
             elif caminho == '/pdf':
                 self.pool.submit(self._binario, lambda: self.nucleo.caminho_pdf(consulta.get('r', '')), responder)
+            elif caminho == '/revisao':
+                self.pool.submit(self._binario, lambda: self.nucleo.caminho_revisao(), responder)
             elif caminho == '/arquivo':
                 self.pool.submit(self._binario, lambda: self.nucleo.caminho_arquivo(consulta.get('c', '')), responder)
             elif caminho == '/previa':

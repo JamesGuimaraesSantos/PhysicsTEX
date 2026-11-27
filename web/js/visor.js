@@ -51,7 +51,8 @@ export class Visor {
     let doc;
     try {
       const lib = await carregarPdfjs();
-      const r = await fetch(`pdf?r=${encodeURIComponent(raiz)}&v=${encodeURIComponent(versao)}`);
+      // '::revisao' é a cópia fixa de revisão; o resto, o PDF compilado de uma raiz
+      const r = await fetch(raiz === '::revisao' ? `revisao?v=${encodeURIComponent(versao)}` : `pdf?r=${encodeURIComponent(raiz)}&v=${encodeURIComponent(versao)}`);
       if (!r.ok) throw new Error('sem PDF');
       const dados = new Uint8Array(await r.arrayBuffer());
       doc = await lib.getDocument({ data: dados, isEvalSupported: false, enableXfa: false }).promise;
@@ -94,6 +95,7 @@ export class Visor {
       this._pendente = { topo };
       $('#pdf-pagina-total').textContent = this.paginas.length;
       if (velho) setTimeout(() => destruir(velho), 1500);
+      this.app.revisao?.aoMudarPaginas();
       return true;
     }
     this._pendente = null;
@@ -103,6 +105,7 @@ export class Visor {
     this._renderizarVisiveis();
     this._atualizarIndicador(false);
     if (velho) setTimeout(() => destruir(velho), 1500);
+    this.app.revisao?.aoMudarPaginas();
     return true;
   }
 
@@ -116,6 +119,7 @@ export class Visor {
     this.lado.classList.add('sem-pdf');
     $('#pdf-vazio').classList.remove('oculto');
     $('#pdf-pagina-total').textContent = '–';
+    this.app.revisao?.aoMudarPaginas();
   }
 
   // ------------------------------------------------------------ geometria
@@ -134,6 +138,7 @@ export class Visor {
 
   _layout() {
     this.escala = this._escalaAlvo();
+    this.cont.style.setProperty('--esc', this.escala);        // as marcas da revisão (texto, notas) crescem com o zoom
     for (const p of this.paginas) {
       p.div.style.width = Math.floor(p.w * this.escala) + 'px';
       p.div.style.height = Math.floor(p.h * this.escala) + 'px';
@@ -319,6 +324,8 @@ export class Visor {
     const tratar = (e, tipo) => {
       const pag = e.target.closest('.pagina');
       if (!pag || !this.raiz) return;
+      // na revisão o clique só leva ao código depois de "Clicável" (e sem ferramenta escolhida)
+      if (this.raiz === '::revisao' && !this.app.revisao?.podeClicar()) return;
       if (ini && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 4) return;
       const modo = this.cfg.clique_pdf || 'simples';
       if (modo === 'simples' && tipo !== 'click') return;
@@ -331,7 +338,8 @@ export class Visor {
       onda.style.top = (e.clientY - r.top) + 'px';
       pag.append(onda);
       setTimeout(() => onda.remove(), 650);
-      this.app.sincronizarParaCodigo(this.raiz, +pag.dataset.i + 1, x, y);
+      if (this.raiz === '::revisao') this.app.sincronizarRevisao(+pag.dataset.i + 1, x, y);
+      else this.app.sincronizarParaCodigo(this.raiz, +pag.dataset.i + 1, x, y);
     };
     this.cont.addEventListener('click', (e) => tratar(e, 'click'));
     this.cont.addEventListener('dblclick', (e) => tratar(e, 'dblclick'));

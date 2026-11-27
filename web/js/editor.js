@@ -39,6 +39,32 @@ const chavesColoridas = ViewPlugin.fromClass(class {
   }
 }, { decorations: (p) => p.decorations });
 
+// Linha longa quebrada na tela: a continuação começa alinhada com o texto recuado da linha (como no Python),
+// e não na margem. Um ambiente dentro de outro soma o recuo, e a quebra acompanha.
+const decoRecuo = new Map();
+const recuoNaQuebra = ViewPlugin.fromClass(class {
+  constructor(v) { this.decorations = this.calcular(v); }
+  update(u) { if (u.docChanged || u.viewportChanged) this.decorations = this.calcular(u.view); }
+  calcular(v) {
+    const b = new RangeSetBuilder();
+    const tab = v.state.tabSize, doc = v.state.doc;
+    for (const { from, to } of v.visibleRanges) {
+      for (let pos = from; pos <= to;) {
+        const l = doc.lineAt(pos);
+        const m = /^[ \t]+/.exec(l.text);
+        if (m && m[0].length < l.length) {
+          let col = 0;
+          for (const c of m[0]) col = c === '\t' ? col + tab - (col % tab) : col + 1;
+          if (!decoRecuo.has(col)) decoRecuo.set(col, Decoration.line({ attributes: { style: `text-indent:-${col}ch;padding-left:calc(${col}ch + 4px)` } }));
+          b.add(l.from, l.from, decoRecuo.get(col));
+        }
+        pos = l.to + 1;
+      }
+    }
+    return b.finish();
+  }
+}, { decorations: (p) => p.decorations });
+
 const piscarEfeito = StateEffect.define();
 const campoPiscar = StateField.define({
   create: () => Decoration.none,
@@ -105,7 +131,7 @@ export class Editor {
         this.comp.completar.of(this._completar()),
         CM.rectangularSelection(), CM.crosshairCursor(), this.comp.linha.of(cfg.linha_atual === false ? [] : CM.highlightActiveLine()),
         CM.highlightSelectionMatches(), this.comp.chaves.of(cfg.chaves_coloridas === false ? [] : chavesColoridas),
-        this.comp.quebra.of(cfg.quebra_linha === false ? [] : EditorView.lineWrapping),
+        this.comp.quebra.of(cfg.quebra_linha === false ? [] : [EditorView.lineWrapping, recuoNaQuebra]),
         this.comp.recuo.of(this._recuo()),
         this.comp.leitura.of(EditorState.readOnly.of(!!somenteLeitura)),
         CM.search({ top: true }),
@@ -137,7 +163,7 @@ export class Editor {
   aplicarConfig() {
     const ef = [
       this.comp.numeros.reconfigure(this.cfg.numeros_linha === false ? [] : CM.lineNumbers()),
-      this.comp.quebra.reconfigure(this.cfg.quebra_linha === false ? [] : EditorView.lineWrapping),
+      this.comp.quebra.reconfigure(this.cfg.quebra_linha === false ? [] : [EditorView.lineWrapping, recuoNaQuebra]),
       this.comp.recuo.reconfigure(this._recuo()),
       this.comp.completar.reconfigure(this._completar()),
       this.comp.linha.reconfigure(this.cfg.linha_atual === false ? [] : CM.highlightActiveLine()),

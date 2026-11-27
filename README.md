@@ -16,6 +16,8 @@ Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S*
 
 ![Novo projeto: 12 modelos, 20 fontes e pré-visualização](docs/captura-novo-projeto.png)
 
+![Revisão: cópia fixa do PDF com caneta, marca-texto, texto e nota](docs/captura-revisao.png)
+
 ![Tema personalizado: a cor de cada tipo de código num seletor de cores](docs/captura-tema.png)
 
 ## O que tem
@@ -24,10 +26,17 @@ Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S*
 - **Compila a cada salvamento.** O Ctrl+S salva todos os arquivos alterados e roda o `latexmk`. Os arquivos temporários (`.aux`, `.log`…) ficam fora do projeto, em `~/.cache/physicstex`, e na pasta vai só o PDF.
 - **Erros que levam ao lugar certo.** O painel Problemas mostra arquivo, linha e uma explicação em português dos erros mais comuns. Um clique abre o arquivo na linha do erro.
 - **PDF ↔ código (SyncTeX).** Um clique no PDF leva o código para a linha certa, e o foco continua no PDF, então as setas rolam o PDF. **Ctrl+Alt+J** faz o caminho inverso e destaca no PDF a linha do cursor ou o ambiente selecionado (uma equação inteira, por exemplo).
+- **Revisão do PDF:** o botão **Revisar** (barra do PDF) cria uma cópia fixa do PDF, que não muda quando você compila. A ideia é ler o trabalho inteiro de uma vez, sem parar para editar (o que divide o foco), e marcar tudo o que precisa mudar:
+  - **caneta** (à mão, com o mouse);
+  - **marca-texto** (arraste sobre o trecho; ele gruda nas palavras);
+  - **texto** escrito em cima;
+  - **nota** (post-it: o comentário aparece ao clicar).
+
+  Dá para apagar cada marca e desfazer (Ctrl+Z). A revisão é uma segunda aba de PDF, cor de âmbar, que ocupa a tela toda; o botão de lado a lado a divide com o código. Terminada a leitura, **Clicável** faz um clique na revisão levar ao trecho no código (antes disso o clique não faz nada). **Salvar PDF** grava `main - revisão.pdf` com anotações de PDF de verdade, que qualquer leitor mostra e deixa apagar. No fim vai uma página **Anotações da revisão** com tudo, página por página: modelos de IA e buscas de texto nem sempre leem post-its, mas leem essa página.
 - **Barra do PDF no topo:** zoom, **duas páginas lado a lado**, PDF escuro (um clique liga, outro desliga) e **Página [ ] de N**, onde você digita a página e aperta Enter (**Ctrl+G**).
 - **PDF pelo teclado:** clique nele e use ↑ ↓, PageUp/PageDown, Home/End; ← e → pulam de página.
 - **Comandos por tipo de física.** Na barra de cima, antes de **∑ Comandos**, você escolhe o tipo do projeto: **Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística ou Teoria Quântica de Campos**. São 131 comandos prontos, de Euler–Lagrange e Christoffel a Schrödinger, partição de Boltzmann e Yang–Mills. Cada projeto lembra o seu tipo, adivinhado pelo nome na primeira vez. Depois de um traço vêm os comuns a todos: equação com `\label` ou sem número, `align`, figura, tabela, matriz… Um clique insere no cursor, e texto selecionado entra no lugar certo. As setas percorrem a lista, e a quebra de linha mostra tudo. Dá para criar tipos e comandos, editar, remover, reordenar e **restaurar os padrões** sem perder os seus.
-- **Recuo automático ao salvar:** a cada Ctrl+S o `.tex` alterado é arrumado. O conteúdo de equações, `\[ … \]`, listas e outros ambientes entra um nível, e o `\end{…}` volta. Só os espaços do começo das linhas mudam: o PDF fica idêntico (conferido compilando projetos reais antes e depois). `verbatim`, `lstlisting` e `minted` ficam intactos. Ctrl+Z desfaz, **Ctrl+Shift+I** arruma na hora, e ao digitar a linha nova já entra recuada.
+- **Recuo automático ao salvar:** a cada Ctrl+S o `.tex` alterado é arrumado. O conteúdo de equações, `\[ … \]`, listas e outros ambientes entra um nível, e o `\end{…}` volta. Só os espaços do começo das linhas mudam: o PDF fica idêntico (conferido compilando projetos reais antes e depois). `verbatim`, `lstlisting` e `minted` ficam intactos. Ctrl+Z desfaz, **Ctrl+Shift+I** arruma na hora, e ao digitar a linha nova já entra recuada. Uma linha longa quebrada na tela continua alinhada com o recuo dela, como no Python.
 - **Árvore de arquivos** (botão no canto direito das abas ou **Ctrl+B** para esconder) com ícone próprio para cada tipo (`.tex`, `.bib`, `.sty`, imagens, PDF…) e pastas especiais. O tamanho das letras e ícones acompanha a largura da barra lateral (ou é fixo, como preferir). Dá para criar, renomear (F2), mover arrastando e mandar para a lixeira.
 - **Abas como no Code OSS:** prévia em itálico, duplo clique fixa, botão do meio fecha, arrastar reordena.
 - **Autocompletar com Tab:** comandos (inclusive os seus `\newcommand`), ambientes com o `\end` automático, rótulos em `\ref`/`\eqref` (mostrando a fórmula), citações em `\cite` (com título e autor do `.bib`), arquivos e pacotes.
@@ -55,7 +64,7 @@ Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S*
   - apresentação, pôster e em branco.
 
   Há também **20 fontes científicas** (Latin Modern, Libertinus, Times, Palatino, Charter, Garamond, STIX Two, Kp Fonts, Utopia…), o tipo de física e uma **pré-visualização** do resultado antes de criar. Cada projeto lembra as abas e onde você parou.
-- **Instala o que falta:** se não houver TeX Live, `latexmk` ou SyncTeX, o PhysicsTEX mostra o que falta e o comando exato, e só instala se você aceitar (a senha é pedida pelo próprio sistema).
+- **Instala o que falta:** se não houver TeX Live, `latexmk`, SyncTeX ou `qpdf` (para salvar a revisão), o PhysicsTEX mostra o que falta e o comando exato, e só instala se você aceitar (a senha é pedida pelo próprio sistema).
 
 ## Instalar
 

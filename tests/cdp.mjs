@@ -81,6 +81,19 @@ try {
     else if (p.digitarTeclas) { for (const ch of p.digitarTeclas) { await tecla(ch); await dormir(25); } }
     else if (p.clique) await clicar(p.clique[0], p.clique[1], { vezes: p.vezes || 1, mod: p.ctrl ? 2 : 0 });
     else if (p.cliqueEm) { const [x, y] = await centro(p.cliqueEm); await clicar(x + (p.dx || 0), y + (p.dy || 0), { vezes: p.vezes || 1, botao: p.direito ? 'right' : 'left', mod: p.ctrl ? 2 : 0 }); }
+    else if (p.arrastar || p.arrastarEm) {   // arrastar: [[x, y], ...]; arrastarEm: seletor + pontos em frações do elemento
+      let pts = p.arrastar;
+      if (p.arrastarEm) {
+        const r = await avaliar(`const e = document.querySelector(${JSON.stringify(p.arrastarEm)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height];`);
+        if (!r) throw new Error('não achei ' + p.arrastarEm);
+        pts = p.pontos.map(([fx, fy]) => [r[0] + fx * r[2], r[1] + fy * r[3]]);
+      }
+      await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pts[0][0], y: pts[0][1] });
+      await cmd('Input.dispatchMouseEvent', { type: 'mousePressed', x: pts[0][0], y: pts[0][1], button: 'left', buttons: 1, clickCount: 1 });
+      for (const [x, y] of pts.slice(1)) { await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 }); await dormir(16); }
+      const [x, y] = pts[pts.length - 1];
+      await cmd('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+    }
     else if (p.mover) { const [x, y] = p.mover.length ? p.mover : await centro(p.moverEm); await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); }
     else if (p.moverEm) { const [x, y] = await centro(p.moverEm); await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + (p.dx || 0), y: y + (p.dy || 0) }); }
     else if (p.print) { const r = await cmd('Page.captureScreenshot', { format: 'png' }); writeFileSync(p.print, Buffer.from(r.result.data, 'base64')); console.log('print:', p.print); }

@@ -10,6 +10,7 @@ import { definirDados, definirPacotes } from './latex.js';
 import * as paineis from './paineis.js';
 import * as config from './config.js';
 import { PAPEIS } from './cores.js';
+import { Revisao } from './revisao.js';
 
 class App {
   constructor() {
@@ -22,6 +23,7 @@ class App {
     this.raizes = new Map();
     this.layout = 'abas';        // 'abas': código e PDF em abas (cada um ocupa tudo) | 'lado': lado a lado
     this.verPdf = false;          // no modo abas: a aba do PDF está à frente
+    this.fontePdf = 'compilado';  // o que o lado do PDF mostra: o PDF compilado ou a cópia de revisão
     this.comandos = [];
     this.painel = 'arquivos';
     this.painelAberto = true;
@@ -39,6 +41,7 @@ class App {
     this.editor = new Editor(this);
     this.arvore = new Arvore(this);
     this.visor = new Visor(this);
+    this.revisao = new Revisao(this);
     this.abas = new Abas(this);
     this.busca = paineis.iniciarBusca(this);
     this._eventosInterface();
@@ -78,7 +81,7 @@ class App {
       '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-pdf-duas': 'duasPaginas',
       '#bt-comandos-ant': 'setaEsq', '#bt-comandos-prox': 'setaDir', '#bt-comandos-quebra': 'quebra', '#bt-comandos-gerenciar': 'config',
       '#bt-zoom-menos': 'menos', '#bt-zoom-mais': 'mais', '#bt-zoom-largura': 'largura', '#bt-zoom-pagina': 'pagina',
-      '#bt-pdf-escuro': 'lua',
+      '#bt-pdf-escuro': 'lua', '#bt-pdf-revisao': 'revisao',
           };
     for (const [s, n] of Object.entries(pares)) for (const b of $$(s)) b.insertAdjacentHTML('afterbegin', icone(n));
     $('#bt-proj-novo').innerHTML = icone('mais') + 'Novo projeto';
@@ -204,6 +207,8 @@ class App {
     // sessões anteriores à 1.2 não tinham o modo abas: começam nele (código ocupando tudo)
     this.layout = s.v === 2 && s.layout === 'lado' ? 'lado' : 'abas';
     this.verPdf = s.v === 2 && this.layout === 'abas' && !!s.verPdf;
+    await this.revisao.carregarInfo();
+    this.fontePdf = s.fontePdf === 'revisao' && this.revisao.info.existe ? 'revisao' : 'compilado';
     this.painel = s.painel || 'arquivos';
     this.painelAberto = s.painelAberto ?? true;
     this.larguraPainel = s.larguraPainel || this.larguraPainel;
@@ -226,6 +231,7 @@ class App {
     else if (abas.length) await this.ativarAba(abas[0].c);
     else this.abas.render();
     if (!this.raizAtiva || !ativa) await this.definirRaiz(s.raiz && this.arvore.existe(s.raiz) ? s.raiz : r.principal);
+    if (this.fontePdf === 'revisao') { await this.visor.carregar('::revisao', this.revisao.info.versao); this.abas.render(); }
     this.atualizarDadosCompletar();
     this.tipo = await rpc('tipo').catch(() => null);
     this.desenharComandos();
@@ -291,6 +297,7 @@ class App {
 
   async ativarAba(c) {
     if (c === '::pdf') { this.mostrarPdf(); return; }
+    if (c === '::revisao') { this.mostrarRevisao(); return; }
     if (!this.editor.tem(c)) return this.abrirArquivo(c, { previa: false });
     this.abas.ativa = c;
     this.abas.render();
@@ -430,6 +437,7 @@ class App {
     if (!raiz) return;
     const mudou = raiz !== this.raizAtiva;
     this.raizAtiva = raiz;
+    if (this.fontePdf === 'revisao') { this._pdfDesatualizado(); return; }   // a revisão fica fixa na tela
     if (mudou || carregar) {
       const info = await rpc('pdf_info', { raiz }).catch(() => ({ existe: false }));
       if (this.raizAtiva !== raiz) return;
@@ -441,7 +449,7 @@ class App {
 
   _pdfDesatualizado() {
     const e = this.estadoCompilacao;
-    $('#pdf-desatualizado').classList.toggle('oculto', !(e && e.estado === 'erro' && e.raiz === this.raizAtiva && this.visor.doc && !this.cfg.pdf_com_erros));
+    $('#pdf-desatualizado').classList.toggle('oculto', !(this.fontePdf !== 'revisao' && e && e.estado === 'erro' && e.raiz === this.raizAtiva && this.visor.doc && !this.cfg.pdf_com_erros));
   }
 
   atualizarSelo() {
@@ -477,7 +485,7 @@ class App {
     this.abas.render();
     paineis.desenharProblemas(this);
     this.atualizarSelo();
-    if (ev.pdf && ev.raiz === this.raizAtiva) this.visor.carregar(ev.raiz, `${ev.versao}-${Date.now()}`, { forcar: true }).then(() => this._pdfDesatualizado());
+    if (ev.pdf && ev.raiz === this.raizAtiva && this.fontePdf !== 'revisao') this.visor.carregar(ev.raiz, `${ev.versao}-${Date.now()}`, { forcar: true }).then(() => this._pdfDesatualizado());
     else if (ev.pdf && !this.visor.doc) this.definirRaiz(ev.raiz);
     this._pdfDesatualizado();
     if (ev.estado === 'erro') {
@@ -539,11 +547,12 @@ class App {
     }
     const escolha = linhas.length <= 3 ? linhas : [linhas[0], linhas[Math.floor(linhas.length / 2)], linhas[linhas.length - 1]];
     try {
-      const resultados = await Promise.all(escolha.map((linha) => rpc('synctex_ver', { raiz: this.raizAtiva, c: cur.c, linha, coluna: 0 }).catch(() => [])));
+      const naRevisao = this.fontePdf === 'revisao';
+      const resultados = await Promise.all(escolha.map((linha) => (naRevisao ? rpc('revisao_ver', { c: cur.c, linha, coluna: 0 }) : rpc('synctex_ver', { raiz: this.raizAtiva, c: cur.c, linha, coluna: 0 })).catch(() => [])));
       const caixas = resultados.flat();
       if (!caixas.length) throw new Error('Esta linha não aparece no PDF.');
       const pagina = caixas[0].pagina;
-      if (this.layout === 'abas') { this.mostrarPdf(); await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); }
+      if (this.layout === 'abas' && !this.verPdf) { this.verPdf = true; this.aplicarLayout(); await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); }
       this.visor.garantirLayout();
       this.visor.destacar(caixas.filter((c) => c.pagina === pagina));
     } catch (e) { avisar(e.message, 'aviso'); }
@@ -565,15 +574,57 @@ class App {
   }
 
   mostrarPdf() {
+    if (this.fontePdf !== 'compilado') this.mostrarFonte('compilado');
     if (this.layout === 'abas' && !this.verPdf) { this.verPdf = true; this.aplicarLayout(); this.salvarSessaoDepois(); }
     this.visor.focar();
+  }
+
+  // ------------------------------------------------------------------ revisão (cópia fixa do PDF)
+  // Troca o que o lado do PDF mostra: o PDF compilado (muda a cada compilação) ou a cópia de revisão (fixa).
+  async mostrarFonte(f, { recarregar = false } = {}) {
+    if (f === 'revisao' && !this.revisao.info.existe) f = 'compilado';
+    const mudou = f !== this.fontePdf;
+    this.fontePdf = f;
+    if (f === 'revisao') {
+      if (mudou || recarregar || this.visor.raiz !== '::revisao') await this.visor.carregar('::revisao', this.revisao.info.versao, { forcar: recarregar });
+    } else if (this.visor.raiz === '::revisao' || mudou) {
+      await this.definirRaiz(this.raizAtiva || this.projeto?.principal, { carregar: true });
+    }
+    this.abas.render();
+    this._pdfDesatualizado();
+    this.salvarSessaoDepois();
+  }
+
+  async mostrarRevisao({ recarregar = false } = {}) {
+    if (!this.revisao.info.existe) return;
+    if (this.layout === 'abas' && !this.verPdf) { this.verPdf = true; this.aplicarLayout(); }
+    await this.mostrarFonte('revisao', { recarregar });
+    this.visor.focar();
+  }
+
+  // botão da barra do PDF: cria a cópia de revisão (ou abre a que já existe)
+  async revisar() {
+    if (!this.projeto) return;
+    const nova = !this.revisao.info.existe;
+    if (nova && !(await this.revisao.criar())) return;
+    await this.mostrarRevisao({ recarregar: nova });
+    this.abas.render();
+  }
+
+  async sincronizarRevisao(pagina, x, y) {
+    try {
+      const r = await rpc('revisao_editar', { pagina, x, y });
+      const lado = this.layout === 'lado';
+      await this.abrirArquivo(r.c, { previa: true, focar: !lado, linha: r.linha, coluna: r.coluna });
+      if (lado) this.visor.focar();
+    } catch (e) { avisar(e.message, 'aviso'); }
   }
 
   // PDF ocupando todo o espaço: no lado a lado vira aba; em abas, alterna entre PDF e código
   pdfCheio() {
     if (this.layout === 'lado') { this.layout = 'abas'; this.verPdf = true; this.aplicarLayout(); this.visor.focar(); this.salvarSessaoDepois(); }
     else if (this.verPdf) this.mostrarCodigo();
-    else this.mostrarPdf();
+    else { this.verPdf = true; this.aplicarLayout(); this.visor.focar(); this.salvarSessaoDepois(); }   // o PDF que estiver escolhido (compilado ou revisão)
   }
 
   aplicarLayout() {
@@ -804,7 +855,7 @@ class App {
     if (this.visor.raiz) pdf[this.visor.raiz] = this.visor.posicao();
     const estado = {
       abas: this.abas.lista.filter((a) => !a.c.startsWith('::')).map((a) => ({ c: a.c })),
-      v: 2, verPdf: this.verPdf,
+      v: 2, verPdf: this.verPdf, fontePdf: this.fontePdf,
       ativa: this.abas.ativa, expandidas: [...this.arvore.expandidas], layout: this.layout, painel: this.painel,
       painelAberto: this.painelAberto, larguraPainel: this.larguraPainel, proporcao: this.proporcao,
       posicoes: { ...(this._posicoes || {}), ...this.editor.posicoes() }, pdf, raiz: this.raizAtiva,
@@ -838,6 +889,7 @@ class App {
   _eventosInterface() {
     $$('[data-painel]').forEach((b) => { b.onclick = () => this.alternarPainel(b.dataset.painel); });
     $('#bt-lado').onclick = () => this.alternarLado();
+    $('#bt-pdf-revisao').onclick = () => this.revisar();
     $('#bt-tipo-barra').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); this.menuTipos(r.left, r.bottom + 4); };
     $('.comandos-lista').addEventListener('contextmenu', (e) => {
       if (e.target.closest('.comando')) return;

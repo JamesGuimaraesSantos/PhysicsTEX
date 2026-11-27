@@ -3,8 +3,10 @@
 Usam pastas temporárias; nada toca em projetos reais. Os testes que compilam
 precisam de latexmk/pdflatex/synctex e são pulados se não estiverem instalados.
 """
+import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -227,6 +229,56 @@ class TesteComandosELimites(unittest.TestCase):
         self.assertEqual(limitar('tamanho_arvore', 'auto'), 'auto')
         self.assertEqual(limitar('largura_texto', 0), 0)
         self.assertEqual(limitar('autor', 'x'), 'x')
+
+
+class TesteRevisao(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_limpar_itens(self):
+        from physicstex import revisao
+        itens = revisao.limpar_itens([
+            {'id': 'a', 'tipo': 'caneta', 'pagina': 0, 'cor': '#FF0000', 'pontos': [[1, 2], [3, 4]]},
+            {'id': 'b', 'tipo': 'caneta', 'pagina': 0, 'pontos': [[1, 2]]},                      # um ponto só: sai
+            {'id': 'c', 'tipo': 'nota', 'pagina': 1, 'x': 10, 'y': 20, 'texto': '   '},           # nota vazia: sai
+            {'id': 'd', 'tipo': 'marca', 'pagina': 2, 'cor': 'red', 'quads': [[0, 0, 5, 5]], 'texto': 'oi'},
+            {'id': 'e', 'tipo': 'script', 'pagina': 0},
+        ])
+        self.assertEqual([i['id'] for i in itens], ['a', 'd'])
+        self.assertEqual(itens[0]['cor'], '#ff0000')
+        self.assertEqual(itens[1]['cor'], '#ffd43b')               # cor inválida vira a padrão
+
+    @unittest.skipUnless(shutil.which('qpdf') and shutil.which('pdflatex'), 'precisa de qpdf e pdflatex')
+    def test_criar_e_exportar(self):
+        from physicstex import revisao
+        doc = self.tmp / 'a.tex'
+        doc.write_text('\\documentclass{article}\\begin{document}Ol\\\'a mundo, texto para revisar.\\end{document}\n', encoding='utf-8')
+        subprocess.run(['pdflatex', '-interaction=nonstopmode', 'a.tex'], cwd=self.tmp, capture_output=True, timeout=120)
+        info = revisao.criar(self.tmp, 'a.tex', self.tmp / 'a.pdf')
+        self.assertTrue(info['existe'])
+        self.assertEqual((self.tmp / '.physicstex' / '.gitignore').read_text(), '*\n')     # fora do git do projeto
+        revisao.salvar_itens(self.tmp, [
+            {'id': 'n', 'tipo': 'nota', 'pagina': 0, 'x': 100, 'y': 700, 'texto': 'Trocar ψ por φ'},
+            {'id': 'k', 'tipo': 'caneta', 'pagina': 0, 'pontos': [[100, 600], [200, 610]]},
+            {'id': 'm', 'tipo': 'marca', 'pagina': 0, 'quads': [[100, 650, 200, 660]], 'texto': 'texto para revisar'},
+            {'id': 't', 'tipo': 'texto', 'pagina': 0, 'x': 300, 'y': 500, 'texto': 'Revisar'},
+        ], clicavel=True)
+        self.assertTrue(revisao.info(self.tmp)['clicavel'])
+        saida = self.tmp / 'a - revisão.pdf'
+        r = revisao.exportar(self.tmp, saida, 'Ana', resumo=True)
+        self.assertEqual(r['paginas_resumo'], 1)
+        js = json.loads(subprocess.run(['qpdf', '--json=2', '--json-key=pages', str(saida)], capture_output=True, text=True).stdout)
+        self.assertEqual(len(js['pages']), 2)
+        pag = js['pages'][0]['object']
+        obj = json.loads(subprocess.run(['qpdf', '--json=2', '--json-key=qpdf', '--json-object=' + pag, str(saida)], capture_output=True, text=True).stdout)
+        self.assertEqual(len(obj['qpdf'][1]['obj:' + pag]['value']['/Annots']), 5)   # nota + popup + caneta + marca + texto
+        if shutil.which('pdftotext'):
+            ultima = subprocess.run(['pdftotext', '-f', '2', '-l', '2', str(saida), '-'], capture_output=True, text=True).stdout
+            self.assertIn('Trocar ψ por φ', ultima)
+            self.assertIn('texto para revisar', ultima)
+        revisao.excluir(self.tmp)
+        self.assertFalse(revisao.info(self.tmp)['existe'])
 
 
 @unittest.skipUnless(TEM_TEX, 'precisa de latexmk, pdflatex e synctex')

@@ -244,6 +244,7 @@ kbd { font: 11px 'JetBrains Mono', monospace; padding: 1px 5px; border-radius: 4
   --ic-tam: 20px; --l-painel: 268px;
   --margem-x: 8px;                                  /* mesma margem da barra de cima (a página corrige pelo zoom) */
   --bt-l: calc(var(--ic-tam) + 14px);               /* largura comum dos botões de ícone à direita: ficam em colunas */
+  --folga-icone: calc(var(--margem-x) * .375);       /* folga do desenho dentro do ícone (~3 px na tela): o traço começa na margem */
   display: grid; grid-template-columns: var(--l-painel) 1fr; grid-template-rows: auto auto minmax(0, 1fr);
   height: 100vh; position: relative; transition: grid-template-columns .18s ease;
 }
@@ -264,6 +265,7 @@ kbd { font: 11px 'JetBrains Mono', monospace; padding: 1px 5px; border-radius: 4
 /* na tela inicial a barra de comandos não serve para nada */
 #app.no-inicio #barra-comandos { display: none; }
 .trilho-grupo { display: flex; flex-direction: row; gap: 2px; align-items: center; }
+#trilho > .trilho-grupo:first-child { margin-left: calc(-8px - var(--folga-icone)); }   /* (--bt-l − ícone) / 2 + folga: o traço do ícone começa na margem, como o botão de tipo */
 .trilho-espaco { flex: 1; height: 100%; }
 .bt-trilho .ic { width: calc(var(--ic-tam) - 2px); height: calc(var(--ic-tam) - 2px); }
 .bt-trilho {
@@ -359,7 +361,7 @@ kbd { font: 11px 'JetBrains Mono', monospace; padding: 1px 5px; border-radius: 4
 .lista-abas { display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; min-width: 0; }
 .lista-abas::-webkit-scrollbar { display: none; }
 .aba {
-  display: flex; align-items: center; gap: 7px; padding: 0 8px 0 12px; min-width: 0; max-width: 240px; flex: none;
+  display: flex; align-items: center; gap: 7px; padding: 0 8px 0 calc(var(--margem-x, 8px) - var(--folga-icone, 3px)); min-width: 0; max-width: 240px; flex: none;
   color: var(--texto-2); border-right: 1px solid var(--borda); cursor: pointer; position: relative; white-space: nowrap;
 }
 .aba:hover { background: var(--hover); }
@@ -530,6 +532,8 @@ body.largura-limitada #editor .cm-content { max-width: calc(var(--largura-texto)
 #pdf-barra .valor { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; color: var(--texto-2); font-size: 12px; padding: 0 4px; border-radius: 6px; height: 26px; line-height: 26px; }
 #pdf-barra .valor { cursor: default; }
 #pdf-barra .bt-mini { width: calc(var(--ic-tam) + 8px); height: calc(var(--ic-tam) + 8px); }
+#lado-pdf.barra-sempre #pdf-barra { padding-right: var(--margem-x); }
+#lado-pdf.barra-sempre #pdf-barra .grupo:last-child .bt-mini { width: var(--bt-l); }
 .pagina-campo { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--texto-2); padding: 0 4px; font-variant-numeric: tabular-nums; }
 .pagina-campo input { width: 44px; height: 26px; border-radius: 7px; border: 1px solid var(--borda-2); background: var(--fundo-campo); color: var(--texto);
   text-align: center; outline: none; font: inherit; font-weight: 600; user-select: text; }
@@ -879,3 +883,73 @@ img.logo { display: block; }
 .sc-amostra { width: 34px; height: 34px; border-radius: 9px; box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .35); }
 .sc-hex { height: 34px; font: 13px 'JetBrains Mono', monospace; text-transform: lowercase; }
 .sc-dica { grid-column: 1 / -1; font-size: 12px; color: var(--texto-3); line-height: 1.45; }
+
+/* ------------------------------------------------------------------ revisão (cópia fixa do PDF com marcas) */
+:root { --rev: #f59f00; }
+.aba.aba-revisao { gap: 7px; padding-right: 12px; color: var(--texto-2); }
+.aba.aba-revisao .ic { width: 16px; height: 16px; color: var(--rev); }
+.aba.aba-revisao .nome { font-weight: 600; }
+.aba.aba-revisao.ativa::before { background: var(--rev); }
+.aba.aba-revisao.ativa { background: color-mix(in srgb, var(--rev) 9%, var(--fundo)); }
+.aba.aba-revisao .contagem { font-size: 10.5px; font-weight: 700; padding: 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--rev) 22%, transparent); color: var(--texto); }
+/* lado a lado: a aba de PDF que está do lado ganha um traço embaixo (o código continua sendo a aba ativa) */
+.aba.no-lado { color: var(--texto); }
+.aba.no-lado::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 2px; height: 2px; border-radius: 2px; background: var(--ic-pdf); }
+.aba.aba-revisao.no-lado::after { background: var(--rev); }
+
+#rev-barra { display: none; order: -1; flex: none; align-items: center; gap: 6px; padding: 5px var(--margem-x) 5px 10px; flex-wrap: wrap;
+  background: color-mix(in srgb, var(--rev) 10%, var(--fundo-2)); border-bottom: 1px solid color-mix(in srgb, var(--rev) 35%, var(--borda)); }
+#lado-pdf.modo-revisao #rev-barra { display: flex; }
+#lado-pdf.modo-revisao #bt-pdf-revisao, #lado-pdf.modo-revisao #pdf-desatualizado { display: none !important; }
+#rev-barra .esp { flex: 1; }
+.rev-selo { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--rev); padding: 0 6px 0 2px; cursor: help; }
+.rev-selo .ic { width: 16px; height: 16px; }
+.rev-ferramentas { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fundo-campo); border: 1px solid var(--borda-2); }
+.rev-ferr { display: inline-flex; align-items: center; gap: 6px; height: calc(var(--ic-tam) + 8px); padding: 0 10px; border-radius: 7px; color: var(--texto-2); font-size: 12.5px; }
+.rev-ferr .ic { width: calc(var(--ic-tam) - 4px); height: calc(var(--ic-tam) - 4px); }
+.rev-ferr:hover { background: var(--hover); color: var(--texto); }
+.rev-ferr.ligado { background: color-mix(in srgb, var(--rev) 26%, transparent); color: var(--texto); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rev) 60%, transparent); }
+#bt-rev-clicavel { border: 1px solid var(--borda-2); }
+.rev-cores { display: flex; gap: 5px; padding: 0 4px; }
+.rev-cor { width: 18px; height: 18px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
+.rev-cor.escolhida { box-shadow: 0 0 0 2px var(--fundo-2), 0 0 0 4px var(--rev); }
+#bt-rev-salvar { height: calc(var(--ic-tam) + 8px); }
+#bt-rev-desfazer:disabled { opacity: .35; cursor: default; }
+/* a página da revisão tem uma moldura âmbar: não dá para confundir com o PDF compilado */
+#lado-pdf.modo-revisao .pagina { overflow: visible; box-shadow: 0 0 0 2px color-mix(in srgb, var(--rev) 55%, transparent), var(--sombra-pagina); }
+#lado-pdf.modo-revisao .pagina.com-nota-aberta { z-index: 5; }
+#lado-pdf.modo-revisao.clique-ativo .pagina { cursor: default; }
+#pdf-paginas.rev-clicavel .pagina { cursor: pointer !important; }
+.rev-camada { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.rev-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.rev-html { position: absolute; inset: 0; }
+#pdf-paginas[data-ferramenta=caneta] .rev-camada, #pdf-paginas[data-ferramenta=marca] .rev-camada,
+#pdf-paginas[data-ferramenta=texto] .rev-camada, #pdf-paginas[data-ferramenta=nota] .rev-camada { pointer-events: auto; }
+#pdf-paginas[data-ferramenta=caneta] .rev-camada { cursor: crosshair; }
+#pdf-paginas[data-ferramenta=marca] .rev-camada, #pdf-paginas[data-ferramenta=texto] .rev-camada { cursor: text; }
+#pdf-paginas[data-ferramenta=nota] .rev-camada { cursor: copy; }
+.rev-marca { mix-blend-mode: multiply; opacity: .45; }
+.rev-marca.rev-previa { opacity: .35; }
+#lado-pdf.pdf-escuro .rev-marca { mix-blend-mode: screen; opacity: .35; }
+.rev-alvo { stroke: transparent; }
+#pdf-paginas[data-ferramenta=apagar] .rev-marca, #pdf-paginas[data-ferramenta=apagar] .rev-alvo { pointer-events: all; cursor: pointer; }
+#pdf-paginas[data-ferramenta=apagar] .rev-item:hover { opacity: .25; }
+.rev-texto { position: absolute; white-space: pre; line-height: 1.25; font-family: Helvetica, Arial, 'Liberation Sans', sans-serif; padding: 0 1px;
+  min-width: 1em; outline: none; pointer-events: none; }
+#pdf-paginas[data-ferramenta=texto] .rev-texto, #pdf-paginas[data-ferramenta=apagar] .rev-texto { pointer-events: auto; cursor: pointer; }
+.rev-texto[contenteditable=plaintext-only] { pointer-events: auto; cursor: text; box-shadow: 0 0 0 1px currentColor; background: rgba(255, 255, 255, .7); user-select: text; }
+.rev-nota { position: absolute; width: calc(var(--esc) * 20px); height: calc(var(--esc) * 20px); pointer-events: auto; cursor: pointer; }
+.rev-postit { position: absolute; inset: 0; border-radius: 2px; background: linear-gradient(135deg, #ffe066 0 62%, #f5b82e 62% 100%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(150, 110, 10, .55); }
+.rev-postit::before { content: ''; position: absolute; left: 20%; right: 20%; top: 28%; height: 12%; border-top: 1.5px solid rgba(120, 85, 10, .7); border-bottom: 1.5px solid rgba(120, 85, 10, .7); }
+.rev-nota:hover .rev-postit { filter: brightness(1.06); transform: scale(1.06); }
+.rev-popup { position: absolute; left: calc(100% + 8px); top: 0; width: 260px; z-index: 6; padding: 10px; border-radius: 10px; cursor: default;
+  background: #fff7c2; color: #3b2f05; box-shadow: 0 10px 30px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(180, 140, 20, .5); }
+.rev-popup.esquerda { left: auto; right: calc(100% + 8px); }
+.rev-popup textarea { width: 100%; min-height: 110px; resize: vertical; border: 0; outline: none; background: transparent; color: inherit;
+  font: 13.5px/1.5 'Inter', sans-serif; user-select: text; }
+.rev-popup-pe { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.rev-popup-pe .esp { flex: 1; }
+.rev-popup-pe .bt-mini { color: #8a6d12; }
+.rev-popup-pe .botao { height: 28px; padding: 0 12px; background: #f5d55a; color: #3b2f05; border-color: rgba(150, 110, 10, .4); }

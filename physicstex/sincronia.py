@@ -28,6 +28,11 @@ def _visor(raiz):
 def editar(raiz, pagina, x, y):
     """Clique no PDF (página 1..N, x/y em pontos a partir do canto superior esquerdo)."""
     pdf, pasta = _visor(raiz)
+    return editar_em(pdf, pasta, raiz, pagina, x, y)
+
+
+def editar_em(pdf, pasta, raiz, pagina, x, y):
+    """Como editar(), mas com um PDF e um SyncTeX escolhidos (a cópia de revisão usa os dela)."""
     saida = _rodar(['edit', '-o', '%d:%.2f:%.2f:%s' % (int(pagina), float(x), float(y), pdf), '-d', str(pasta)])
     entrada = re.search(r'^Input:(.+)$', saida, re.M)
     linha = re.search(r'^Line:(-?\d+)$', saida, re.M)
@@ -44,6 +49,10 @@ def editar(raiz, pagina, x, y):
 def ver(raiz, arquivo, linha, coluna=0):
     """Posições no PDF para uma linha do código: [{pagina, x, y, w, h}] em pontos."""
     pdf, pasta = _visor(raiz)
+    return ver_em(pdf, pasta, arquivo, linha, coluna)
+
+
+def ver_em(pdf, pasta, arquivo, linha, coluna=0):
     saida = _rodar(['view', '-i', '%d:%d:%s' % (int(linha), int(coluna), arquivo), '-o', str(pdf), '-d', str(pasta)])
     caixas = []
     for bloco in saida.split('Output:')[1:]:

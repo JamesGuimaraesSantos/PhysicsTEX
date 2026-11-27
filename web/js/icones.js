@@ -1,6 +1,16 @@
 // Ícones da interface (traço, 24×24, cor do texto) e ícones de arquivo (16×16, coloridos por tipo).
 
 const ui = {
+  revisao: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4.5"/><path d="M14 3v5h5v3"/><path d="M8.5 12.5h5M8.5 16h3"/><path d="m14 21 .6-2.9 5.3-5.3a1.6 1.6 0 0 1 2.3 2.3l-5.3 5.3z"/>',
+  caneta: '<path d="M4 20l1.2-4.3L16.4 4.5a2.1 2.1 0 0 1 3.1 3.1L8.3 18.8z"/><path d="m14.6 6.3 3.1 3.1"/>',
+  marcaTexto: '<path d="m14.5 3.5 6 6-8.8 8.8H5.7v-6z"/><path d="m10.8 7.2 6 6"/><path d="M3 21.5h9"/>',
+  texto: '<path d="M5 7V4.5h14V7"/><path d="M12 4.5v15M9 19.5h6"/>',
+  nota: '<path d="M5 3.5h14A1.5 1.5 0 0 1 20.5 5v10.5l-5 5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5z"/><path d="M15.5 20.5v-3.5a1.5 1.5 0 0 1 1.5-1.5h3.5M7.5 8.5h9M7.5 12h6"/>',
+  borracha: '<path d="m7.5 20.5-3.8-3.8a2 2 0 0 1 0-2.8L13.6 4a2 2 0 0 1 2.8 0l4 4a2 2 0 0 1 0 2.8L10.7 20.5z"/><path d="m9 9.2 6 6M7.5 20.5H20"/>',
+  desfazer: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  clicavel: '<path d="m9.5 9.5 5 11.5 1.8-5 5-1.8z"/><path d="M7 2.5 7.8 5.4M5.4 7.8 2.5 7M13.4 3.6l-2 2M6 12l-2 2"/>',
+  salvar: '<path d="M5.5 3.5h10l4 4V19a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 19V5a1.5 1.5 0 0 1 1-1.5z"/><path d="M8 3.5v4.5h7V3.5M8 20.5V14h8v6.5"/>',
+  maisOpcoes: '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
   inicio: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V19a1 1 0 0 0 1 1h4v-5.5h3V20h4a1 1 0 0 0 1-1V9.5"/>',
   duasPaginas: '<rect x="2.5" y="4.5" width="8.5" height="15" rx="1.5"/><rect x="13" y="4.5" width="8.5" height="15" rx="1.5"/><path d="M5 9h3.5M5 12h3.5M15.5 9H19M15.5 12H19"/>',
   painel: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9.5 4v16M5.5 8.5h1.5M5.5 11.5h1.5"/>',
