@@ -1,5 +1,6 @@
 // Painéis laterais: projetos, problemas e busca; abrir arquivo rápido (Ctrl+P).
 import { icone, iconeArquivo, iconePasta, LOGO } from './icones.js';
+import { AGENTES, seletorAgente } from './assistente.js';
 import { $, $$, el, esc, menu, haQuanto, avisar, nomeDe, pastaDe, debounce } from './ui.js';
 import { rpc } from './ponte.js';
 import { gatoFrente } from './gato.js';
@@ -144,7 +145,8 @@ export function desenharInicio(app) {
 // ---------------------------------------------------------------- problemas
 const filtros = { erro: true, aviso: true, caixa: true };
 
-function resolverComClaude(app) {
+let ouvindoAgente = false;
+function resolverComAgente(app) {
   const erros = (app.problemas || []).filter((p) => p.tipo === 'erro');
   if (!erros.length) return;
   const est = app.estadoCompilacao || {};
@@ -192,11 +194,17 @@ export function desenharProblemas(app) {
   saida.onclick = () => app.abrirRegistro();
   chips.append(saida);
   corpo.append(chips);
-  // os erros vão para o Claude, com o arquivo, a linha, o trecho e a dica de cada um
+  // os erros vão para o agente de IA, com o arquivo, a linha, o trecho e a dica de cada um; embaixo, a troca de agente
   if (n.erro && app.projeto && !app.projeto.somenteLeitura) {
-    const bt = el(`<button class="botao prob-claude" title="O Claude lê os erros, corrige o código e o PhysicsTEX compila de novo (as mudanças aparecem em verde, com Aceitar e Recusar)">${icone('assistente')}Resolver com o Claude</button>`);
-    bt.onclick = () => resolverComClaude(app);
+    const a = AGENTES[app.assistente.agente];
+    const bt = el(`<button class="botao prob-claude" title="O ${a.nome} lê os erros, corrige o código e o PhysicsTEX compila de novo (as mudanças aparecem em verde, com Aceitar e Recusar)">${icone(a.icone)}Resolver com o ${a.nome}</button>`);
+    bt.onclick = () => resolverComAgente(app);
     corpo.append(bt);
+    const sel = seletorAgente(app, { rotulo: '' });
+    sel.title = 'Trocar de agente de IA';
+    sel.classList.add('prob-agente');
+    corpo.append(sel);
+    if (!ouvindoAgente) { ouvindoAgente = true; app.assistente.aoTrocar.add(() => { if (app.painel === 'problemas') desenharProblemas(app); }); }
   }
 
   const visiveis = todos.filter((p) => filtros[p.tipo]);

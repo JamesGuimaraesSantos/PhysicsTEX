@@ -166,6 +166,7 @@ class App {
     if (podeOcultar) rpc('janela', { acao: 'trilho', dados: !oculta }).catch(() => {});
     $('#principal').classList.toggle('pdf-esquerda', this.cfg.pdf_lado === 'esquerda');
     $('#app').classList.toggle('sem-revisao', this.cfg.revisao_ativa === false);
+    this.assistente?._desenharTopo();
     if (this.cfg.revisao_ativa === false && this.fontePdf === 'revisao') this.mostrarFonte('compilado');
     this.abas?.render();
     document.body.classList.toggle('sem-animacoes', this.cfg.animacoes === false);
@@ -1083,7 +1084,7 @@ class App {
   _eventosInterface() {
     $$('[data-painel]').forEach((b) => { b.onclick = () => this.alternarPainel(b.dataset.painel); });
     $('#bt-lado').onclick = () => this.alternarLado();
-    $('#bt-assistente').onclick = () => this.assistente.alternar();
+    $('#bt-assistente').onclick = (e) => { e.stopPropagation(); if (!menuDe('agentes')) this.assistente.menu($('#bt-assistente')); };   // menu: Claude, Antigravity ou Codex
     $('#bt-pdf-revisao').onclick = () => this.revisar();
     $('#bt-tipo-barra').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); this.menuTipos(r.left, r.bottom + 4); };
     $('.comandos-lista').addEventListener('contextmenu', (e) => {

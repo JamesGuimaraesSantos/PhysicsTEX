@@ -97,8 +97,9 @@ class TrechoClaude extends CM.WidgetType {
     caixa.className = 'cm-claude-trecho';
     const faixa = document.createElement('div');
     faixa.className = 'cm-claude-faixa';
-    const o_que = !this.linhas.length ? 'O Claude acrescentou as linhas abaixo' : !this.novas ? 'O Claude apagou estas linhas' : 'O Claude mudou este trecho';
-    faixa.innerHTML = `<span>${o_que}</span><button class="cm-claude-sim" title="Fica como o Claude deixou">✓ Aceitar</button><button class="cm-claude-nao" title="Volta ao que era antes (e salva o arquivo)">↶ Recusar</button>`;
+    const quem = 'O ' + (editorDoModulo?.app?.assistente?.nomeDe(editorDoModulo.app.assistente._rodandoCom || editorDoModulo.app.assistente.agente) || 'agente');
+    const o_que = !this.linhas.length ? `${quem} acrescentou as linhas abaixo` : !this.novas ? `${quem} apagou estas linhas` : `${quem} mudou este trecho`;
+    faixa.innerHTML = `<span>${o_que}</span><button class="cm-claude-sim" title="Fica como ele deixou">✓ Aceitar</button><button class="cm-claude-nao" title="Volta ao que era antes (e salva o arquivo)">↶ Recusar</button>`;
     const decidir = (aceitar) => (e) => { e.preventDefault(); e.stopPropagation(); editorDoModulo?.decidirClaude(this.id, aceitar); };
     faixa.querySelector('.cm-claude-sim').addEventListener('mousedown', decidir(true));
     faixa.querySelector('.cm-claude-nao').addEventListener('mousedown', decidir(false));
@@ -106,7 +107,7 @@ class TrechoClaude extends CM.WidgetType {
     if (this.linhas.length) {
       const div = document.createElement('div');
       div.className = 'cm-claude-antigo';
-      div.title = 'Versão antiga (antes do Claude). Some quando você digitar; "Recusar" ou Ctrl+Z volta para ela.';
+      div.title = 'Versão antiga (antes do agente de IA). Some quando você digitar; "Recusar" ou Ctrl+Z volta para ela.';
       for (const l of this.linhas) {
         const linha = document.createElement('div');
         const recuo = /^[ \t]*/.exec(l)[0].length;

@@ -1,4 +1,5 @@
 // Configurações, novo projeto e instalação de dependências.
+import { ORDEM, AGENTES } from './assistente.js';
 import { icone, LOGO } from './icones.js';
 import { $, $$, el, esc, modal, fimModal, avisar, confirmar, perguntar } from './ui.js';
 import { rpc, ouvir } from './ponte.js';
@@ -36,7 +37,7 @@ export const ATALHOS = [
   ['Refazer o recuo (seleção ou arquivo)', 'Ctrl+Shift+I'],
   ['Ir do código para o PDF', 'Ctrl+Alt+J'], ['Ir do PDF para o código', 'clique no PDF'], ['Fechar aba', 'Ctrl+W'],
   ['Copiar texto do PDF', 'arrastar + Ctrl+C'], ['Voltar depois de seguir um link do PDF', 'Alt+← (ou Backspace)'],
-  ['Sugestões para uma palavra sublinhada', 'botão direito nela'], ['Pedir ao Claude (abre o painel; de novo: volta ao campo)', 'Ctrl+K'],
+  ['Sugestões para uma palavra sublinhada', 'botão direito nela'], ['Pedir ao agente de IA (abre o painel; de novo: volta ao campo)', 'Ctrl+K'],
   ['Próxima / anterior aba', 'Ctrl+Tab / Ctrl+Shift+Tab'], ['Aceitar sugestão', 'Tab'], ['Pedir sugestões', 'Ctrl+Espaço'],
   ['Tela inicial', 'Ctrl+Shift+H'], ['Rolar o PDF (clique nele antes)', '↑ ↓ PageUp PageDown'], ['Página anterior / próxima do PDF', '← →'],
   ['Tamanho dos arquivos (barra lateral em foco)', 'Ctrl+= / Ctrl+-'], ['Comentar linhas', 'Ctrl+/'], ['Próxima ocorrência (vários cursores)', 'Ctrl+D'], ['Ir para a linha', 'Ctrl+Alt+G'],
@@ -58,6 +59,69 @@ function previaTema(id) {
     <div class="t-trilho" style="background:${trilho}"></div><div class="t-painel" style="background:${painel}"></div>
     <div class="t-cod"><i style="width:70%;background:${a}"></i><i style="width:45%;background:${b}"></i><i style="width:80%;background:${c};opacity:.8"></i><i style="width:55%;background:${a};opacity:.7"></i><i style="width:35%;background:${b};opacity:.6"></i></div>
     <div class="t-pdf" style="background:${pdf}"><div></div></div></div>`;
+}
+
+// ---------------------------------------------------------------- Agentes de IA (Claude, Antigravity, Codex)
+const TEXTO_MODELO = {
+  claude: 'Qual modelo responde. "Padrão" usa o mesmo do seu Claude Code no terminal. O Haiku é o mais rápido e o que menos gasta do seu limite.',
+  agy: 'Qual modelo responde. "Padrão" usa o mesmo do seu agy no terminal. Os Flash são os mais rápidos e os que menos gastam da sua cota.',
+  codex: 'Qual modelo responde. "Padrão" usa o mesmo do seu Codex no terminal (o do config.toml).',
+};
+function secaoAgentes(app, corpo, { h, p, chave, escolha, salvar }) {
+  h('Agentes de IA');
+  p('O botão ✦ no canto das abas mostra os três agentes: escolha um e peça mudanças nos arquivos do projeto (<b>Ctrl+K</b> abre direto). Cada um usa o próprio programa, instalado neste computador e com a sua conta: o PhysicsTEX não guarda senha nem chave.');
+  const padrao = escolha('agente_padrao', 'Agente padrão', 'O que o painel usa ao abrir o PhysicsTEX. Para trocar só por um momento, use o menu do ✦.',
+    ORDEM.map((id) => [id, AGENTES[id].nome]));
+  $$('button', padrao).forEach((b) => b.addEventListener('click', () => app.assistente.trocar(b.dataset.v)));
+  corpo.append(padrao);
+  const contas = {};
+  for (const id of ORDEM) {
+    const a = AGENTES[id];
+    h(`${a.nome} · ${a.empresa.split(' · ')[0]}`);
+    const conta = el(`<div class="opcao"><div class="txt"><b>Conta</b><span>Verificando…</span></div><div class="as-botoes"></div></div>`);
+    corpo.append(conta);
+    contas[id] = conta;
+    // modelo: o do Claude é fixo; os do Antigravity e do Codex vêm do próprio programa
+    const k = id === 'claude' ? 'assistente_modelo' : 'assistente_modelo_' + id;
+    const atual = app.cfg[k] || '';
+    const m = el(`<div class="opcao"><div class="txt"><b>Modelo</b><span>${TEXTO_MODELO[id]}</span></div><select><option value="">Padrão</option>${atual ? `<option value="${esc(atual)}" selected>${esc(atual)}</option>` : ''}</select></div>`);
+    const sel = $('select', m);
+    sel.onchange = () => salvar({ [k]: sel.value });
+    corpo.append(m);
+    rpc('assistente_modelos', { agente: id }).then((lista) => {
+      if (!lista?.length) return;
+      sel.innerHTML = `<option value="">Padrão</option>` + lista.map(([v, n]) => `<option value="${esc(v)}"${v === atual ? ' selected' : ''}>${esc(n)}</option>`).join('')
+        + (atual && !lista.some(([v]) => v === atual) ? `<option value="${esc(atual)}" selected>${esc(atual)}</option>` : '');
+    }).catch(() => {});
+  }
+  app.assistente.atualizarAgentes(false).then((estados) => {
+    for (const id of ORDEM) {
+      const e = estados?.[id], conta = contas[id];
+      if (!e || !conta.isConnected) continue;
+      const a = AGENTES[id], txt = $('.txt span', conta), bts = $('.as-botoes', conta);
+      const bt = (rotulo, ic) => { const b = el(`<button class="botao">${icone(ic)}${rotulo}</button>`); b.onclick = () => app.assistente.entrar(id); bts.append(b); };
+      if (!e.instalado) {
+        txt.textContent = id === 'claude'
+          ? 'O Claude Code não está instalado. O botão abre um terminal que instala (curl -fsSL https://claude.ai/install.sh | bash) e depois pede para entrar na conta.'
+          : `O ${a.programa} não está instalado neste computador. O botão abre a página oficial para instalar.`;
+        bt(id === 'claude' ? 'Instalar e entrar' : 'Abrir a página', id === 'claude' ? 'baixar' : 'externo');
+      } else if (!e.logado) {
+        txt.textContent = { claude: 'Instalado, mas sem conta conectada. O botão abre um terminal com "claude auth login", que abre a autorização da Anthropic no navegador.',
+          agy: 'Instalado, mas sem conta conectada. O botão abre um terminal com o agy, que pede para entrar com a conta do Google no navegador.',
+          codex: 'Instalado, mas sem conta conectada. O botão abre um terminal com "codex login", que abre a autorização da OpenAI no navegador.' }[id];
+        bt('Entrar', 'externo');
+      } else {
+        txt.textContent = `Conectado${e.email ? ' como ' + e.email : ''}${e.conta ? ` (${e.conta})` : ''}. Os pedidos gastam do mesmo limite que você usa no terminal.`;
+        bt('Trocar de conta', 'externo');
+      }
+    }
+  });
+  h('Para os três');
+  corpo.append(chave('assistente_compilar', 'Compilar depois que o agente editar', 'Quando ele termina e mudou algum arquivo, o PDF é gerado de novo, como num Ctrl+S.'));
+  corpo.append(chave('assistente_internet', 'Deixar o agente pesquisar na internet', 'Para pedidos como "ache a referência do artigo X e ponha no .bib". Desligado, ele só lê e edita os arquivos do projeto.'));
+  h('Segurança e privacidade');
+  p('Os agentes só leem e editam arquivos <b>dentro da pasta do projeto</b>, cada um com as travas do próprio programa: o <b>Claude</b> recebe só as ferramentas de arquivo (nada de terminal nem conectores); o <b>Antigravity</b> roda com o terminal, os conectores e as páginas da internet bloqueados, sem acesso fora da pasta; o <b>Codex</b> lê e edita por comandos, mas dentro do sandbox dele, que só deixa escrever na pasta do projeto e sem internet (plugins, apps e navegador desligados). Enquanto um agente trabalha, o editor fica só para leitura; o que ele muda fica em destaque, com Aceitar e Recusar.');
+  p('O pedido, o trecho selecionado e os arquivos que o agente abrir vão para a empresa dele (Anthropic, Google ou OpenAI), como quando você o usa no terminal. Cada agente continua a própria conversa de um pedido para o outro; ao trocar de agente no meio, o novo recebe um resumo das últimas mensagens. "Nova conversa", no painel, começa do zero.');
 }
 
 // Fonte do editor: um cartão por fonte monoespaçada instalada, cada um escrito na própria fonte (prévia)
@@ -283,22 +347,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       $('input', autor).onchange = (e) => salvar({ autor: e.target.value });
       corpo.append(autor);
     } else if (s === 'assistente') {
-      h('Agentes de IA');
-      p('O botão ✦ no canto das abas (ou <b>Ctrl+K</b>) abre, embaixo do código, um campo para pedir ao Claude mudanças nos arquivos do projeto. O arquivo aberto, a linha do cursor e o trecho selecionado vão junto. Quem faz o trabalho é o <b>Claude Code</b> instalado neste computador, com a sua conta: o PhysicsTEX não guarda senha nem chave nenhuma.');
-      const conta = el(`<div class="opcao"><div class="txt"><b>Conta</b><span>Verificando…</span></div><div class="as-botoes"></div></div>`);
-      corpo.append(conta);
-      rpc('assistente_estado').then((e) => {
-        const txt = $('.txt span', conta), bts = $('.as-botoes', conta);
-        const bt = (rotulo, ic) => { const b = el(`<button class="botao">${icone(ic)}${rotulo}</button>`); b.onclick = () => app.assistente.entrar(); bts.append(b); };
-        if (!e.instalado) { txt.textContent = 'O Claude Code não está instalado. O botão abre um terminal que instala (curl -fsSL https://claude.ai/install.sh | bash) e depois pede para entrar na conta.'; bt('Instalar e entrar', 'baixar'); }
-        else if (!e.logado) { txt.textContent = 'O Claude Code está instalado, mas sem conta conectada. O botão abre um terminal com "claude auth login", que abre a autorização da Anthropic no navegador.'; bt('Entrar', 'externo'); }
-        else { txt.textContent = `Conectado${e.email ? ' como ' + e.email : ''} (${e.metodo === 'claude.ai' ? 'assinatura do Claude' : 'conta da API'}). Os pedidos gastam do mesmo limite que você usa no terminal.`; bt('Trocar de conta', 'externo'); }
-      }).catch(() => {});
-      corpo.append(escolha('assistente_modelo', 'Modelo', 'Qual modelo responde. "Padrão" usa o mesmo do seu Claude Code no terminal. O Haiku é o mais rápido e o que menos gasta do seu limite.', [['', 'Padrão'], ['haiku', 'Haiku'], ['sonnet', 'Sonnet'], ['opus', 'Opus'], ['fable', 'Fable']]));
-      corpo.append(chave('assistente_compilar', 'Compilar depois que o Claude editar', 'Quando ele termina e mudou algum arquivo, o PDF é gerado de novo, como num Ctrl+S.'));
-      corpo.append(chave('assistente_internet', 'Deixar o Claude pesquisar na internet', 'Para pedidos como "ache a referência do artigo X e ponha no .bib". Desligado, ele só lê e edita os arquivos do projeto.'));
-      h('Segurança e privacidade');
-      p('O Claude só lê e edita arquivos <b>dentro da pasta do projeto</b>: não roda comandos, não mexe em nada fora dela e não usa conectores. Enquanto ele trabalha, o editor fica só para leitura; as linhas que ele muda ficam em destaque e <b>Ctrl+Z</b> desfaz. O pedido, o trecho selecionado e os arquivos que ele abrir vão para a Anthropic, como quando você usa o Claude no terminal. A conversa de cada projeto continua de um pedido para o outro; "Nova conversa", no painel, começa do zero.');
+      secaoAgentes(app, corpo, { h, p, chave, escolha, salvar });
     } else if (s === 'nuvem') {
       secaoNuvem(app, corpo, h, p);
     } else if (s === 'dependencias') {
@@ -405,11 +454,10 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('imagem', 'Ver as imagens sem sair do app', 'Um clique numa imagem da árvore (PNG, JPG, SVG, <b>PDF</b> e <b>EPS</b>) abre numa aba. No código, <b>passe o mouse</b> sobre um <code>\\includegraphics{…}</code> para ver a figura; clique nela para abrir.')}
-    ${item('soPdf', 'O PDF do projeto vai para a aba do PDF', 'Clicar no PDF compilado (o <code>main.pdf</code>) na árvore leva à aba fixa do PDF, em vez de perguntar se abre em outro programa.')}
-    ${item('assistente', 'Resolver os erros com o Claude', 'Quando a compilação falha, o painel Problemas tem o botão <b>Resolver com o Claude</b>: ele recebe cada erro (arquivo, linha, trecho e dica) e corrige o código; você aceita ou recusa cada mudança.')}
-    ${item('config', 'Configurações mais enxutas', 'A fonte do editor agora tem uma <b>prévia</b> de cada letra; "Automático" e "Sem limite" ficam embaixo das barras; a seção do Claude se chama <b>Agentes de IA</b>.')}
-    <p style="color:var(--texto-3);font-size:12px">Também: comandos comuns com subseção e subsubseção (derivada, integral e somatório foram para cada tipo de física); "Adicionar projeto" na tela inicial; uma engrenagem só na tela de cada vez.</p>
+    ${item('agAgy', 'Três agentes de IA: Claude, Antigravity e Codex', 'Além do Claude, o painel embaixo do código agora usa o <b>Antigravity</b> (Gemini, do Google: o comando <code>agy</code>) e o <b>Codex</b> (OpenAI), cada um com a sua conta, já instalados no computador. Tudo continua igual: as mudanças aparecem em verde e vermelho, com Aceitar e Recusar.')}
+    ${item('assistente', 'Escolha o agente no botão ✦', 'O botão ✦ no canto das abas virou um menu com os três (e se cada um está instalado e conectado). No painel, clique no nome do agente para trocar. <b>Ctrl+K</b> abre direto com o atual.')}
+    ${item('problemas', 'Trocar de agente onde ele é usado', 'Embaixo de <b>Resolver com…</b> (painel Problemas) e na janela de <b>Corrigir com…</b> (Revisão) há um seletor com os três. Ao trocar no meio de uma conversa, o novo agente recebe um resumo do que foi dito.')}
+    ${item('config', 'Agente padrão nas Configurações', 'Configurações → Agentes de IA: o agente que o painel usa ao abrir, a conta e o modelo de cada um.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

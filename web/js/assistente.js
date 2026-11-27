@@ -1,15 +1,40 @@
-// Claude dentro do PhysicsTEX: painel embaixo do código onde se digita um pedido. O núcleo roda o Claude Code
-// (já instalado e logado no computador) na pasta do projeto; aqui aparece o que ele vai fazendo, e os arquivos
-// que ele edita são recarregados no editor com as linhas mudadas em destaque (Ctrl+Z desfaz).
+// Agentes de IA dentro do PhysicsTEX (Claude, Antigravity e Codex): painel embaixo do código onde se digita um pedido.
+// O núcleo roda o programa do agente (já instalado e logado no computador) na pasta do projeto; aqui aparece o que
+// ele vai fazendo, e os arquivos que ele edita são recarregados no editor com as linhas mudadas em destaque.
+// O agente do painel é escolhido no menu do botão ✦ (ou no título do painel); o padrão vem das Configurações.
 import { rpc, ouvir } from './ponte.js';
-import { $, el, esc, avisar, nomeDe } from './ui.js';
+import { $, el, esc, avisar, nomeDe, menu, menuDe } from './ui.js';
 import { icone } from './icones.js';
 
-// Markdown mínimo das respostas: parágrafos, listas, `código`, blocos ```, **negrito**, *itálico*, títulos.
+export const ORDEM = ['claude', 'agy', 'codex'];
+export const AGENTES = {
+  claude: { nome: 'Claude', empresa: 'Anthropic', icone: 'agClaude', programa: 'Claude Code' },
+  agy: { nome: 'Antigravity', empresa: 'Google · Gemini', icone: 'agAgy', programa: 'Antigravity (agy)' },
+  codex: { nome: 'Codex', empresa: 'OpenAI', icone: 'agCodex', programa: 'Codex' },
+};
+const MODELOS_CLAUDE = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
+
+// Markdown mínimo das respostas: parágrafos, listas, `código`, blocos ```, **negrito**, *itálico*, títulos, [links](…).
+// Um link para um arquivo do projeto ([main.tex](file:///…/main.tex), como o Antigravity e o Codex escrevem) vira o nome
+// clicável, que abre o arquivo; os outros links ficam só com o texto.
+let raizProjeto = '';
+function link(_, texto, alvo) {
+  let c = alvo.replace(/^&lt;|&gt;$/g, '').replace(/^file:\/\//, '');
+  try { c = decodeURIComponent(c); } catch (e) { /* fica como veio */ }
+  const linha = /[#:]L?(\d+)(?:-L?\d+)?$/.exec(c);
+  if (linha) c = c.slice(0, linha.index);
+  const relativo = c && !/^[a-z][\w+.-]*:/i.test(c) && !c.startsWith('/') && !c.startsWith('#') && !c.split('/').includes('..');      // [notas.txt](notas.txt), do Codex
+  if (relativo || (raizProjeto && c.startsWith(raizProjeto + '/'))) {
+    const rel = relativo ? c.replace(/^\.\//, '') : c.slice(raizProjeto.length + 1);
+    return `<button class="as-arquivo as-link" data-arquivo="${rel}" data-linha="${linha ? linha[1] : 1}" title="Abrir ${rel}">${texto}</button>`;
+  }
+  return texto;
+}
 function markdown(texto) {
   const blocos = [];
   let t = String(texto || '').replace(/```[^\n]*\n([\s\S]*?)(```|$)/g, (_, cod) => { blocos.push(cod.replace(/\n$/, '')); return `\u0000${blocos.length - 1}\u0000`; });
   const inline = (s) => esc(s)
+    .replace(/\[([^\]\n]+)\]\((&lt;.*?&gt;|[^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)/g, link)
     .replace(/`([^`\n]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>');
@@ -31,7 +56,20 @@ function markdown(texto) {
 }
 
 const PASSO_ICONE = { Lendo: 'arquivos', Editando: 'lapis', Criando: 'novoArquivo', 'Procurando arquivos': 'busca', Buscando: 'busca',
-  'Pesquisando na internet': 'externo', 'Lendo a página': 'externo' };
+  'Pesquisando na internet': 'externo', 'Lendo a página': 'externo', Rodando: 'agCodex' };
+
+// Seletor pequeno de agente (Problemas, Revisão…): três botões, o atual marcado. Trocar aqui troca o do painel.
+export function seletorAgente(app, { rotulo = 'Agente:' } = {}) {
+  const s = el(`<div class="agente-seletor" role="radiogroup" aria-label="Agente de IA">${rotulo ? `<span>${esc(rotulo)}</span>` : ''}${ORDEM.map((id) => {
+    const est = app.assistente.agentes?.[id];
+    const falta = est && (!est.instalado || !est.logado) ? (est.instalado ? ' (sem conta)' : ' (não instalado)') : '';
+    return `<button data-ag="${id}" role="radio" title="${esc(AGENTES[id].nome + ', ' + AGENTES[id].empresa + falta)}">${icone(AGENTES[id].icone)}${AGENTES[id].nome}</button>`;
+  }).join('')}</div>`);
+  const marcar = () => s.querySelectorAll('button').forEach((b) => { const sim = b.dataset.ag === app.assistente.agente; b.classList.toggle('ativo', sim); b.setAttribute('aria-checked', sim); });
+  s.querySelectorAll('button').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); app.assistente.trocar(b.dataset.ag); marcar(); }; });
+  marcar();
+  return s;
+}
 
 export class Assistente {
   constructor(app) {
@@ -42,11 +80,14 @@ export class Assistente {
     this.visivel = false;
     this.rodando = false;
     this.estado = null;
-    this.mexidos = new Map();     // arquivo -> quando o Claude o editou (para o editor recarregar sem aviso)
+    this.agentes = null;          // estado dos três (instalado? conectado?), para o menu e os seletores
+    this._agente = null;          // o do painel (null = o padrão das configurações)
+    this.aoTrocar = new Set();    // quem mostra o nome do agente (botões de Problemas e Revisão)
+    this.mexidos = new Map();     // arquivo -> quando o agente o editou (para o editor recarregar sem aviso)
     this.atual = null;            // a resposta que está chegando
-    $('.as-titulo', this.raiz).insertAdjacentHTML('afterbegin', icone('assistente'));
     $('#as-nova').insertAdjacentHTML('afterbegin', icone('mais'));
     $('#as-enviar').innerHTML = icone('enviar');
+    $('#as-agente').onclick = (e) => { e.stopPropagation(); if (!menuDe('agentes')) this.menu($('#as-agente'), { noPainel: true }); };
     $('#as-nova').onclick = () => this.novaConversa();
     $('#as-enviar').onclick = () => (this.rodando ? this.parar() : this.enviar());
     this.entrada.addEventListener('keydown', (e) => {
@@ -61,9 +102,64 @@ export class Assistente {
       if (b) this.app.abrirArquivo(b.dataset.arquivo, { previa: false, focar: true, linha: +b.dataset.linha || 1 });
       const ac = e.target.closest('[data-acao]');
       if (ac?.dataset.acao === 'entrar') this.entrar();
-      if (ac?.dataset.acao === 'verificar') this.carregar();
+      if (ac?.dataset.acao === 'verificar') this.carregar(true);
+      if (ac?.dataset.acao === 'agente') this.trocar(ac.dataset.ag);
     });
     ouvir('assistente', (ev) => this._evento(ev));
+    this._desenharTopo();
+    setTimeout(() => this.atualizarAgentes(), 2500);      // o menu já abre sabendo quem está instalado e conectado
+  }
+
+  // ------------------------------------------------------------ qual agente
+  get agente() { return this._agente || (ORDEM.includes(this.app.cfg?.agente_padrao) ? this.app.cfg.agente_padrao : 'claude'); }
+  get nome() { return AGENTES[this.agente].nome; }
+  nomeDe(id) { return AGENTES[id]?.nome || 'agente'; }
+
+  async atualizarAgentes(forcar = false) {
+    try { this.agentes = await rpc('assistente_agentes', { forcar }); } catch (e) { /* fica o que havia */ }
+    return this.agentes;
+  }
+
+  trocar(id) {
+    if (!AGENTES[id] || id === this.agente) return;
+    if (this.rodando) { avisar(`Espere o ${this.nome} terminar (ou pare) para trocar de agente.`, 'aviso'); return; }
+    this._agente = id;
+    this._desenharTopo();
+    for (const f of this.aoTrocar) { try { f(id); } catch (e) { console.error(e); } }
+    if (this.visivel) this.carregar();
+  }
+
+  // menu do botão ✦ e do título do painel: os três agentes, o atual marcado
+  menu(ancora, { noPainel = false } = {}) {
+    const r = ancora.getBoundingClientRect();
+    const itens = ORDEM.map((id) => {
+      const a = AGENTES[id], est = this.agentes?.[id];
+      const situacao = !est ? a.empresa : !est.instalado ? 'não instalado' : !est.logado ? 'sem conta conectada' : a.empresa;
+      return { icone: a.icone, texto: a.nome, sub: situacao, marcado: id === this.agente, padrao: id === (this.app.cfg?.agente_padrao || 'claude'),
+        classe: est && (!est.instalado || !est.logado) ? 'fraco' : '',
+        acao: () => { this.trocar(id); if (!this.visivel) this.alternar(true); else this.entrada.focus(); } };
+    });
+    itens.push('-');
+    if (this.visivel && !noPainel) itens.push({ icone: 'fechar', texto: 'Fechar o painel', atalho: 'Esc', acao: () => this.alternar(false) });
+    itens.push({ icone: 'config', texto: 'Configurar os agentes…', acao: () => import('./config.js').then((c) => c.abrirConfiguracoes(this.app, 'assistente')) });
+    menu(noPainel ? r.left : r.right - 250, r.bottom + 4, itens, 'agentes');
+    this.atualizarAgentes();           // o próximo menu já sai atualizado
+  }
+
+  _desenharTopo() {
+    const a = AGENTES[this.agente];
+    $('#as-agente').innerHTML = `${icone(a.icone)}<span>${a.nome}</span>${icone('setaBaixo', 'seta')}`;
+    $('#as-agente').title = `Trocar de agente (agora: ${a.nome}, ${a.empresa})`;
+    this.entrada.placeholder = `Peça ao ${a.nome}… (Enter envia, Esc fecha)`;
+    this.raiz.dataset.agente = this.agente;
+    $('#bt-assistente').title = `Agentes de IA: ${a.nome} (Ctrl+K abre o painel)`;
+    this._desenharModelo();
+  }
+
+  _desenharModelo() {
+    const cfg = this.app.cfg || {};
+    const m = this.agente === 'claude' ? MODELOS_CLAUDE[cfg.assistente_modelo] : cfg['assistente_modelo_' + this.agente];
+    $('.as-modelo', this.raiz).textContent = m ? (this._nomesModelos?.[m] || m) : '';
   }
 
   // ------------------------------------------------------------ abrir e fechar
@@ -73,67 +169,92 @@ export class Assistente {
     this.raiz.classList.toggle('oculto', !mostrar);
     $('#bt-assistente').classList.toggle('ligado', mostrar);
     if (mostrar) {
+      this._desenharTopo();
       this.carregar();
       this.atualizarContexto();
       requestAnimationFrame(() => { this.entrada.focus(); this._fundo(); });
     } else this.app.editor.focar();
   }
 
-  // estado do Claude Code (instalado? logado?) e a conversa guardada deste projeto
-  async carregar() {
+  // estado do agente (instalado? logado?) e a conversa guardada deste projeto
+  async carregar(forcar = false) {
+    const agente = this.agente;
     let e;
-    try { e = await rpc('assistente_estado'); } catch (erro) { return; }
+    try { e = await rpc('assistente_estado', { agente, forcar }); } catch (erro) { return; }
+    if (agente !== this.agente) return;            // trocou enquanto perguntava
     this.estado = e;
-    $('.as-modelo', this.raiz).textContent = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' }[this.app.cfg.assistente_modelo] || '';
+    if (this.agentes) this.agentes[agente] = e;
+    this._desenharModelo();
     this.raiz.classList.toggle('sem-conta', !e.instalado || !e.logado || e.bloqueado);
     if (!this.rodando) this._desenharConversa(e);
-    if (e.instalado && !e.logado || !e.instalado) this._esperarLogin();
+    if (!e.instalado || !e.logado) this._esperarLogin();
   }
 
   _desenharConversa(e) {
+    this._raiz();
     this.conversa.innerHTML = '';
-    if (e.bloqueado) { this.conversa.append(el('<div class="as-cartao">No projeto do tutorial o Claude fica desligado (ele é só para olhar). Abra um projeto seu para usar.</div>')); return; }
-    if (!e.instalado) {
-      this.conversa.append(el(`<div class="as-cartao"><b>O Claude Code não está instalado neste computador.</b>
-        <p>É o programa oficial da Anthropic que o PhysicsTEX usa por baixo, com a sua conta. O botão abre um terminal que instala
-        (<code>curl -fsSL https://claude.ai/install.sh | bash</code>) e depois pede para entrar na conta.</p>
-        <div class="as-botoes"><button class="botao primario" data-acao="entrar">${icone('baixar')}Instalar e entrar</button><button class="botao" data-acao="verificar">Já instalei</button></div></div>`));
-      return;
-    }
-    if (!e.logado) {
-      this.conversa.append(el(`<div class="as-cartao"><b>Entre na sua conta do Claude</b>
-        <p>O PhysicsTEX usa o Claude Code deste computador. Para conectar, ele abre um terminal com <code>claude auth login</code>,
-        que abre a página de autorização da Anthropic no navegador. Depois de autorizar, volte aqui: o painel percebe sozinho.</p>
-        <div class="as-botoes"><button class="botao primario" data-acao="entrar">${icone('externo')}Entrar</button><button class="botao" data-acao="verificar">Já entrei</button></div></div>`));
-      return;
-    }
+    const a = AGENTES[this.agente];
+    if (e.bloqueado) { this.conversa.append(el('<div class="as-cartao">No projeto do tutorial os agentes de IA ficam desligados (ele é só para olhar). Abra um projeto seu para usar.</div>')); return; }
+    if (!e.instalado || !e.logado) { this.conversa.append(this._cartaoConta(e)); return; }
+    let anterior = null;
     for (const m of e.mensagens || []) {
       this._msgEu(m.pedido, '');
-      const r = this._msgClaude();
+      const r = this._msgAgente(m.agente, m.agente !== anterior);
+      anterior = m.agente;
       r.texto.innerHTML = markdown(m.resposta || '');
       this._rodape(r, m);
     }
+    this._ultimo = anterior;
     if (!(e.mensagens || []).length) {
-      this.conversa.append(el(`<div class="as-dica">Peça mudanças nos arquivos do projeto, como no terminal. O arquivo aberto, a linha do cursor e o
+      this.conversa.append(el(`<div class="as-dica">Peça ao ${a.nome} mudanças nos arquivos do projeto, como no terminal. O arquivo aberto, a linha do cursor e o
         trecho selecionado (no código ou no PDF) vão junto. Exemplos: <i>corrija a gramática do parágrafo selecionado</i>,
         <i>transforme esta lista em uma tabela</i>, <i>crie a seção de conclusão a partir do capítulo 2</i>.</div>`));
     }
     this._fundo();
   }
 
-  _esperarLogin() {
-    clearInterval(this._tLogin);
-    const ate = Date.now() + 5 * 60000;
-    this._tLogin = setInterval(async () => {
-      if (!this.visivel || Date.now() > ate) { clearInterval(this._tLogin); return; }
-      const e = await rpc('assistente_estado').catch(() => null);
-      if (e?.instalado && e.logado) { clearInterval(this._tLogin); this.carregar(); avisar('Claude conectado.', 'ok', { tempo: 2500 }); }
-    }, 3000);
+  // cartão de quem não tem o agente instalado ou conectado (e os outros agentes, para trocar)
+  _cartaoConta(e) {
+    const id = this.agente, a = AGENTES[id];
+    const outros = ORDEM.filter((x) => x !== id && this.agentes?.[x]?.logado);
+    const trocar = outros.length ? `<p class="as-outros">Ou use ${outros.map((x) => `<button class="link" data-acao="agente" data-ag="${x}">${AGENTES[x].nome}</button>`).join(' ou ')}, que já está conectado.</p>` : '';
+    const textos = {
+      claude: {
+        instalar: ['O Claude Code não está instalado neste computador.', 'É o programa oficial da Anthropic que o PhysicsTEX usa por baixo, com a sua conta. O botão abre um terminal que instala (<code>curl -fsSL https://claude.ai/install.sh | bash</code>) e depois pede para entrar na conta.', 'Instalar e entrar'],
+        entrar: ['Entre na sua conta do Claude', 'O PhysicsTEX usa o Claude Code deste computador. O botão abre um terminal com <code>claude auth login</code>, que abre a página de autorização da Anthropic no navegador. Depois de autorizar, volte aqui: o painel percebe sozinho.'],
+      },
+      agy: {
+        instalar: ['O Antigravity não está instalado neste computador.', 'É o agente do Google (comando <code>agy</code>), que usa os modelos Gemini com a sua conta do Google. O botão abre a página oficial; depois de instalar, volte aqui.', 'Abrir a página do Antigravity'],
+        entrar: ['Entre na sua conta do Google no Antigravity', 'O botão abre um terminal com o <code>agy</code>, que pede para entrar com a conta do Google (pelo navegador). Depois de entrar, pode fechar o terminal: o painel percebe sozinho.'],
+      },
+      codex: {
+        instalar: ['O Codex não está instalado neste computador.', 'É o agente da OpenAI (comando <code>codex</code>), que usa a sua conta do ChatGPT ou uma chave da API. O botão abre a página oficial; depois de instalar, volte aqui.', 'Abrir a página do Codex'],
+        entrar: ['Entre na sua conta da OpenAI no Codex', 'O botão abre um terminal com <code>codex login</code>, que abre a autorização no navegador (conta do ChatGPT). Depois de autorizar, volte aqui: o painel percebe sozinho.'],
+      },
+    }[id];
+    const [titulo, texto, botao] = e.instalado ? [...textos.entrar, 'Entrar'] : textos.instalar;
+    const falha = e.instalado && e.falha ? `<p class="as-falha">O ${a.nome} respondeu: <code>${esc(e.falha)}</code></p>` : '';
+    return el(`<div class="as-cartao"><b>${titulo}</b><p>${texto}</p>${falha}
+      <div class="as-botoes"><button class="botao primario" data-acao="entrar">${icone(e.instalado ? 'externo' : 'baixar')}${botao}</button><button class="botao" data-acao="verificar">${e.instalado ? 'Já entrei' : 'Já instalei'}</button></div>${trocar}</div>`);
   }
 
-  async entrar() {
-    try { await rpc('assistente_entrar'); avisar('Abri um terminal: siga as instruções dele (o navegador abre para autorizar).', 'info', { tempo: 6000 }); this._esperarLogin(); }
-    catch (e) { avisar(e.message, 'erro', { tempo: 8000 }); }
+  _esperarLogin() {
+    clearInterval(this._tLogin);
+    const ate = Date.now() + 5 * 60000, agente = this.agente;
+    this._tLogin = setInterval(async () => {
+      if (!this.visivel || Date.now() > ate || agente !== this.agente) { clearInterval(this._tLogin); return; }
+      const e = await rpc('assistente_estado', { agente, forcar: true }).catch(() => null);
+      if (e?.instalado && e.logado) { clearInterval(this._tLogin); this.carregar(); this.atualizarAgentes(); avisar(`${AGENTES[agente].nome} conectado.`, 'ok', { tempo: 2500 }); }
+    }, agente === 'agy' ? 5000 : 3000);
+  }
+
+  async entrar(agente = this.agente) {
+    try {
+      const r = await rpc('assistente_entrar', { agente });
+      if (r?.pagina) avisar(`Abri a página do ${AGENTES[agente].nome} no navegador.`, 'info', { tempo: 5000 });
+      else avisar('Abri um terminal: siga as instruções dele (o navegador abre para autorizar).', 'info', { tempo: 6000 });
+      if (agente === this.agente) this._esperarLogin();
+    } catch (e) { avisar(e.message, 'erro', { tempo: 8000 }); }
   }
 
   async novaConversa() {
@@ -174,38 +295,42 @@ export class Assistente {
   async enviar() {
     const pedido = this.entrada.value.trim();
     if (!pedido || this.rodando) return;
-    if (!this.estado?.logado) { await this.carregar(); if (!this.estado?.logado) return; }
-    if (this.app.editor.sujos().length) await this.app.salvar({ compilar: false });   // o Claude edita o que está no disco
+    if (!this.estado?.logado || this.estado.agente !== this.agente) { await this.carregar(); if (!this.estado?.logado) return; }
+    if (this.app.editor.sujos().length) await this.app.salvar({ compilar: false });   // o agente edita o que está no disco
     const ctx = this._contexto();
     this.entrada.value = '';
     this._altura();
-    this.conversa.querySelector('.as-dica')?.remove();
-    this._msgEu(pedido, ctx.chip);
-    this.atual = this._msgClaude(true);
-    this._rodando(true);
+    this._comecar(pedido, ctx.chip);
     try {
-      await rpc('assistente_enviar', { pedido, contexto: ctx.texto });
+      await rpc('assistente_enviar', { pedido, contexto: ctx.texto, agente: this.agente });
     } catch (e) {
       this._erro(e.message);
       this._rodando(false);
     }
   }
 
-  // pedido montado por outra parte do app (ex.: "Corrigir com o Claude" da revisão): o balão mostra `pedido`, o
-  // Claude recebe `contexto` + `pedido`, e `aoTerminar(fim)` recebe o resultado
+  // pedido montado por outra parte do app (ex.: "Corrigir com…" da revisão, "Resolver com…" dos erros): o balão mostra
+  // `pedido`, o agente recebe `contexto` + `pedido`, e `aoTerminar(fim)` recebe o resultado
   async pedir({ pedido, contexto = '', chip = '', aoTerminar = null }) {
-    if (this.rodando) { avisar('O Claude ainda está trabalhando no pedido anterior.', 'aviso'); return false; }
+    if (this.rodando) { avisar(`O ${this.nomeDe(this._rodandoCom)} ainda está trabalhando no pedido anterior.`, 'aviso'); return false; }
     this.alternar(true);
     await this.carregar();
-    if (!this.estado?.logado) { avisar('Entre na sua conta do Claude no painel do Claude e tente de novo.', 'aviso', { tempo: 6000 }); return false; }
+    if (!this.estado?.logado) { avisar(`O ${this.nome} não está pronto: veja o painel embaixo do código (ou troque de agente) e tente de novo.`, 'aviso', { tempo: 6000 }); return false; }
     if (this.app.editor.sujos().length) await this.app.salvar({ compilar: false });
+    this._comecar(pedido, chip);
+    this._aoTerminar = aoTerminar;
+    try { await rpc('assistente_enviar', { pedido, contexto, agente: this.agente }); } catch (e) { this._erro(e.message); this._rodando(false); this._aoTerminar = null; return false; }
+    return true;
+  }
+
+  _comecar(pedido, chip) {
+    this._raiz();
     this.conversa.querySelector('.as-dica')?.remove();
     this._msgEu(pedido, chip);
-    this.atual = this._msgClaude(true);
-    this._aoTerminar = aoTerminar;
+    this.atual = this._msgAgente(this.agente, this.agente !== this._ultimo, true);
+    this._ultimo = this.agente;
+    this._rodandoCom = this.agente;
     this._rodando(true);
-    try { await rpc('assistente_enviar', { pedido, contexto }); } catch (e) { this._erro(e.message); this._rodando(false); this._aoTerminar = null; return false; }
-    return true;
   }
 
   parar() { rpc('assistente_parar').catch(() => {}); }
@@ -215,7 +340,7 @@ export class Assistente {
     this.raiz.classList.toggle('rodando', sim);
     const b = $('#as-enviar');
     b.innerHTML = icone(sim ? 'parar' : 'enviar');
-    b.title = sim ? 'Parar o Claude' : 'Enviar (Enter)';
+    b.title = sim ? `Parar o ${this.nomeDe(this._rodandoCom)}` : 'Enviar (Enter)';
     b.classList.toggle('parar', sim);
     this.app.editor.travar(sim);
     if (sim) this.mexidos.clear();
@@ -259,7 +384,7 @@ export class Assistente {
         break;
       case 'limite': {
         const quando = ev.ate ? new Date(ev.ate * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
-        r.notas.append(el(`<div class="as-nota aviso">Você chegou ao limite de uso do Claude${quando ? ` (libera às ${quando})` : ''}.</div>`));
+        r.notas.append(el(`<div class="as-nota aviso">Você chegou ao limite de uso do ${this.nomeDe(r.agente)}${quando ? ` (libera às ${quando})` : ''}.</div>`));
         break;
       }
       case 'aviso': r.notas.append(el(`<div class="as-nota">${esc(ev.texto)}</div>`)); break;
@@ -267,6 +392,8 @@ export class Assistente {
       default: break;
     }
   }
+
+  _raiz() { raizProjeto = (this.app.projeto?.caminho || '').replace(/\/$/, ''); }
 
   _agendarTexto(r) {
     if (r.raf) return;
@@ -279,7 +406,7 @@ export class Assistente {
     if (ev.texto && !r.bruto.trim()) r.bruto = ev.texto;
     r.texto.innerHTML = markdown(r.bruto);
     r.status.remove();
-    if (ev.negadas?.length) r.notas.append(el(`<div class="as-nota">O Claude quis usar ${esc(ev.negadas.join(', '))}, que o PhysicsTEX não permite (aqui ele só lê e edita arquivos do projeto).</div>`));
+    if (ev.negadas?.length) r.notas.append(el(`<div class="as-nota">O ${this.nomeDe(r.agente)} tentou usar ${esc(ev.negadas.join(', '))}, que o PhysicsTEX não permite (aqui ele só lê e edita arquivos do projeto).</div>`));
     if (ev.erro && !ev.parado) this._erro(ev.erro, r);
     if (ev.parado) r.notas.append(el('<div class="as-nota">Parado. O que ele já tinha mudado continua nos arquivos (Ctrl+Z desfaz).</div>'));
     this._rodape(r, ev);
@@ -337,12 +464,14 @@ export class Assistente {
     this.conversa.append(el(`<div class="as-msg eu"><div class="as-balao">${esc(texto)}</div>${chip ? `<div class="as-chip">${esc(chip)}</div>` : ''}</div>`));
   }
 
-  _msgClaude(comStatus = false) {
-    const m = el(`<div class="as-msg claude"><div class="as-passos"></div><div class="as-texto"></div><div class="as-notas"></div>
+  // a resposta de um agente; o nome dele aparece na primeira resposta e quando a conversa troca de agente
+  _msgAgente(agente = this.agente, comNome = true, comStatus = false) {
+    const a = AGENTES[agente] || AGENTES.claude;
+    const m = el(`<div class="as-msg agente" data-agente="${agente}">${comNome ? `<div class="as-quem">${icone(a.icone)}${a.nome}</div>` : ''}<div class="as-passos"></div><div class="as-texto"></div><div class="as-notas"></div>
       ${comStatus ? '<div class="as-status"><i class="as-girando"></i><span>Começando…</span></div>' : ''}<div class="as-rodape"></div></div>`);
     this.conversa.append(m);
     this._fundo();
-    return { el: m, passos: $('.as-passos', m), texto: $('.as-texto', m), notas: $('.as-notas', m), status: $('.as-status', m) || el('<i></i>'),
+    return { el: m, agente, passos: $('.as-passos', m), texto: $('.as-texto', m), notas: $('.as-notas', m), status: $('.as-status', m) || el('<i></i>'),
       rodape: $('.as-rodape', m), bruto: '', final: [], raf: null };
   }
 

@@ -6,6 +6,7 @@
 import { $, $$, el, esc, avisar, confirmar, menu, debounce, modal } from './ui.js';
 import { rpc } from './ponte.js';
 import { icone } from './icones.js';
+import { AGENTES, seletorAgente } from './assistente.js';
 
 const CORES = {
   caneta: [['#e5484d', 'Vermelho'], ['#2f6feb', 'Azul'], ['#2da44e', 'Verde'], ['#1f2328', 'Preto']],
@@ -93,7 +94,7 @@ export class Revisao {
       <div class="rev-cores"></div>
       <button class="bt-mini" id="bt-rev-desfazer" title="Desfazer (Ctrl+Z)">${icone('desfazer')}</button>
       <span class="esp"></span>
-      <button class="rev-ferr" id="bt-rev-claude" title="Corrigir com o Claude: ele corrige no código o que você marcou (você confere a lista antes)">${icone('assistente')}<span>Corrigir com o Claude</span></button>
+      <button class="rev-ferr" id="bt-rev-claude"></button>
       <button class="rev-ferr" id="bt-rev-clicavel">${icone('clicavel')}<span>Clicável</span></button>
       <button class="botao primario" id="bt-rev-salvar">${icone('salvar')}Salvar PDF</button>
       <button class="bt-mini" id="bt-rev-mais" title="Mais opções da revisão">${icone('maisOpcoes')}</button>`;
@@ -101,6 +102,11 @@ export class Revisao {
     $('#bt-rev-desfazer').onclick = () => this.desfazer();
     $('#bt-rev-clicavel').onclick = () => this.alternarClicavel();
     $('#bt-rev-claude').onclick = () => this.corrigirComClaude();
+    // a barra nasce antes do painel dos agentes (app.iniciar): o nome entra logo depois
+    setTimeout(() => {
+      this._botaoAgente();
+      if (!this._ouvindoAgente && this.app.assistente) { this._ouvindoAgente = true; this.app.assistente.aoTrocar.add(() => this._botaoAgente()); }
+    }, 0);
     $('#bt-rev-salvar').onclick = () => this.salvarPdf();
     $('#bt-rev-mais').onclick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
@@ -232,10 +238,19 @@ export class Revisao {
     return crus.map(([x, y]) => { const [vx, vy] = vp.convertToViewportPoint(x, y); return [it.pagina + 1, vx, vy]; });
   }
 
+  // "Corrigir com o Claude/Antigravity/Codex": o agente escolhido no painel (ou no seletor da janela de envio)
+  _botaoAgente() {
+    const b = $('#bt-rev-claude');
+    if (!b || !this.app.assistente) return;
+    const a = AGENTES[this.app.assistente.agente];
+    b.innerHTML = `${icone(a.icone)}<span>Corrigir com o ${a.nome}</span>`;
+    b.title = `Corrigir com o ${a.nome}: ele corrige no código o que você marcou (você confere a lista antes e pode trocar de agente)`;
+  }
+
   async corrigirComClaude() {
     const marcas = [...this.itens].sort((a, b) => a.pagina - b.pagina || this._caixaMarca(b)[3] - this._caixaMarca(a)[3]);
     if (!marcas.length) { avisar('Ainda não há marcas nesta revisão: marque o PDF com caneta, marca-texto, texto ou nota.', 'aviso', { tempo: 5000 }); return; }
-    if (this.app.assistente.rodando) { avisar('O Claude ainda está trabalhando no pedido anterior.', 'aviso'); return; }
+    if (this.app.assistente.rodando) { avisar('Um agente de IA ainda está trabalhando no pedido anterior.', 'aviso'); return; }
     if (!this.ativa) await this.app.mostrarRevisao();
     this.escolher(null);
     avisar('Achando cada marca no código…', 'info', { tempo: 2000 });
@@ -244,7 +259,7 @@ export class Revisao {
     const lugar = new Map(onde.map((x) => [x.id, x]));
     const perto = new Map(await Promise.all(marcas.map(async (it) => [it.id, await this._textoPerto(it)])));
     const corpo = el(`<div class="rc">
-      <p>O Claude vai corrigir no código o que você marcou nesta revisão. Só vai o que estiver com ✓. Marcas sem um pedido seu (risco de caneta, marca-texto) pedem que você diga o que fazer.</p>
+      <p>O <span class="rc-agente"></span> vai corrigir no código o que você marcou nesta revisão. Só vai o que estiver com ✓. Marcas sem um pedido seu (risco de caneta, marca-texto) pedem que você diga o que fazer.</p>
       <div class="campo"><label>Instrução geral (opcional)</label><input class="entrada" id="rc-geral" placeholder="Ex.: corrija só o que marquei, sem mudar o estilo do texto"></div>
       <div class="rc-lista"></div></div>`);
     const lista = $('.rc-lista', corpo);
@@ -252,7 +267,10 @@ export class Revisao {
     const contar = () => {
       const n = linhas.filter((x) => x.caixa.checked).length;
       const b = $('.modal-pe .primario');
-      if (b) { b.textContent = n ? `Enviar ${n} marca${n > 1 ? 's' : ''} ao Claude` : 'Nenhuma marca escolhida'; b.disabled = !n; }
+      if (b) { b.textContent = n ? `Enviar ${n} marca${n > 1 ? 's' : ''} ao ${this.app.assistente.nome}` : 'Nenhuma marca escolhida'; b.disabled = !n; }
+      const t = $('.rc-modal .modal-cabeca h2');
+      if (t) t.textContent = `Corrigir com o ${this.app.assistente.nome}`;
+      $('.rc-agente', corpo).textContent = this.app.assistente.nome;
     };
     marcas.forEach((it, k) => {
       const l = lugar.get(it.id);
@@ -275,9 +293,16 @@ export class Revisao {
       linhas.push({ it, k, caixa, instr, pedido, l });
       this._recorte(it).then((cv) => { if (cv) $('.rc-recorte', cartao).append(cv); });
     });
-    const ok = await modal({ titulo: 'Corrigir com o Claude', corpo, classe: 'rc-modal largo', fecharFora: false,
+    // embaixo da lista, a troca de agente (vale também para o painel)
+    const sel = seletorAgente(this.app, { rotulo: 'Agente:' });
+    sel.classList.add('rc-agentes');
+    corpo.append(sel);
+    const aoTrocar = () => contar();
+    this.app.assistente.aoTrocar.add(aoTrocar);
+    const ok = await modal({ titulo: `Corrigir com o ${this.app.assistente.nome}`, corpo, classe: 'rc-modal largo', fecharFora: false,
       aoAbrir: () => setTimeout(contar, 0),
-      botoes: [{ texto: 'Cancelar', valor: false }, { texto: 'Enviar ao Claude', classe: 'primario', valor: true }] });
+      botoes: [{ texto: 'Cancelar', valor: false }, { texto: `Enviar ao ${this.app.assistente.nome}`, classe: 'primario', valor: true }] });
+    this.app.assistente.aoTrocar.delete(aoTrocar);
     // o que foi escrito fica guardado na marca, mesmo cancelando
     this._mudar(() => { for (const x of linhas) x.it.instrucao = x.instr.value.trim(); });
     if (!ok) return;
@@ -298,7 +323,7 @@ Corrija no código LaTeX do projeto o que o usuário marcou lendo o PDF compilad
 ${blocos.join('\n\n')}
 
 No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não feito — motivo".`;
-    if (this.app.layout === 'abas') this.app.definirLayout('lado');      // código (com o Claude) e revisão lado a lado
+    if (this.app.layout === 'abas') this.app.definirLayout('lado');      // código (com o agente) e revisão lado a lado
     const ids = new Map(escolhidas.map(({ it, k }) => [k + 1, it.id]));
     await this.app.assistente.pedir({
       pedido: `Corrigir ${escolhidas.length} marca${escolhidas.length > 1 ? 's' : ''} da revisão do PDF`, contexto,
@@ -306,13 +331,13 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
     });
   }
 
-  // a resposta do Claude: "M3: feito" / "M3: não feito — motivo" vira o estado de cada marca
+  // a resposta do agente: "M3: feito" / "M3: não feito — motivo" vira o estado de cada marca
   _resultadoClaude(ids, fim) {
     const vistos = new Map();
     const rx = /^\s*[-*•]?\s*\**\s*M(\d+)\s*\**\s*[:—–-]\s*\**\s*(n[ãa]o\s+feit[oa]|feit[oa]|parcial)\**\s*(?:[—–:-]\s*(.*))?$/gim;
     for (const m of String(fim.texto || '').matchAll(rx)) vistos.set(+m[1], { feito: /^feit/i.test(m[2]), motivo: (m[3] || '').trim() });
     if (!vistos.size) {
-      if (fim.ok) avisar('O Claude terminou. Confira as mudanças no código e as marcas na revisão.', 'info', { tempo: 6000 });
+      if (fim.ok) avisar(`O ${this.app.assistente.nomeDe(fim.agente)} terminou. Confira as mudanças no código e as marcas na revisão.`, 'info', { tempo: 6000 });
       return;
     }
     let feitas = 0, pendentes = 0;
@@ -325,7 +350,7 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
         if (v.feito) feitas++; else pendentes++;
       }
     });
-    avisar(`O Claude fez ${feitas} de ${feitas + pendentes} marca${feitas + pendentes > 1 ? 's' : ''}${pendentes ? `; ${pendentes} ficou${pendentes > 1 ? 'aram' : ''} em destaque na revisão` : ''}. As feitas ficam apagadas.`, pendentes ? 'aviso' : 'ok', { tempo: 8000 });
+    avisar(`O ${this.app.assistente.nomeDe(fim.agente)} fez ${feitas} de ${feitas + pendentes} marca${feitas + pendentes > 1 ? 's' : ''}${pendentes ? `; ${pendentes} ficou${pendentes > 1 ? 'aram' : ''} em destaque na revisão` : ''}. As feitas ficam apagadas.`, pendentes ? 'aviso' : 'ok', { tempo: 8000 });
   }
 
   // ------------------------------------------------------------ histórico e gravação

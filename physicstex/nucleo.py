@@ -72,9 +72,12 @@ PADRAO = {
     'comandos_quebra': False,          # barra de comandos em várias linhas
     'ortografia': 'auto',              # auto (pelo babel do projeto) | pt_BR | en_US | desligado
     'ortografia_ingles': True,         # no texto em português, aceitar também palavras em inglês
-    'assistente_modelo': '',           # '' = o padrão do Claude Code | fable | opus | sonnet | haiku
-    'assistente_compilar': True,       # compila depois que o Claude edita
-    'assistente_internet': False,      # deixa o Claude pesquisar na internet
+    'agente_padrao': 'claude',         # agente de IA que o painel usa ao abrir: claude | agy | codex
+    'assistente_modelo': '',           # Claude: '' = o padrão do Claude Code | fable | opus | sonnet | haiku
+    'assistente_modelo_agy': '',       # Antigravity: '' = o padrão do agy | um id de `agy models`
+    'assistente_modelo_codex': '',     # Codex: '' = o padrão do codex | um slug do models_cache.json
+    'assistente_compilar': True,       # compila depois que o agente edita
+    'assistente_internet': False,      # deixa o agente pesquisar na internet
     'autor': '',
     'projetos': [],
     'ultimo_projeto': None,
@@ -359,6 +362,10 @@ class Nucleo:
         with self.lock:
             for k, v in (valores or {}).items():
                 if k in PADRAO and k not in proibidas | {'comandos', 'comandos_removidos'}:
+                    if k == 'agente_padrao' and v not in assistente.ORDEM:
+                        v = 'claude'
+                    if k.startswith('assistente_modelo') and not re.match(r'^[\w.-]{0,80}$', str(v or '')):
+                        v = ''
                     self.cfg[k] = (_tema_limpo(v) if k == 'tema_personalizado' else
                                    _temas_limpos(v) if k == 'temas_personalizados' else limitar(k, v))
             self._salvar_cfg()
@@ -1006,57 +1013,94 @@ class Nucleo:
         self._registrar(p)
         return str(p)
 
-    # ------------------------------------------------------------------ Claude (assistente)
+    # ------------------------------------------------------------------ agentes de IA (Claude, Antigravity, Codex)
     def _conversa(self, projeto=None):
+        """A conversa do projeto: as mensagens (de qualquer agente) e a sessão de cada agente."""
         projeto = projeto or self.projeto
-        return (self._dados_projeto(projeto).get('assistente') or {}) if projeto else {}
+        c = dict((self._dados_projeto(projeto).get('assistente') or {}) if projeto else {})
+        sessoes = dict(c.get('sessoes') or {})
+        if c.get('sessao') and 'claude' not in sessoes:          # até a 3.2 só havia o Claude
+            sessoes['claude'] = c['sessao']
+        c['sessoes'] = sessoes
+        c['mensagens'] = [dict(m, agente=m.get('agente') or 'claude') for m in c.get('mensagens') or []]
+        return c
 
-    def rpc_assistente_estado(self):
-        estado = self.assistente.estado()
+    def _agente(self, agente=None):
+        return agente if agente in assistente.ORDEM else self.cfg.get('agente_padrao') or 'claude'
+
+    def rpc_assistente_estado(self, agente=None, forcar=False):
+        estado = self.assistente.estado(self._agente(agente), bool(forcar))
         estado['mensagens'] = self._conversa().get('mensagens') or []
         estado['bloqueado'] = bool(self.projeto and self.projeto == self._pasta_tutorial())
         return estado
 
-    def rpc_assistente_enviar(self, pedido, contexto=''):
-        """Manda o pedido ao Claude Code, na pasta do projeto. A resposta chega pelos eventos 'assistente'."""
+    def rpc_assistente_agentes(self, forcar=False):
+        """Os três agentes: instalado? conectado? (para o menu do ✦ e as configurações)"""
+        return self.assistente.estados(bool(forcar))
+
+    def rpc_assistente_modelos(self, agente):
+        return assistente.agente(self._agente(agente)).modelos()
+
+    def _modelo(self, agente):
+        return self.cfg.get('assistente_modelo' if agente == 'claude' else 'assistente_modelo_' + agente) or ''
+
+    def rpc_assistente_enviar(self, pedido, contexto='', agente=None):
+        """Manda o pedido ao agente, na pasta do projeto. A resposta chega pelos eventos 'assistente'."""
         if not self.projeto:
             raise LookupError('Nenhum projeto aberto.')
         if self.projeto == self._pasta_tutorial():
-            raise PermissionError('No projeto do tutorial o Claude não edita nada. Abra um projeto seu.')
+            raise PermissionError('No projeto do tutorial os agentes não editam nada. Abra um projeto seu.')
         pedido = str(pedido or '').strip()[:20000]
         if not pedido:
             raise ValueError('Escreva o pedido.')
+        agente = self._agente(agente)
         projeto = self.projeto
         conversa = self._conversa(projeto)
+        sessao = conversa['sessoes'].get(agente)
 
         def terminou(fim):
             atual = self._conversa(projeto)
             msgs = (atual.get('mensagens') or [])[-39:]
-            msgs.append({'pedido': pedido, 'resposta': fim.get('texto', ''), 'erro': fim.get('erro', ''),
+            msgs.append({'pedido': pedido, 'resposta': fim.get('texto', ''), 'erro': fim.get('erro', ''), 'agente': agente,
                          'editados': fim.get('editados', []), 'quando': int(time.time()), 'duracao': fim.get('duracao')})
-            self._gravar_projeto(projeto, {'assistente': {'sessao': fim.get('sessao') or atual.get('sessao'), 'mensagens': msgs}})
+            sessoes = dict(atual['sessoes'], **{agente: fim.get('sessao') or atual['sessoes'].get(agente)})
+            self._gravar_projeto(projeto, {'assistente': {'sessoes': sessoes, 'mensagens': msgs}})
 
         texto = (str(contexto or '')[:30000] + '\n\n' + pedido) if contexto else pedido
-        self.assistente.enviar(projeto, texto, conversa.get('sessao'), self.cfg.get('assistente_modelo') or '',
-                               bool(self.cfg.get('assistente_internet')), terminou)
+        anteriores = [m for m in conversa['mensagens'] if m.get('resposta') or m.get('pedido')]
+        if not sessao and anteriores:
+            # trocou de agente no meio da conversa: o novo não viu nada; vai junto um resumo das últimas mensagens
+            nomes = {i: assistente.agente(i).nome for i in assistente.ORDEM}
+            linhas = []
+            for m in anteriores[-6:]:
+                linhas.append('Pessoa: %s\n%s: %s' % (m['pedido'][:1500], nomes.get(m.get('agente'), 'Agente'),
+                                                       (m.get('resposta') or m.get('erro') or '(sem resposta)')[:1500]))
+            texto = ('[Conversa até aqui neste projeto, com outro agente de IA; continue a partir dela]\n'
+                     + '\n\n'.join(linhas) + '\n\n[Novo pedido]\n' + texto)
+        self.assistente.enviar(projeto, texto, sessao, self._modelo(agente), bool(self.cfg.get('assistente_internet')),
+                               terminou, agente)
         return True
 
     def rpc_assistente_base(self, c):
-        """O arquivo como estava antes do último pedido ao Claude (None se não existia)."""
+        """O arquivo como estava antes do último pedido ao agente (None se não existia)."""
         return self.assistente.foto.get(str(c or '').strip('/'))
 
     def rpc_assistente_parar(self):
         return self.assistente.parar()
 
     def rpc_assistente_nova(self):
-        """Nova conversa: o Claude esquece o que foi dito antes neste projeto."""
+        """Nova conversa: os agentes esquecem o que foi dito antes neste projeto."""
         if self.projeto:
-            self._gravar_projeto(self.projeto, {'assistente': {'sessao': None, 'mensagens': []}})
+            self._gravar_projeto(self.projeto, {'assistente': {'sessoes': {}, 'mensagens': []}})
         return True
 
-    def rpc_assistente_entrar(self):
-        if not self.assistente.entrar():
-            raise RuntimeError('Não achei um terminal para abrir. Rode "claude auth login" num terminal.')
+    def rpc_assistente_entrar(self, agente=None):
+        ag = assistente.agente(self._agente(agente))
+        if not ag.programa() and not ag.instalar_cmd:
+            self.rpc_abrir_url(ag.pagina)
+            return {'pagina': ag.pagina}
+        if not self.assistente.entrar(ag.id):
+            raise RuntimeError('Não achei um terminal para abrir. Rode "%s" num terminal.' % ag.comando_entrar(ag.programa_nome))
         return True
 
     # ------------------------------------------------------------------ corretor ortográfico

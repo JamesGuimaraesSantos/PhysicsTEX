@@ -69,6 +69,10 @@ const ui = {
   imagem: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17.5 5-5 4 4 2.5-2.5 4.5 4.5"/>',
   tabela: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M3.5 14.5h17M10 5v14"/>',
   estrutura: '<path d="M4 5.5h16M9 10.5h11M9 15.5h11M13 20h7"/><path d="M5 8v9.5M5 10.5h2M5 15.5h2"/>',
+  // agentes de IA (desenhos genéricos, sem marca): Claude = a faísca do ✦; Antigravity = órbita; Codex = terminal
+  agClaude: '<path d="M11 3.5c.6 4.6 2.2 6.2 6.8 6.8-4.6.6-6.2 2.2-6.8 6.8-.6-4.6-2.2-6.2-6.8-6.8 4.6-.6 6.2-2.2 6.8-6.8z"/><path d="M18.5 15c.3 2 1 2.7 3 3-2 .3-2.7 1-3 3-.3-2-1-2.7-3-3 2-.3 2.7-1 3-3z"/>',
+  agAgy: '<circle cx="12" cy="12" r="3.1"/><ellipse cx="12" cy="12" rx="9.2" ry="3.9" transform="rotate(-28 12 12)"/><circle cx="19.6" cy="7.4" r="1.15" fill="currentColor" stroke="none"/>',
+  agCodex: '<rect x="3" y="4.5" width="18" height="15" rx="3.2"/><path d="m7.5 9.8 3.1 2.6-3.1 2.6M12.6 15.3h4"/>',
   nuvem: '<path d="M7.2 19h10.3a4.2 4.2 0 0 0 .7-8.35 6.2 6.2 0 0 0-11.9-1.2A4.8 4.8 0 0 0 7.2 19z"/>',
   enviarNuvem: '<path d="M7.2 19h10.3a4.2 4.2 0 0 0 .7-8.35 6.2 6.2 0 0 0-11.9-1.2A4.8 4.8 0 0 0 7.2 19z"/><path d="M12 16.5v-6M9.5 13l2.5-2.5 2.5 2.5"/>',
   trazerNuvem: '<path d="M7.2 19h10.3a4.2 4.2 0 0 0 .7-8.35 6.2 6.2 0 0 0-11.9-1.2A4.8 4.8 0 0 0 7.2 19z"/><path d="M12 10.5v6M9.5 14l2.5 2.5 2.5-2.5"/>',

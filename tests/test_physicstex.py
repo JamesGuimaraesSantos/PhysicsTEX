@@ -322,14 +322,15 @@ class TesteOrtografia(unittest.TestCase):
 
 
 class TesteAssistente(unittest.TestCase):
-    """O painel do Claude com um `claude` de mentira (tests/claude_falso.py): nada vai para a Anthropic."""
+    """Os agentes de IA com programas de mentira (tests/*_falso.py): nada vai para a Anthropic, o Google ou a OpenAI."""
 
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix='ptex-claude-')
+        self.tmp = tempfile.mkdtemp(prefix='ptex-agentes-')
         bin_ = Path(self.tmp) / 'bin'
         bin_.mkdir()
-        shutil.copy(AQUI / 'tests' / 'claude_falso.py', bin_ / 'claude')
-        (bin_ / 'claude').chmod(0o755)
+        for nome in ('claude', 'agy', 'codex'):
+            shutil.copy(AQUI / 'tests' / ('%s_falso.py' % nome), bin_ / nome)
+            (bin_ / nome).chmod(0o755)
         self.path = os.environ['PATH']
         os.environ['PATH'] = str(bin_) + os.pathsep + self.path
         os.environ['FALSO_LOG'] = str(Path(self.tmp) / 'log')
@@ -339,14 +340,22 @@ class TesteAssistente(unittest.TestCase):
 
     def tearDown(self):
         os.environ['PATH'] = self.path
+        os.environ.pop('FALSO_LOGADO', None)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def _rodar(self, sessao=None):
+    def _rodar(self, agente='claude', sessao=None, modelo='haiku'):
         eventos, fim = [], threading.Event()
         a = assistente.Assistente(lambda nome, d: (eventos.append(d), d['tipo'] == 'fim' and fim.set()))
-        a.enviar(self.proj, 'corrija', sessao, 'haiku', False, None)
+        a.enviar(self.proj, 'corrija', sessao, modelo, False, None, agente)
         self.assertTrue(fim.wait(20))
         return eventos
+
+    def _args(self, programa):
+        for l in Path(os.environ['FALSO_LOG']).read_text(encoding='utf-8').splitlines():
+            if l.startswith('['):
+                a = json.loads(l)
+                if a[0] == programa or (programa == 'claude' and a[0] not in ('agy', 'codex')):
+                    return a
 
     def test_pedido_completo(self):
         ev = self._rodar()
@@ -359,16 +368,95 @@ class TesteAssistente(unittest.TestCase):
         self.assertTrue(f['ok'])
         self.assertEqual(f['editados'], [{'c': 'main.tex', 'linha': 1}])
         self.assertEqual(f['negadas'], ['Bash'])
+        self.assertEqual(f['agente'], 'claude')
         self.assertIn('são', (self.proj / 'main.tex').read_text(encoding='utf-8'))
-        args = json.loads(Path(os.environ['FALSO_LOG']).read_text(encoding='utf-8').splitlines()[0])
+        args = self._args('claude')
         self.assertIn('--strict-mcp-config', args)
         self.assertEqual(args[args.index('--tools') + 1], 'Read,Edit,Write,Glob,Grep')
         self.assertEqual(args[args.index('--model') + 1], 'haiku')
 
+    def test_antigravity(self):
+        ev = self._rodar('agy', modelo='gemini-3.8-flash-low')
+        f = ev[-1]
+        self.assertTrue(f['ok'], f)
+        self.assertEqual(f['agente'], 'agy')
+        self.assertEqual(f['sessao'], '379e7b2c-b851-48c0-baaf-6bf365baa578')
+        self.assertEqual(f['editados'], [{'c': 'main.tex', 'linha': 2}])       # achado pela comparação com o disco
+        self.assertEqual(f['negadas'], ['comandos de terminal'])
+        passos = [(e['acao'], e['alvo']) for e in ev if e['tipo'] == 'ferramenta']
+        self.assertEqual(passos[1:], [('Lendo', 'main.tex'), ('Editando', 'main.tex')])
+        self.assertIn('Corrigi', ''.join(e['t'] for e in ev if e['tipo'] == 'texto'))
+        args = self._args('agy')
+        ajustes = json.loads(args[args.index('--settings') + 1])
+        self.assertIn('command(*)', ajustes['permissions']['deny'])
+        self.assertIn('read_url(*)', ajustes['permissions']['deny'])         # sem internet
+        self.assertEqual(args[args.index('--mode') + 1], 'accept-edits')
+        self.assertEqual(args[args.index('--model') + 1], 'gemini-3.8-flash-low')
+        self.assertTrue(args[-1].startswith('--print=[Instruções do PhysicsTEX]'))
+
+    def test_codex(self):
+        ev = self._rodar('codex', modelo='')
+        f = ev[-1]
+        self.assertTrue(f['ok'], f)
+        self.assertEqual(f['sessao'], '01a21eb0-781b-7660-857c-46fd47e252e2')
+        self.assertEqual(f['editados'], [{'c': 'main.tex', 'linha': 1}])       # editou por comando: achado no disco
+        self.assertIn('Troquei', f['texto'])
+        passos = [(e['acao'], e['alvo']) for e in ev if e['tipo'] == 'ferramenta']
+        self.assertEqual(passos[0], ('Buscando', "rg -n 'xão' main.tex"))
+        args = self._args('codex')
+        self.assertEqual(args[1:3], ['exec', '--json'])
+        self.assertIn('sandbox_mode="workspace-write"', args)
+        self.assertIn('sandbox_workspace_write.network_access=false', args)
+        self.assertNotIn('-m', args)                                          # "Padrão": o modelo do config.toml
+        self.assertEqual(args[-1], '-')
+
     def test_conversa_perdida_recomeca(self):
-        ev = self._rodar('perdida')
+        for agente in ('claude', 'codex'):
+            ev = self._rodar(agente, 'perdida')
+            self.assertIn('aviso', [e['tipo'] for e in ev], agente)
+            self.assertTrue(ev[-1]['ok'], agente)
+        ev = self._rodar('agy', 'perdida')                                   # o agy recomeça sozinho e avisa
         self.assertIn('aviso', [e['tipo'] for e in ev])
-        self.assertTrue(ev[-1]['ok'])
+
+    def test_estados(self):
+        a = assistente.Assistente(lambda *x: None)
+        e = a.estados()
+        self.assertTrue(all(e[i]['instalado'] and e[i]['logado'] for i in assistente.ORDEM), e)
+        self.assertEqual(e['codex']['conta'], 'conta do ChatGPT')
+        self.assertEqual(assistente.agente('agy').modelos()[0], ['gemini-3.8-flash-low', 'Gemini 3.8 Flash (Low)'])
+        os.environ['FALSO_LOGADO'] = '0'
+        e = a.estados(forcar=True)
+        self.assertFalse(any(e[i]['logado'] for i in assistente.ORDEM), e)
+
+    def test_troca_de_agente_no_meio(self):
+        n = Nucleo()
+        n.cfg['compilar_ao_abrir'] = False
+        n.rpc_abrir_projeto(str(self.proj))
+        # conversa da 3.2 (só o Claude, com "sessao"): continua valendo
+        n._gravar_projeto(n.projeto, {'assistente': {'sessao': 'antiga', 'mensagens': [{'pedido': 'oi', 'resposta': 'olá'}]}})
+        conversa = n._conversa()
+        self.assertEqual(conversa['sessoes'], {'claude': 'antiga'})
+        self.assertEqual(conversa['mensagens'][0]['agente'], 'claude')
+
+        def esperar():
+            for _ in range(200):
+                if not n.assistente.rodando() and len(n._conversa()['mensagens']) > total:
+                    return
+                time.sleep(0.05)
+            self.fail('o agente não terminou')
+        total = len(n._conversa()['mensagens'])
+        n.rpc_assistente_enviar('corrija os acentos', agente='codex')
+        esperar()
+        pedidos = [l for l in Path(os.environ['FALSO_LOG']).read_text(encoding='utf-8').splitlines() if l.startswith('PEDIDO ')]
+        enviado = json.loads(pedidos[-1][7:])
+        self.assertIn('[Conversa até aqui neste projeto', enviado)          # o Codex não viu a conversa do Claude
+        self.assertIn('Claude: olá', enviado)
+        c = n._conversa()
+        self.assertEqual(c['sessoes']['codex'], '01a21eb0-781b-7660-857c-46fd47e252e2')
+        self.assertEqual(c['sessoes']['claude'], 'antiga')
+        self.assertEqual(c['mensagens'][-1]['agente'], 'codex')
+        n.rpc_assistente_nova()
+        self.assertEqual(n._conversa(), {'sessoes': {}, 'mensagens': []})
 
     def test_fora_do_projeto_nao_conta(self):
         self.assertIsNone(assistente._rel('/etc/passwd', self.proj))

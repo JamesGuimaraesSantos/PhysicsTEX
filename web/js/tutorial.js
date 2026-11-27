@@ -26,7 +26,7 @@ function passos(app) {
       texto: 'Revisar cria uma cópia fixa do PDF. Leia tudo de uma vez marcando com caneta, marca-texto, texto e notas, sem parar para editar. Depois ligue "Clicável" e vá de cada marca ao código.' },
     { alvo: '#bt-lado', antes: () => app.mostrarCodigo(), texto: 'Código e PDF lado a lado (Ctrl+2). Arraste o divisor do meio para mudar a proporção.' },
     { alvo: '#bt-assistente', antes: () => app.mostrarCodigo(),
-      texto: 'Este botão (ou Ctrl+K) abre, embaixo do código, um campo para pedir ao Claude mudanças nos seus arquivos: corrigir um parágrafo, montar uma tabela… Ele usa o Claude Code do computador, com a sua conta.' },
+      texto: 'Agentes de IA: este botão mostra o Claude, o Antigravity (Gemini) e o Codex; escolha um e, embaixo do código, peça mudanças nos seus arquivos: corrigir um parágrafo, montar uma tabela… Cada um usa o programa dele neste computador, com a sua conta. Ctrl+K abre direto.' },
     { alvo: '#painel', antes: () => app.mostrarPainel('arquivos', true),
       texto: 'A árvore de arquivos: cada tipo tem o seu ícone. Um clique abre, duplo clique fixa a aba, botão direito mostra mais opções. Ctrl+B mostra e esconde.' },
     { alvo: '#trilho', antes: () => app.mostrarComandos(false, false),

@@ -1,5 +1,14 @@
 # Mudanças
 
+## 3.3 — 2026-11-27
+
+- **Antigravity e Codex, além do Claude.** O painel dos agentes de IA (embaixo do código) usa também o **Antigravity** do Google (comando `agy`, modelos Gemini) e o **Codex** da OpenAI (comando `codex`), já instalados e logados no computador, sem chave nem senha guardada no PhysicsTEX. Tudo o que havia para o Claude vale para os três: os passos que ele vai dando, as mudanças em verde e vermelho com Aceitar e Recusar, a conversa que continua de um pedido para o outro, compilar depois e a opção de internet.
+- **Um menu no botão ✦** com os três agentes, mostrando se cada um está instalado e conectado; o nome no topo do painel abre o mesmo menu. **Ctrl+K** abre o painel com o agente atual.
+- **Trocar de agente onde ele é usado:** embaixo de "Resolver com…" (painel Problemas) e na janela de "Corrigir com…" (Revisão) há um seletor com os três. O nome do agente aparece em cada resposta; ao trocar no meio da conversa, o novo agente recebe um resumo das últimas mensagens (cada um guarda a própria conversa).
+- **Configurações → Agentes de IA:** o agente padrão; para cada um, a conta (instalar, entrar, trocar de conta) e o modelo (os do Antigravity e do Codex vêm do próprio programa).
+- **Travas de cada agente** (só ler e editar dentro da pasta do projeto): o Claude recebe só as ferramentas de arquivo; o Antigravity roda no modo "aceitar edições" com terminal, conectores e páginas da internet bloqueados e sem acesso fora da pasta; o Codex roda no sandbox dele (escrever só na pasta do projeto, sem rede), sem plugins, apps e navegador.
+- O que um agente mudou é achado comparando os arquivos com o disco (o Codex edita por comandos), e os links para arquivos nas respostas viram o nome clicável.
+
 ## 3.2 — 2026-11-27
 
 - **Imagens dentro do app.** PNG, JPG, SVG, GIF, WebP e BMP já abriam numa aba; agora também **PDF** (as figuras em PDF, como as do matplotlib, desenhadas pelo pdf.js, todas as páginas) e **EPS** (desenhado pelo Ghostscript, guardado no cache até o arquivo mudar). No código, o mouse sobre um `\includegraphics{…}` mostra a figura num balão (procurada a partir da pasta do arquivo principal, no `\graphicspath` e com ou sem extensão); um clique nela abre numa aba.
