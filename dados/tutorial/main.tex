@@ -1,0 +1,37 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage[hidelinks]{hyperref}
+
+\title{Tutorial do PhysicsTEX}
+\author{O gato de Schrödinger}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section{O oscilador harmônico}
+\label{sec:oscilador}
+
+Este é um projeto de exemplo, só para olhar. O hamiltoniano do oscilador
+harmônico é
+\begin{equation}
+    \hat{H} = \frac{\hat{p}^2}{2m} + \frac{1}{2} m \omega^2 \hat{x}^2 ,
+    \label{eq:hamiltoniano}
+\end{equation}
+e os níveis de energia são $E_n = \hbar\omega \left( n + \tfrac{1}{2} \right)$.
+
+\section{Como escrever com o PhysicsTEX}
+
+\begin{enumerate}
+    \item Escreva sem se preocupar em deixar tudo perfeito: deixe as ideias saírem.
+    \item Reorganize o \texttt{.tex}: mova equações, corte, reescreva os títulos.
+    \item Revise com atenção total e marque o que está ambíguo, pouco claro ou
+          mal justificado. Só depois volte ao código para corrigir.
+\end{enumerate}
+
+A equação~\eqref{eq:hamiltoniano} está na Seção~\ref{sec:oscilador}.
+
+\end{document}

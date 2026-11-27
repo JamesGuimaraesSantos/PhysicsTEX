@@ -1,5 +1,15 @@
 # Mudanças
 
+## 2.0 — 2026-11-27
+
+- **Tutorial guiado pelo gato.** Na primeira vez (e para quem atualiza, uma vez), a tela inicial mostra o cartão "Tutorial". Ele abre um projeto de exemplo que não deixa editar (fica no cache e recomeça sempre do original). A tela fica travada e apagada, menos o que está sendo explicado. O gato fala num balão, com o texto aparecendo aos poucos e a boca mexendo; ao terminar, vira de costas e aponta a pata para o botão, inclusive os da barra de cima, que são do GTK. Botões: Voltar, Próximo e Encerrar tutorial; teclado: →, ← e Esc; um clique no balão termina a fala. São 13 passos (14 com a barra fina do GTK). Concluído ou encerrado, o cartão some; em Configurações → Sobre, "Ver o tutorial de novo" o traz de volta à tela inicial por 10 minutos.
+- **README novo:** para quem é, o método das três etapas (escrever, reorganizar, revisar) com as pesquisas que o sustentam, e instalação passo a passo (git ou ZIP, instalador, atualizar, desinstalar, problemas comuns).
+- Núcleo: `fechar_projeto` e um modo só leitura (o projeto do tutorial recusa salvar, criar, renomear e excluir).
+- **Tutorial marca o que explica:** cada ícone mencionado fica com o efeito de hover (e um contorno leve) na hora em que o gato fala dele, inclusive os botões da barra de cima do GTK; ao avançar, as marcas saem.
+- **Hover em tudo que se clica:** botões ligados (árvore aberta, lado a lado, duas páginas, PDF escuro, ferramenta da revisão), itens já selecionados (arquivo, aba, seção, opção, tema, modelo), opções e interruptores das configurações, cartões de tema, cores, campo de página e avisos clicáveis. Conferido passando o mouse em cada um dos 107 elementos clicáveis de cinco telas.
+- **Tempo dedicado ao projeto:** o "Continuar" mostra "Aberto há …; 2 h 15 min dedicados ao projeto". Conta só com o projeto na tela (não na tela inicial) e enquanto houve alguma alteração nos últimos 5 minutos (editar, salvar, marcar a revisão). Fica guardado junto da lista de projetos.
+- **Tela inicial mais limpa:** os botões que ali não fazem nada (arquivos, problemas, projetos, compilar e, sem projeto, início) ficam ocultos.
+
 ## 1.5 — 2026-11-27
 
 - **Revisão do PDF.** O botão "Revisar" cria uma cópia fixa do PDF (não muda ao compilar), aberta numa segunda aba de PDF cor de âmbar, para ler o trabalho de uma vez e marcar tudo:

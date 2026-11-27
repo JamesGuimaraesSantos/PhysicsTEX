@@ -293,6 +293,14 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(el(`<div class="lista-atalhos">${ATALHOS.map(([a, k]) => `<span>${a}</span><span>${k.split(' ').map((p) => /^[·/]$/.test(p) ? p : `<kbd>${esc(p)}</kbd>`).join(' ')}</span>`).join('')}</div>`));
     } else if (s === 'sobre') {
       corpo.append(el(`<div style="display:flex;gap:20px;align-items:center;margin:10px 0 18px">${LOGO.replace('class="logo"', 'class="logo" style="width:88px;height:88px"')}<div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">PhysicsTEX ${esc(app.versao)}</div><div style="color:var(--texto-2)">Editor de LaTeX com o PDF ao lado, feito para Linux.</div></div></div>`));
+      const tut = el(`<div class="opcao"><div class="txt"><b>Tutorial</b><span>O gato de Schrödinger mostra o que cada botão faz, num projeto de exemplo. Ele volta para a tela inicial e fica lá por 10 minutos esperando o seu clique.</span></div><button class="botao">${icone('info')}Ver o tutorial de novo</button></div>`);
+      $('button', tut).onclick = async () => {
+        await app.mudarConfig({ tutorial_ate: Math.floor(Date.now() / 1000) + 600 });
+        fimModal();
+        app.mostrarInicio(true);
+        avisar('O tutorial está na tela inicial. Se não for aberto em 10 minutos, ele some de novo.', 'ok', { tempo: 6000 });
+      };
+      corpo.append(tut);
       corpo.append(el(`<div class="sobre-texto">
         <p>Criado por <b>James Guimaraes Santos</b>.</p>
         <div class="sobre-selo">✦ Projeto 100% criado utilizando o Claude, da Anthropic.</div>
@@ -322,11 +330,9 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('revisao', 'Revisão do PDF', 'O botão <b>Revisar</b> na barra do PDF cria uma cópia fixa do PDF, que não muda quando você compila. A ideia é ler o trabalho inteiro de uma vez, sem parar para editar, e marcar tudo: <b>caneta</b>, <b>marca-texto</b>, <b>texto</b> e <b>nota</b> (post-it com comentário). A revisão é a segunda aba de PDF, cor de âmbar.')}
-    ${item('clicavel', 'Depois de revisar: Clicável', 'Terminada a leitura, ligue <b>Clicável</b>: código e revisão ficam lado a lado, e um clique numa marca leva ao trecho no código LaTeX. Antes disso o clique na revisão não faz nada, para você não se distrair.')}
-    ${item('salvar', 'Salvar PDF', 'Grava <b>main - revisão.pdf</b> com as marcas (qualquer leitor de PDF mostra e deixa apagar) e uma página final listando as notas, que modelos de IA conseguem ler.')}
-    ${item('recuo', 'Recuo na quebra de linha', 'Linha longa quebrada na tela continua alinhada com o recuo dela, como no Python: o conteúdo de uma equação fica todo alinhado, e um ambiente dentro de outro soma o recuo.')}
-    <p style="color:var(--texto-3);font-size:12px">Também: o ícone do arquivo na aba e o da casa começam na mesma borda do botão de tipo, e os botões da barra do PDF ficam na mesma coluna dos de cima.</p>
+    ${item('info', 'Tutorial com o gato', 'Na tela inicial, o cartão <b>Tutorial</b> abre um projeto de exemplo e o gato de Schrödinger mostra o que cada botão faz: a tela fica apagada, menos o botão explicado, e ele fala num balão e aponta. Para ver de novo: Configurações → Sobre.')}
+    ${item('revisao', 'O método das três etapas', 'Escreva sem se preocupar em deixar perfeito; reorganize o .tex; e revise o PDF inteiro de uma vez com <b>Revisar</b>, marcando tudo antes de corrigir. O README do projeto explica o porquê, com as pesquisas.')}
+    <p style="color:var(--texto-3);font-size:12px">Também: o README ganhou um passo a passo de instalação.</p>
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

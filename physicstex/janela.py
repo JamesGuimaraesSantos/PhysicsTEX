@@ -244,6 +244,10 @@ class PhysicsTEX(Gtk.Application):
         elif acao == 'trilho':                 # barra de ícones visível? a seta aponta para onde ela vai
             self.img_trilho.set_from_icon_name('pan-up-symbolic' if dados else 'pan-down-symbolic')
             self.bt_trilho.set_tooltip_text('Ocultar a barra de ícones' if dados else 'Mostrar a barra de ícones')
+        elif acao == 'destaque_tutorial':      # o tutorial marca com hover os botões da barra de que está falando
+            ligados = set(dados or [])
+            for nome, bt in (('tipo', self.bt_tipo), ('comandos', self.bt_comandos), ('trilho', self.bt_trilho)):
+                (bt.add_css_class if nome in ligados else bt.remove_css_class)('tut-hover')
         elif acao == 'zoom':
             self.zoom = max(0.6, min(2.0, float(dados or 1.0)))
             self.web.set_zoom_level(self.zoom)
@@ -329,11 +333,14 @@ class PhysicsTEX(Gtk.Application):
         .ptex-barra button.ptex-bt-trilho { min-height: 0; min-width: 0; padding: 0; margin: 0 %(espaco)dpx 0 0; background: none; box-shadow: none; border: none; outline: none; }
         .ptex-barra button.ptex-bt-trilho > image { min-width: 0; min-height: 0; padding: %(pad)dpx; margin: 0; border-radius: 9999px;
             -gtk-icon-size: %(icone)dpx; color: %(texto)s; background: alpha(%(texto)s, 0.16); }
-        .ptex-barra button.ptex-bt-trilho:hover > image { background: alpha(%(texto)s, 0.32); }
+        .ptex-barra button.ptex-bt-trilho:hover > image, .ptex-barra button.ptex-bt-trilho.tut-hover > image { background: alpha(%(texto)s, 0.32); }
+        .ptex-barra button.ptex-bt-trilho.tut-hover > image { box-shadow: inset 0 0 0 1.5px %(destaque)s; }
         .ptex-barra button.ptex-bt-comandos { min-height: 0; min-width: 0; padding: 1px 10px; margin: 2px 0; border-radius: 2px; border: none; box-shadow: none;
             background: alpha(%(texto)s, 0.12); color: %(texto)s; font-size: %(fonte)dpx; font-weight: 600; }
-        .ptex-barra button.ptex-bt-comandos:hover { background: alpha(%(texto)s, 0.26); }
+        .ptex-barra button.ptex-bt-comandos:hover, .ptex-barra button.ptex-bt-comandos.tut-hover { background: alpha(%(texto)s, 0.26); }
         .ptex-barra button.ptex-bt-comandos.ativo { background: %(destaque)s; color: %(fundo)s; }
+        .ptex-barra button.ptex-bt-comandos.ativo:hover, .ptex-barra button.ptex-bt-comandos.ativo.tut-hover { background: mix(%(destaque)s, %(texto)s, 0.25); }
+        .ptex-barra button.ptex-bt-comandos.tut-hover { box-shadow: inset 0 0 0 1.5px %(destaque)s; }
         window.ptex-janela { background: %(fundo)s; }
         """ % {'fundo': fundo, 'borda': borda, 'texto': texto, 'destaque': destaque, 'pad': pad, 'icone': icone,
                'altura': tam + 8, 'espaco': max(6, tam // 3), 'fonte': max(11, min(14, round(tam * 0.5)))}

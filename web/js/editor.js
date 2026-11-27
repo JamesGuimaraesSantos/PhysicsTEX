@@ -207,7 +207,7 @@ export class Editor {
   criar(c, dados) {
     let d;
     if (dados.tipo === 'texto' || dados.tipo === 'registro') {
-      const estado = this._criarEstado(dados.texto, dados.tipo === 'registro');
+      const estado = this._criarEstado(dados.texto, dados.tipo === 'registro' || !!this.app.projeto?.somenteLeitura);
       d = { c, tipo: dados.tipo, estado, salvo: estado.doc, sujo: false, codificacao: dados.codificacao || 'utf-8', crlf: !!dados.crlf, rolagem: 0 };
       const probs = this.problemas.get(c);
       if (probs) d.estado = d.estado.update(CM.setDiagnostics(d.estado, this._diags(d.estado, probs))).state;

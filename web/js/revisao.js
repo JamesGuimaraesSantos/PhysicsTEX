@@ -155,6 +155,7 @@ export class Revisao {
     this.historico.push(JSON.stringify(this.itens));
     if (this.historico.length > 120) this.historico.shift();
     fn();
+    this.app.registrarAtividade();      // marcar a revisão é trabalho no projeto
     this.desenhar();
     this._atualizarBarra();
     this.app.abas.render();          // a aba da revisão mostra quantas marcas há
@@ -475,7 +476,7 @@ export class Revisao {
     const area = $('textarea', p);
     area.value = it.texto;
     let antes = it.texto;
-    area.addEventListener('input', () => { it.texto = area.value; this.persistirDepois(); n.title = area.value; });
+    area.addEventListener('input', () => { it.texto = area.value; this.persistirDepois(); n.title = area.value; this.app.registrarAtividade(); });
     area.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); this._fecharNota(); } });
     area.addEventListener('focus', () => { antes = it.texto; });
     area.addEventListener('blur', () => { if (it.texto !== antes) { this.historico.push(JSON.stringify(this.itens.map((x) => (x.id === it.id ? { ...x, texto: antes } : x)))); this._atualizarBarra(); } });

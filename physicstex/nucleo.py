@@ -53,7 +53,7 @@ PADRAO = {
     'pdf_cor': 'normal',              # normal | escuro | sepia
     'pdf_barra': 'sempre',            # sempre (fixa no topo do PDF) | mouse (aparece no topo ao passar o mouse) | nunca
     'novidades_vistas': '',
-    'versao_config': 5,
+    'versao_config': 6,
     'pdf_zoom': 'largura',            # largura | pagina
     'ao_abrir': 'ultimo',             # ultimo | inicio
     'tamanho_botoes_janela': 26,      # px dos botões minimizar/maximizar/fechar
@@ -64,6 +64,8 @@ PADRAO = {
     'pdf_duas': False,                 # PDF com duas páginas lado a lado
     'recuar_ao_salvar': True,          # refaz o recuo dos .tex a cada Ctrl+S
     'revisao_resumo': True,            # PDF de revisão salvo com uma página final listando as notas
+    'tutorial_estado': 'pendente',     # pendente (aparece na tela inicial) | feito
+    'tutorial_ate': 0,                 # pedido de novo nas configurações: fica na tela inicial até este instante
     'tema_personalizado': None,        # {'base': id do tema, 'cores': {variável: '#rrggbb'}}
     'comandos_quebra': False,          # barra de comandos em várias linhas
     'autor': '',
@@ -156,7 +158,9 @@ class Nucleo:
             cfg['barra_auto'] = False
         if salvo and salvo.get('versao_config', 1) < 5:   # 1.4: barra horizontal, só o botão antes do minimizar a oculta
             cfg['barra_auto'] = False
-        cfg['versao_config'] = 5
+        if salvo and salvo.get('versao_config', 1) < 6:   # 2.0: o tutorial aparece uma vez também para quem já usava
+            cfg['tutorial_estado'] = 'pendente'
+        cfg['versao_config'] = 6
         for k in LIMITES:
             if k in cfg:
                 cfg[k] = limitar(k, cfg[k])
@@ -313,7 +317,7 @@ class Nucleo:
             pdf = (p / principal).with_suffix('.pdf') if principal else None
             lista.append({
                 'caminho': str(p), 'nome': p.name, 'existe': p.is_dir(), 'principal': principal,
-                'aberto_em': item.get('aberto_em'), 'tem_pdf': bool(pdf and pdf.is_file()),
+                'aberto_em': item.get('aberto_em'), 'tempo': int(item.get('tempo') or 0), 'tem_pdf': bool(pdf and pdf.is_file()),
                 'pdf_mtime': int(pdf.stat().st_mtime) if pdf and pdf.is_file() else 0,
             })
         lista.sort(key=lambda x: -(x['aberto_em'] or 0))
@@ -324,7 +328,7 @@ class Nucleo:
         with self.lock:
             lista = [i for i in self.cfg.get('projetos', []) if i['caminho'] != caminho]
             antigo = next((i for i in self.cfg.get('projetos', []) if i['caminho'] == caminho), {})
-            lista.append({'caminho': caminho, 'aberto_em': antigo.get('aberto_em')})
+            lista.append({'caminho': caminho, 'aberto_em': antigo.get('aberto_em'), 'tempo': int(antigo.get('tempo') or 0)})
             self.cfg['projetos'] = lista
             self._salvar_cfg()
 
@@ -336,11 +340,13 @@ class Nucleo:
             self.projeto = p
             self.abertos = []
             self._assinatura = None
-            lista = [i for i in self.cfg.get('projetos', []) if i['caminho'] != str(p)]
-            lista.append({'caminho': str(p), 'aberto_em': time.time()})
-            self.cfg['projetos'] = lista
-            self.cfg['ultimo_projeto'] = str(p)
-            self._salvar_cfg()
+            if p != self._pasta_tutorial():
+                antigo = next((i for i in self.cfg.get('projetos', []) if i['caminho'] == str(p)), {})
+                lista = [i for i in self.cfg.get('projetos', []) if i['caminho'] != str(p)]
+                lista.append({'caminho': str(p), 'aberto_em': time.time(), 'tempo': int(antigo.get('tempo') or 0)})
+                self.cfg['projetos'] = lista
+                self.cfg['ultimo_projeto'] = str(p)
+                self._salvar_cfg()
         dados = self._dados_projeto(p)
         principal = self._principal(p)
         if self.cfg.get('compilar_ao_abrir') and principal:
@@ -350,15 +356,50 @@ class Nucleo:
         return {
             'caminho': str(p), 'nome': p.name, 'principal': principal, 'arvore': self.rpc_arvore(),
             'sessao': dados.get('sessao') or {}, 'motor': dados.get('motor', 'auto'),
+            'somente_leitura': p == self._pasta_tutorial(),
         }
+
+    def rpc_tempo(self, segundos):
+        """Soma tempo dedicado ao projeto aberto (a página só conta com o projeto na tela e com alteração nos últimos 5 min)."""
+        if not self.projeto or self.projeto == self._pasta_tutorial():
+            return False
+        s = max(0, min(int(segundos or 0), 3600))
+        with self.lock:
+            for item in self.cfg.get('projetos', []):
+                if item['caminho'] == str(self.projeto):
+                    item['tempo'] = int(item.get('tempo') or 0) + s
+                    self._salvar_cfg()
+                    return item['tempo']
+        return False
 
     def rpc_fechar_projeto(self):
         with self.lock:
+            era_tutorial = self.projeto == self._pasta_tutorial()
             self.projeto = None
             self.abertos = []
-            self.cfg['ultimo_projeto'] = None
-            self._salvar_cfg()
+            if not era_tutorial:
+                self.cfg['ultimo_projeto'] = None
+                self._salvar_cfg()
         return True
+
+    # ------------------------------------------------------------------ tutorial
+    @staticmethod
+    def _pasta_tutorial():
+        return (locais.pasta_cache() / 'tutorial' / 'Tutorial do PhysicsTEX').resolve()
+
+    def rpc_tutorial_preparar(self):
+        """Cópia nova do projeto de exemplo (o tutorial não deixa editar, mas recomeça sempre do original)."""
+        origem = Path(__file__).resolve().parent.parent / 'dados' / 'tutorial'
+        destino = self._pasta_tutorial()
+        destino.mkdir(parents=True, exist_ok=True)
+        for arq in origem.iterdir():
+            if arq.is_file():
+                shutil.copyfile(arq, destino / arq.name)
+        return {'caminho': str(destino)}
+
+    def _gravavel(self):
+        if self.projeto and self.projeto == self._pasta_tutorial():
+            raise LookupError('O projeto do tutorial é só para olhar: não dá para alterá-lo.')
 
     @staticmethod
     def _parece_projeto(pasta):
@@ -540,6 +581,8 @@ class Nucleo:
         return self.mtimes[c]
 
     def rpc_salvar(self, arquivos, compilar=None):
+        if arquivos:
+            self._gravavel()
         """Grava os arquivos [{c, texto, codificacao, crlf}] e, se pedido, compila a raiz de `compilar`."""
         mtimes = {}
         for a in arquivos or []:
@@ -550,6 +593,7 @@ class Nucleo:
         return {'mtimes': mtimes, 'raiz': raiz}
 
     def rpc_criar(self, c, pasta=False):
+        self._gravavel()
         p = self._p(c)
         if p.exists():
             raise FileExistsError('Já existe um item com esse nome.')
@@ -566,6 +610,7 @@ class Nucleo:
         return {'c': self._rel(p), 'arvore': self.rpc_arvore()}
 
     def rpc_renomear(self, de, para):
+        self._gravavel()
         a, b = self._p(de, existir=True), self._p(para)
         if b.exists():
             raise FileExistsError('Já existe um item com esse nome.')
@@ -575,6 +620,7 @@ class Nucleo:
         return {'c': self._rel(b), 'arvore': self.rpc_arvore()}
 
     def rpc_excluir(self, c, definitivo=False):
+        self._gravavel()
         """Manda para a lixeira. Onde não há lixeira (ex.: /tmp), só apaga de vez se `definitivo`."""
         p = self._p(c, existir=True)
         if p == self.projeto:
@@ -606,7 +652,7 @@ class Nucleo:
         return motor
 
     def rpc_sessao(self, estado):
-        if self.projeto:
+        if self.projeto and self.projeto != self._pasta_tutorial():      # o tutorial sempre recomeça do zero
             self._gravar_projeto(self.projeto, {'sessao': estado})
         return True
 
@@ -692,6 +738,7 @@ class Nucleo:
 
     def rpc_revisao_criar(self, raiz=None):
         proj = self._projeto_aberto()
+        self._gravavel()
         r = self._raiz(raiz)
         pasta = compilacao.pasta_de(r)
         pdf = pasta / 'visor.pdf' if (pasta / 'visor.pdf').is_file() else r.with_suffix('.pdf')

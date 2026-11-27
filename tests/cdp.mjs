@@ -95,7 +95,7 @@ try {
       await cmd('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
     }
     else if (p.mover) { const [x, y] = p.mover.length ? p.mover : await centro(p.moverEm); await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); }
-    else if (p.moverEm) { const [x, y] = await centro(p.moverEm); await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + (p.dx || 0), y: y + (p.dy || 0) }); }
+    else if (p.moverEm) { let c; try { c = await centro(p.moverEm); } catch (e) { if (p.opcional) continue; throw e; } const [x, y] = c; await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + (p.dx || 0), y: y + (p.dy || 0) }); }
     else if (p.print) { const r = await cmd('Page.captureScreenshot', { format: 'png' }); writeFileSync(p.print, Buffer.from(r.result.data, 'base64')); console.log('print:', p.print); }
   }
 } catch (e) { console.log('FALHOU:', e.message); codigo = 1; }

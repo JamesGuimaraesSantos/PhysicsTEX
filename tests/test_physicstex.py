@@ -231,6 +231,50 @@ class TesteComandosELimites(unittest.TestCase):
         self.assertEqual(limitar('autor', 'x'), 'x')
 
 
+class TesteTempo(unittest.TestCase):
+    def test_tempo_dedicado_soma_e_sobrevive_a_reabrir(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        velho = {k: os.environ.get(k) for k in ('PHYSICSTEX_CONFIG', 'PHYSICSTEX_CACHE')}
+        os.environ['PHYSICSTEX_CONFIG'], os.environ['PHYSICSTEX_CACHE'] = str(tmp / 'cfg'), str(tmp / 'cache')
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in velho.items()])
+        proj = tmp / 'proj'
+        proj.mkdir()
+        (proj / 'main.tex').write_text('\\documentclass{article}\\begin{document}x\\end{document}\n', encoding='utf-8')
+        n = Nucleo()
+        n.cfg['compilar_ao_abrir'] = False
+        n.rpc_abrir_projeto(str(proj))
+        self.assertEqual(n.rpc_tempo(90), 90)
+        self.assertEqual(n.rpc_tempo(30), 120)
+        n.rpc_abrir_projeto(str(proj))                                   # reabrir não zera
+        n.rpc_adicionar_projeto(str(proj))                               # registrar de novo também não
+        self.assertEqual(n.rpc_projetos()[0]['tempo'], 120)
+        self.assertEqual(n.rpc_tempo(99999), 120 + 3600)                 # um envio nunca passa de 1 h
+
+
+class TesteTutorial(unittest.TestCase):
+    def test_projeto_do_tutorial_so_para_olhar(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        velho = {k: os.environ.get(k) for k in ('PHYSICSTEX_CONFIG', 'PHYSICSTEX_CACHE')}
+        os.environ['PHYSICSTEX_CONFIG'], os.environ['PHYSICSTEX_CACHE'] = str(tmp / 'cfg'), str(tmp / 'cache')
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in velho.items()])
+        n = Nucleo()
+        n.cfg['compilar_ao_abrir'] = False
+        self.assertEqual(n.cfg['tutorial_estado'], 'pendente')          # primeira vez: aparece na tela inicial
+        caminho = n.rpc_tutorial_preparar()['caminho']
+        self.assertTrue((Path(caminho) / 'main.tex').is_file())
+        r = n.rpc_abrir_projeto(caminho)
+        self.assertTrue(r['somente_leitura'])
+        self.assertEqual(n.cfg.get('projetos'), [])                        # não entra na lista de projetos
+        with self.assertRaises(LookupError):
+            n.rpc_salvar([{'c': 'main.tex', 'texto': 'x'}])
+        with self.assertRaises(LookupError):
+            n.rpc_criar('novo.tex')
+        n.rpc_salvar([], compilar=None)                                     # salvar sem mudanças (só compilar) pode
+        n.rpc_fechar_projeto()
+
+
 class TesteRevisao(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())

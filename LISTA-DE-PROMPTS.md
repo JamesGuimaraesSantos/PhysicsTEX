@@ -22,3 +22,33 @@ tail lying on the ground behind it and curling up at the tip. Visible cat detail
 whiskers, pink inner ears, cream chest and muzzle, soft tabby stripes. Clean composition, readable at small sizes,
 no text. The cat alone, centered, on a flat solid magenta background (#FF00FF), square image.
 ```
+
+---
+
+## 2. Gato do tutorial (opcional; hoje ele é desenhado por código)
+
+O tutorial usa o gato em duas poses: de frente (falando) e de costas (apontando com uma pata que gira até o botão).
+Para trocar pela arte gerada: a base no ChatGPT, as outras duas no Gemini editando a base (conversa nova, anexar
+sempre a base). Salve em `arte/` com qualquer nome; eu recorto o braço, acerto o ombro e troco no código.
+
+**2a. Base, de frente (ChatGPT):**
+```
+Cute cartoon orange tabby cat sitting upright and facing the viewer, full body, centered, in a modern flat-vector
+style with soft banded shading and a thin dark brown outline: cream chest and muzzle, big green eyes, small pink
+nose, white whiskers, pink inner ears, soft tabby stripes, tail curling to the right side. Friendly expression with
+the mouth slightly open as if talking. Nothing else in the image. Flat solid magenta background (#FF00FF), square.
+```
+
+**2b. De costas, sem braço (Gemini, editando a base):**
+```
+Edit this image: show the same cat from BEHIND (we see its back, the back of the head and the backs of the ears,
+no face), same size, same position, same colors, same style and same magenta background. Both front legs down and
+hidden by the body. Keep everything else identical.
+```
+
+**2c. Só o braço (Gemini, editando a 2b):**
+```
+Edit this image: remove the cat and draw only its right front leg stretched horizontally to the right, as if
+pointing, with the paw (cream, small toe lines) at the right end and the shoulder end on the left, same fur, same
+outline and same style. Same magenta background.
+```

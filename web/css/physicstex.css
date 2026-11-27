@@ -562,8 +562,9 @@ body.largura-limitada #editor .cm-content { max-width: calc(var(--largura-texto)
 .botao.primario:hover { filter: brightness(1.08); }
 .botao.perigo { background: color-mix(in srgb, var(--erro) 85%, black); border-color: transparent; color: #fff; }
 .botao:disabled { opacity: .5; cursor: default; }
-#app.no-inicio [data-painel].ativo::before { display: none; }
-#app.no-inicio [data-painel].ativo { color: var(--texto-3); }
+/* na tela inicial ficam só os botões que fazem algo ali: Início (volta ao projeto aberto) e Configurações */
+#app.no-inicio [data-painel], #app.no-inicio #bt-compilar { display: none; }
+#app.sem-projeto #bt-inicio { display: none; }        /* sem projeto, a tela inicial é a única tela */
 
 /* tela inicial */
 img.logo { display: block; }
@@ -953,3 +954,84 @@ img.logo { display: block; }
 .rev-popup-pe .esp { flex: 1; }
 .rev-popup-pe .bt-mini { color: #8a6d12; }
 .rev-popup-pe .botao { height: 28px; padding: 0 12px; background: #f5d55a; color: #3b2f05; border-color: rgba(150, 110, 10, .4); }
+
+/* ------------------------------------------------------------------ tutorial (o gato explica cada botão) */
+#tutorial { position: fixed; inset: 0; z-index: 1000; animation: aparecer .3s ease-out; }
+#tutorial.saindo { opacity: 0; transition: opacity .25s; }
+.tut-trava { position: absolute; inset: 0; cursor: default; }
+.tut-foco { position: absolute; border-radius: 10px; pointer-events: none; box-shadow: 0 0 0 200vmax rgba(6, 8, 12, .76);
+  outline: 2px solid color-mix(in srgb, var(--destaque) 75%, transparent); outline-offset: 3px;
+  transition: left .45s cubic-bezier(.2, .8, .2, 1), top .45s cubic-bezier(.2, .8, .2, 1), width .45s cubic-bezier(.2, .8, .2, 1), height .45s cubic-bezier(.2, .8, .2, 1); }
+.tut-foco.vazio { outline-color: transparent; }
+.tut-foco.sem-anim, .tut-palco.sem-anim { transition: none !important; }
+.tut-palco { position: absolute; width: 430px; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center;
+  transition: left .45s cubic-bezier(.2, .8, .2, 1), top .45s cubic-bezier(.2, .8, .2, 1); }
+.tut-balao { position: relative; width: 100%; padding: 16px 18px 12px; border-radius: 18px; background: var(--fundo-elev); color: var(--texto);
+  border: 1px solid var(--borda-2); box-shadow: 0 18px 50px rgba(0, 0, 0, .5); font-size: 15.5px; line-height: 1.55; cursor: default; }
+.tut-balao::after { content: ''; position: absolute; left: 50%; bottom: -10px; width: 20px; height: 20px; margin-left: -10px; transform: rotate(45deg);
+  background: var(--fundo-elev); border-right: 1px solid var(--borda-2); border-bottom: 1px solid var(--borda-2); }
+.tut-texto-caixa { display: grid; }
+.tut-fantasma, .tut-texto { grid-area: 1 / 1; }
+.tut-fantasma { visibility: hidden; }
+#tutorial.falando .tut-texto::after { content: ''; display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: -.15em;
+  background: var(--destaque); animation: piscar-cursor .7s steps(1) infinite; }
+@keyframes piscar-cursor { 50% { opacity: 0; } }
+.tut-pe { display: flex; align-items: center; gap: 8px; margin-top: 12px; position: relative; z-index: 1; }
+.tut-pe .esp { flex: 1; }
+.tut-pe .botao { height: 32px; font-size: 13.5px; }
+.tut-pe .botao:disabled { opacity: .4; cursor: default; }
+.tut-passo { font-size: 12.5px; color: var(--texto-3); font-variant-numeric: tabular-nums; }
+.tut-gato { width: 190px; height: 238px; margin-top: 14px; }
+.tut-gato svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .45)); }
+.tut-gato.espelhado svg { transform: scaleX(-1); }
+.tut-gato.virando { animation: virar-gato .34s ease-in-out; }
+@keyframes virar-gato { 50% { transform: scaleX(.04); } }
+.tut-encerrar { margin-top: 8px; padding: 5px 14px; border-radius: 9px; color: rgba(255, 255, 255, .85); font-size: 13px; background: rgba(0, 0, 0, .45); }
+.tut-encerrar:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+.tg-braco { transition: transform .55s cubic-bezier(.3, 1.45, .5, 1); }
+.tg-olhos { transform-box: fill-box; transform-origin: center; animation: piscar-gato 5s infinite; }
+@keyframes piscar-gato { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(.1); } }
+.tg-boca { transform-box: fill-box; transform-origin: center; transform: scaleY(0); }
+#tutorial.falando .tg-boca { animation: falar-gato .19s ease-in-out infinite alternate; }
+@keyframes falar-gato { from { transform: scaleY(.1); } to { transform: scaleY(1); } }
+.tg-cauda { transform-box: fill-box; transform-origin: 0% 100%; animation: cauda-gato 2.4s ease-in-out infinite alternate; }
+.tg-costas .tg-cauda { transform-origin: 100% 100%; }
+@keyframes cauda-gato { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+body.sem-animacoes #tutorial .tg-cauda, body.sem-animacoes #tutorial .tg-olhos { animation: none !important; }
+/* cartão do tutorial na tela inicial */
+.cartao-tutorial .capa { background: radial-gradient(70% 70% at 50% 40%, color-mix(in srgb, var(--destaque) 22%, var(--fundo-3)), var(--fundo-3)); padding: 14px 0 4px; }
+.cartao-tutorial .capa svg { height: 100%; width: auto; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .35)); }
+.cartao-tutorial { border-color: color-mix(in srgb, var(--destaque) 45%, var(--borda)); }
+
+/* ------------------------------------------------------------------ hover que faltava */
+/* botões ligados (árvore aberta, lado a lado, duas páginas, PDF escuro, ferramenta da revisão) também reagem ao mouse */
+.bt-mini.ligado:hover { background: color-mix(in srgb, var(--destaque) 24%, transparent); }
+.abas-acoes .bt-mini.ligado:hover { background: var(--hover); color: var(--destaque); }
+.rev-ferr.ligado:hover { background: color-mix(in srgb, var(--rev) 36%, transparent); }
+.segmentos button:not(.ativo):hover { background: var(--hover); color: var(--texto); }
+.chave:hover { filter: brightness(1.12); box-shadow: 0 0 0 3px var(--destaque-suave); }
+.cor-destaque, .rev-cor { transition: transform .12s; }
+.cor-destaque:hover, .rev-cor:hover { transform: scale(1.14); }
+.tema-cartao { transition: outline-color .12s, transform .12s; }
+.tema-cartao:not(.escolhido):hover { outline-color: var(--texto-3); transform: translateY(-1px); }
+.toast.clicavel:hover { border-color: var(--destaque); }
+.vazio-vista button.link:hover { text-decoration: underline; }
+.pagina-campo { border-radius: 8px; transition: background .12s; }
+.pagina-campo:hover { background: var(--hover); color: var(--texto); }
+.pagina-campo input:hover { border-color: var(--texto-3); }
+.sc-hex:hover, .entrada:hover, .campo input[type=text]:hover, .campo select:hover { border-color: var(--texto-3); }
+
+/* tutorial: o ícone de que o gato está falando fica com o efeito de hover (e um contorno leve, para aparecer no escuro) */
+.bt-trilho.tut-hover, .bt-mini.tut-hover { color: var(--texto); background: var(--ativo); }
+.aba.tut-hover { background: var(--ativo); color: var(--texto); }
+.comando.tut-hover { border-color: var(--destaque); background: var(--destaque-suave); }
+.pagina-campo.tut-hover { background: var(--ativo); color: var(--texto); }
+.bt-tipo.tut-hover { border-color: var(--destaque); }
+.tut-hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--destaque) 70%, transparent) !important; transition: background .2s, box-shadow .2s, color .2s; }
+/* itens já selecionados também reagem ao mouse */
+.no.selecionado:hover { filter: brightness(1.12); }
+.aba.ativa:hover { background: color-mix(in srgb, var(--texto) 4%, var(--fundo)); }
+.config-nav button.ativo:hover { filter: brightness(1.1); }
+.segmentos button.ativo:hover { filter: brightness(1.12); }
+.tema-cartao.escolhido:hover { transform: translateY(-1px); }
+.modelo.escolhido:hover { filter: brightness(1.1); }

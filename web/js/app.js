@@ -11,6 +11,7 @@ import * as paineis from './paineis.js';
 import * as config from './config.js';
 import { PAPEIS } from './cores.js';
 import { Revisao } from './revisao.js';
+import { Tutorial } from './tutorial.js';
 
 class App {
   constructor() {
@@ -33,6 +34,7 @@ class App {
     this.temaSistema = null;
     this.inicioVisivel = false;
     this.salvarSessaoDepois = debounce(() => this.salvarSessao(), 900);
+    this._tempo = { ultimaAlt: Date.now(), tick: Date.now(), pendente: 0 };
   }
 
   // ------------------------------------------------------------------ início
@@ -69,7 +71,11 @@ class App {
     if (ini.dependencias?.falta_obrigatorio) setTimeout(() => config.avisoDependencias(this, ini.dependencias), 400);
     else if ((ini.cfg.projetos || []).length && this.cfg.novidades_vistas !== this.versao) setTimeout(() => config.novidades(this), 700);
     rpc('pacotes').then(definirPacotes).catch(() => {});
+    setInterval(() => this._tempoTick(), 10000);
     window.dispatchEvent(new Event('ptex-pronta'));
+    // testes: index.html#tutorial-N abre o tutorial direto no passo N
+    const m = /^#tutorial(?:-(\d+))?$/.exec(location.hash);
+    if (m) this.iniciarTutorial(+(m[1] || 0));
   }
 
   _icones() {
@@ -161,6 +167,90 @@ class App {
 
   alternarTrilho() { this.mudarConfig({ barra_auto: !this.cfg.barra_auto }); }
 
+  // ------------------------------------------------------------------ tempo dedicado ao projeto
+  // Conta só com o projeto na tela (não na tela inicial) e enquanto houve alteração nos últimos 5 minutos
+  // (editar, salvar, marcar a revisão; abrir o projeto ou voltar a ele também começa a contar).
+  registrarAtividade() { this._tempo.ultimaAlt = Date.now(); }
+
+  _tempoTick() {
+    const t = this._tempo, agora = Date.now();
+    const dt = Math.min(agora - t.tick, 20000);          // computador suspenso não vira horas de trabalho
+    t.tick = agora;
+    if (!this.projeto || this.projeto.somenteLeitura || this.inicioVisivel) return;
+    if (agora - t.ultimaAlt > 5 * 60000) return;
+    t.pendente += dt;
+    if (t.pendente >= 60000) this._tempoEnviar();
+  }
+
+  async _tempoEnviar() {
+    const s = Math.round(this._tempo.pendente / 1000);
+    this._tempo.pendente = 0;
+    if (s >= 1 && this.projeto && !this.projeto.somenteLeitura) await rpc('tempo', { segundos: s }).catch(() => {});
+  }
+
+  // ------------------------------------------------------------------ tutorial
+  // Aparece na tela inicial na primeira vez (ou por 10 minutos depois de pedido nas configurações).
+  tutorialVisivel() {
+    return this.cfg.tutorial_estado === 'pendente' || (this.cfg.tutorial_ate || 0) > Date.now() / 1000;
+  }
+
+  async iniciarTutorial(passo = 0) {
+    if (this.tutorial?.ativo) return;
+    let r;
+    try { r = await rpc('tutorial_preparar'); } catch (e) { avisar(e.message, 'erro'); return; }
+    this._projetoAntesDoTutorial = this.projeto && !this.projeto.somenteLeitura ? this.projeto.caminho : null;
+    await this.abrirProjeto(r.caminho);
+    if (!this.projeto?.somenteLeitura) return;
+    // começa sempre do mesmo jeito: código na frente, árvore aberta, barra de ícones à vista
+    this._trilhoAntes = this.cfg.barra_auto;
+    $('#app').classList.remove('barra-auto');
+    this.definirLayout('abas');
+    this.mostrarPainel('arquivos', true);
+    this.mostrarComandos(false, false);
+    this.mostrarCodigo();
+    // espera o PDF ficar pronto (o projeto compila ao abrir), no máximo 25 s
+    for (let t = 0; t < 250 && !this.visor.doc; t++) await new Promise((ok) => setTimeout(ok, 100));
+    this.tutorial = new Tutorial(this);
+    this.tutorial.iniciar(passo);
+  }
+
+  async fimTutorial(concluido) {
+    await this.mudarConfig({ tutorial_estado: 'feito', tutorial_ate: 0 });
+    if (this._trilhoAntes) $('#app').classList.add('barra-auto');
+    const voltar = this._projetoAntesDoTutorial;
+    await this.fecharProjeto();
+    if (voltar) { await this.abrirProjeto(voltar, null, { silencioso: true }); this.mostrarInicio(true); }   // volta para onde estava: a tela inicial
+    if (concluido) avisar('Tutorial concluído. Para ver de novo: Configurações → Sobre.', 'ok', { tempo: 5000 });
+  }
+
+  // fecha o projeto atual e volta para a tela inicial
+  async fecharProjeto() {
+    if (!this.projeto) return;
+    await this.salvarSessao();
+    await rpc('fechar_projeto').catch(() => {});
+    for (const c of [...this.editor.docs.keys()]) this.editor.fechar(c);
+    this.editor.esvaziar();
+    this.abas.lista = [];
+    this.abas.ativa = null;
+    this.raizes.clear();
+    this.problemas = [];
+    this.estadoCompilacao = null;
+    this.editor.definirProblemas([]);
+    this.visor.limpar();
+    this.projeto = null;
+    this.raizAtiva = null;
+    this.fontePdf = 'compilado';
+    this.revisao.info = { existe: false };
+    this.revisao.itens = [];
+    $('#app').classList.add('sem-projeto');
+    rpc('janela', { acao: 'titulo', dados: 'PhysicsTEX' }).catch(() => {});
+    this.abas.render();
+    this.atualizarSelo();
+    paineis.desenharProblemas(this);
+    this.desenharComandos();
+    this.mostrarInicio(true);
+  }
+
   // ------------------------------------------------------------------ tela inicial
   mostrarInicio(ver = true) {
     if (!this.projeto) ver = true;              // sem projeto, a tela inicial é a única tela
@@ -170,7 +260,8 @@ class App {
     $('#bt-inicio').classList.toggle('ativo', ver);
     this._botoesComandos();
     requestAnimationFrame(() => this._altComandos());
-    if (ver) { paineis.desenharInicio(this); rpc('projetos').then((p) => { this.projetos = p; if (this.inicioVisivel) paineis.desenharInicio(this); }).catch(() => {}); }
+    if (!ver) this.registrarAtividade();
+    if (ver) { paineis.desenharInicio(this); this._tempoEnviar().then(() => rpc('projetos')).then((p) => { this.projetos = p; if (this.inicioVisivel) paineis.desenharInicio(this); }).catch(() => {}); }
     else this.editor.focar();
   }
 
@@ -196,7 +287,9 @@ class App {
     this.editor.definirProblemas([]);
     this.visor.limpar();
     this.visor.posicoes = {};
-    this.projeto = { caminho: r.caminho, nome: r.nome, principal: r.principal };
+    this.projeto = { caminho: r.caminho, nome: r.nome, principal: r.principal, somenteLeitura: !!r.somente_leitura };
+    this._tempo.pendente = 0;
+    this.registrarAtividade();
     $('#app').classList.remove('sem-projeto');
     $('#titulo-projeto').textContent = r.nome;
     rpc('janela', { acao: 'titulo', dados: `${r.nome} — PhysicsTEX` }).catch(() => {});
@@ -354,7 +447,7 @@ class App {
     if (sujo) this.abas.fixar(c);
     this.abas.render();
   }
-  aoEditar() { /* reservado: salvar automático numa versão futura */ }
+  aoEditar() { this.registrarAtividade(); }
   aoMoverCursor() { this.salvarSessaoDepois(); }
 
   aoMudarAbas() {
@@ -413,6 +506,7 @@ class App {
       this.abas.render();
       if (r.raiz) await this.definirRaiz(r.raiz, { carregar: false });
       if (arquivos.length) this.atualizarDadosCompletar();
+      this.registrarAtividade();
     } catch (e) {
       avisar('Não consegui salvar: ' + e.message, 'erro', { tempo: 8000 });
     }
@@ -851,6 +945,7 @@ class App {
   // ------------------------------------------------------------------ sessão
   async salvarSessao() {
     if (!this.projeto) return;
+    await this._tempoEnviar();
     const pdf = { ...this.visor.posicoes };
     if (this.visor.raiz) pdf[this.visor.raiz] = this.visor.posicao();
     const estado = {

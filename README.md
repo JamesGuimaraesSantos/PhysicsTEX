@@ -2,25 +2,103 @@
 
 <img src="dados/icone.svg" width="96" align="right" alt="Ícone do PhysicsTEX: o gato de Schrödinger, vivo, sentado e olhando para cima">
 
-Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S** e o PDF se atualiza. Um clique no PDF leva ao trecho do código que o gerou.
+**Editor de LaTeX para Linux, feito para estudantes que querem escrever LaTeX de um jeito rápido e eficiente, e revisar os próprios trabalhos com calma.**
 
-**A ideia é ser minimalista:** na tela ficam só o código `.tex` e o PDF. Todo o resto está a um atalho de distância, e o programa incentiva o uso dos atalhos.
+Na tela ficam só o código `.tex` e o PDF. Você escreve, aperta **Ctrl+S** e o PDF se atualiza. Um clique no PDF leva ao trecho do código que o gerou. Todo o resto fica a um atalho de distância, e o programa incentiva o uso dos atalhos. Na primeira vez, o gato de Schrödinger mostra cada botão num tutorial de dois minutos.
 
 ![O código ocupando a tela, com a barra de comandos de Mecânica Quântica aberta](docs/captura-escura.png)
 
-![A aba do PDF em duas páginas, com a barra de zoom e página no topo](docs/captura-pdf.png)
+## Para quem é
 
-![Lado a lado, no tema Catppuccin Latte com o PDF em sépia](docs/captura-clara.png)
+Para estudantes, principalmente de física e de exatas, que escrevem em LaTeX: notas de aula, listas de exercícios, relatórios, TCC, dissertação, artigo. O PhysicsTEX ajuda em duas frentes:
 
-![Tela inicial com os projetos](docs/captura-inicio.png)
+- **Escrever rápido.** Compila a cada Ctrl+S, tem comandos de física prontos (ket, comutador, Christoffel, Euler–Lagrange…), autocompletar com Tab, recuo automático, 12 modelos de projeto e um clique no PDF que leva ao código.
+- **Revisar bem.** Uma cópia fixa do PDF em que você lê o trabalho inteiro de uma vez e marca tudo, com caneta, marca-texto, texto e notas, sem parar para editar. Só depois volta ao código para corrigir.
 
-![Novo projeto: 12 modelos, 20 fontes e pré-visualização](docs/captura-novo-projeto.png)
+## O método: escrever, reorganizar, revisar
 
-![Revisão: cópia fixa do PDF com caneta, marca-texto, texto e nota](docs/captura-revisao.png)
+O PhysicsTEX foi pensado para um jeito de escrever em **três etapas**, cada uma com um foco só.
 
-![Tema personalizado: a cor de cada tipo de código num seletor de cores](docs/captura-tema.png)
+### 1. Escrever sem se preocupar em deixar perfeito
 
-## O que tem
+É o momento de deixar as ideias saírem. Não pare para acertar a vírgula, o nome da seção ou a posição da equação: escreva. O PhysicsTEX ajuda a não se distrair com a forma. O recuo se arruma sozinho ao salvar, os comandos de física estão a um clique e o PDF aparece a cada Ctrl+S.
+
+*Por quê:* os modelos clássicos da escrita separam planejar, redigir e revisar como processos diferentes, que se interrompem quando acontecem ao mesmo tempo (Flower & Hayes, 1981). Esses processos disputam a mesma memória de trabalho, que é limitada. Corrigir enquanto ainda se está gerando as ideias divide essa capacidade (Kellogg, 2008).
+
+*Uma dica que a pesquisa sustenta:* comece pelo esqueleto. Num experimento clássico, escrever com um esboço planejado antes melhorou a qualidade do texto, e só rascunhar livremente não melhorou (Kellogg, 1988). No LaTeX, o esboço é quase de graça: escreva primeiro os `\section{…}` e `\subsection{…}` e depois preencha cada um livremente.
+
+### 2. Reorganizar e reescrever no `.tex`
+
+Com as ideias no papel, mexa na estrutura: mova equações para onde elas fazem sentido, corte o que sobra e reescreva os títulos das seções. É trabalho de edição. A árvore de arquivos, as abas, o Ctrl+P (abrir arquivo), a busca no projeto (Ctrl+Shift+F) e o modo lado a lado (Ctrl+2) servem para isso.
+
+### 3. Revisar com atenção total, e só depois corrigir
+
+Agora leia o trabalho **inteiro, de uma vez, no PDF**, como o leitor vai ler. Marque tudo o que está **ambíguo, pouco claro ou mal justificado**, e anote ideias do que acrescentar. Deixe a parte criativa para este momento, mas não pare para corrigir. Só depois de terminar a leitura volte ao código e faça as correções e acréscimos. No PhysicsTEX: botão **Revisar** (cópia fixa do PDF, que não muda ao compilar), as ferramentas de marcação e, no fim, **Clicável**, que leva de cada marca ao trecho no código.
+
+*Por quê não corrigir enquanto lê:*
+
+- **Trocar de tarefa custa.** Depois de alternar entre duas tarefas, ficamos mais lentos e erramos mais, mesmo quando a troca é previsível (Monsell, 2003).
+- **A atenção não troca por inteiro.** Parte dela fica presa na tarefa anterior, e o desempenho na seguinte cai: é o "resíduo de atenção" (Leroy, 2009). Quem lê parando a cada problema para editar o código volta à leitura com parte da cabeça ainda na edição.
+- **Interromper cansa.** Quem é interrompido no meio de um trabalho tende a compensar indo mais rápido, mas com mais estresse e frustração (Mark, Gudith & Klocke, 2008).
+- **O próprio texto engana.** Conhecemos tanto o que escrevemos que lemos o que *queríamos* ter escrito. Num estudo clássico, as pessoas acharam menos erros nos próprios textos do que em textos de outros (Daneman & Stainton, 1993); uma réplica mais recente achou um efeito mais fraco (Burgoyne et al., 2023). Ler o PDF, e não o código, e ler tudo de uma vez ajudam a olhar o texto como um leitor de fora.
+
+Separar *achar* os problemas de *corrigir* os problemas mantém cada etapa com um foco só.
+
+<details>
+<summary>Referências</summary>
+
+- Burgoyne, A. P. et al. (2023). Revisiting the self-generation effect in proofreading. *Psychological Research*. https://doi.org/10.1007/s00426-022-01699-3
+- Daneman, M., & Stainton, M. (1993). The generation effect in reading and proofreading: Is it easier or harder to detect errors in one's own writing? *Reading and Writing*, 5(3), 297–313. https://doi.org/10.1007/BF01027393
+- Flower, L., & Hayes, J. R. (1981). A cognitive process theory of writing. *College Composition and Communication*, 32(4), 365–387. https://doi.org/10.2307/356600
+- Kellogg, R. T. (1988). Attentional overload and writing performance: Effects of rough draft and outline strategies. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, 14(2), 355–365. https://doi.org/10.1037/0278-7393.14.2.355
+- Kellogg, R. T. (2008). Training writing skills: A cognitive developmental perspective. *Journal of Writing Research*, 1(1), 1–26. https://doi.org/10.17239/jowr-2008.01.01.1
+- Leroy, S. (2009). Why is it so hard to do my work? The challenge of attention residue when switching between work tasks. *Organizational Behavior and Human Decision Processes*, 109(2), 168–181. https://doi.org/10.1016/j.obhdp.2009.04.002
+- Mark, G., Gudith, D., & Klocke, U. (2008). The cost of interrupted work: More speed and stress. *Proceedings of CHI 2008*, 107–110. https://doi.org/10.1145/1357054.1357072
+- Monsell, S. (2003). Task switching. *Trends in Cognitive Sciences*, 7(3), 134–140. https://doi.org/10.1016/S1364-6613(03)00028-7
+
+</details>
+
+## Instalar
+
+O PhysicsTEX é para **Linux**. O instalador conhece `pacman` (Arch, Manjaro), `apt` (Debian, Ubuntu, Mint), `dnf` (Fedora) e `zypper` (openSUSE). Até agora ele foi testado no Arch Linux com GNOME.
+
+**1. Baixe o PhysicsTEX.** Com o git:
+
+```bash
+git clone https://github.com/JamesGuimaraesSantos/PhysicsTEX.git
+cd PhysicsTEX
+```
+
+Sem git: na página do repositório, clique em **Code → Download ZIP**, extraia e abra um terminal dentro da pasta extraída. (Se o repositório for privado, entre na sua conta do GitHub antes, ou use `gh repo clone JamesGuimaraesSantos/PhysicsTEX`.)
+
+**2. Rode o instalador:**
+
+```bash
+./instalar.sh
+```
+
+Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senha é pedida pelo próprio sistema. Depois cria o atalho "PhysicsTEX" no menu de aplicativos e o comando `physicstex` no terminal. Deixe a pasta do PhysicsTEX onde está: o atalho aponta para ela.
+
+| Para | Pacotes |
+|---|---|
+| A janela | Python 3, PyGObject, GTK 4, WebKitGTK 6.0 |
+| Compilar | TeX Live com `latexmk` e `synctex` |
+| Capas dos projetos e prévias dos modelos (opcional) | `pdftoppm` (poppler) |
+| Salvar a revisão com as marcas (opcional) | `qpdf` |
+
+**3. Abra.** Procure "PhysicsTEX" no menu, ou rode `physicstex` (ou `physicstex ~/pasta-do-projeto`). Na primeira vez, clique no cartão **Tutorial** da tela inicial: o gato mostra o que cada botão faz. Se faltar algum pacote do TeX, o próprio app mostra o que falta e instala com a sua permissão (Configurações → Dependências).
+
+**Atualizar:** dentro da pasta, `git pull` e depois `./instalar.sh` de novo (ele não reinstala o que já está lá).
+
+**Desinstalar:** `./desinstalar.sh` tira o atalho, o ícone e o comando. As configurações ficam em `~/.config/physicstex` e os temporários em `~/.cache/physicstex`: apague as duas pastas se quiser remover tudo.
+
+**Problemas comuns:**
+
+- *O comando `physicstex` não existe no terminal:* adicione `~/.local/bin` ao `PATH`, ou abra pelo menu.
+- *A janela não abre e fala de GTK ou WebKit:* rode `./instalar.sh` de novo e aceite instalar as bibliotecas da janela.
+- *O PDF não compila:* veja Configurações → Dependências; o painel Problemas (Ctrl+Shift+M) explica os erros em português.
+
+## Tudo o que ele faz
 
 - **Código e PDF em abas:** o código ocupa todo o espaço e o PDF é a primeira aba (**Ctrl+3** alterna). Se precisar, **lado a lado** (**Ctrl+2**, ou o botão de duas colunas no canto das abas); arraste o divisor para mudar a proporção. O PDF pode ficar à direita ou à esquerda.
 - **Compila a cada salvamento.** O Ctrl+S salva todos os arquivos alterados e roda o `latexmk`. Os arquivos temporários (`.aux`, `.log`…) ficam fora do projeto, em `~/.cache/physicstex`, e na pasta vai só o PDF.
@@ -41,6 +119,7 @@ Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S*
 - **Abas como no Code OSS:** prévia em itálico, duplo clique fixa, botão do meio fecha, arrastar reordena.
 - **Autocompletar com Tab:** comandos (inclusive os seus `\newcommand`), ambientes com o `\end` automático, rótulos em `\ref`/`\eqref` (mostrando a fórmula), citações em `\cite` (com título e autor do `.bib`), arquivos e pacotes.
 - **Tela limpa, um botão por função:** a janela abre maximizada, com uma barra de título fina na cor do tema (arraste para mover, duplo clique para maximizar). Logo abaixo fica uma faixa horizontal de ícones (início, arquivos, problemas, projetos, compilar, configurações), longe da árvore de arquivos e das barras de rolagem. O botão redondo com a seta, antes do minimizar, mostra e oculta essa faixa. O tipo de física e o **∑ Comandos** só aparecem com um projeto aberto.
+- **Tutorial guiado pelo gato** na primeira vez: um projeto de exemplo (só para olhar), a tela apagada menos o botão explicado, e o gato falando num balão e apontando. Pode ser visto de novo em Configurações → Sobre.
 - **Tela inicial** com os projetos (capa do PDF de cada um), "continuar de onde parei", busca e atalhos (**Ctrl+Shift+H**).
 - **15 temas, cada um com a sua paleta de código:** Grafite, Lousa, Meia-noite, Nord, Dracula, Gruvbox, Catppuccin, Tokyo Night, Solarized e Rosé Pine (escuros), além de Claro, Papel, Catppuccin Latte, Gruvbox Claro e Solarized Claro. Também há modo "sistema".
 - **Tema personalizado:** escolha a cor de cada tipo de código (comandos, ambientes, matemática, rótulos, títulos, comentários, números, símbolos, chaves, texto e fundo) num seletor de cores em **quadrado**, **triângulo** ou **disco**, arrastando para variar o tom, com prévia ao vivo.
@@ -66,23 +145,21 @@ Editor de LaTeX para Linux com o PDF ao lado. Você escreve, salva com **Ctrl+S*
   Há também **20 fontes científicas** (Latin Modern, Libertinus, Times, Palatino, Charter, Garamond, STIX Two, Kp Fonts, Utopia…), o tipo de física e uma **pré-visualização** do resultado antes de criar. Cada projeto lembra as abas e onde você parou.
 - **Instala o que falta:** se não houver TeX Live, `latexmk`, SyncTeX ou `qpdf` (para salvar a revisão), o PhysicsTEX mostra o que falta e o comando exato, e só instala se você aceitar (a senha é pedida pelo próprio sistema).
 
-## Instalar
+## Telas
 
-```bash
-git clone https://github.com/JamesGuimaraesSantos/PhysicsTEX.git
-cd PhysicsTEX
-./instalar.sh
-```
+![A aba do PDF em duas páginas, com a barra de zoom e página no topo](docs/captura-pdf.png)
 
-O `instalar.sh` verifica as dependências, pergunta antes de instalar qualquer coisa e cria o atalho "PhysicsTEX" no menu de aplicativos e o comando `physicstex` no terminal (`physicstex ~/meu-projeto`). Para remover, use `./desinstalar.sh`.
+![O tutorial: o gato aponta para o botão que está explicando](docs/captura-tutorial.png)
 
-| Para | Pacotes |
-|---|---|
-| A janela | Python 3, PyGObject, GTK 4, WebKitGTK 6.0 |
-| Compilar | TeX Live com `latexmk` e `synctex` |
-| Capas dos projetos (opcional) | `pdftoppm` (poppler) |
+![Revisão: cópia fixa do PDF com caneta, marca-texto, texto e nota](docs/captura-revisao.png)
 
-O instalador conhece `pacman` (Arch), `apt` (Debian/Ubuntu), `dnf` (Fedora) e `zypper` (openSUSE). Até agora só foi testado no Arch Linux com GNOME.
+![Lado a lado, no tema Catppuccin Latte com o PDF em sépia](docs/captura-clara.png)
+
+![Tela inicial com os projetos](docs/captura-inicio.png)
+
+![Novo projeto: 12 modelos, 20 fontes e pré-visualização](docs/captura-novo-projeto.png)
+
+![Tema personalizado: a cor de cada tipo de código num seletor de cores](docs/captura-tema.png)
 
 ## Atalhos
 

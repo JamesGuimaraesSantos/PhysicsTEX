@@ -2,6 +2,7 @@
 import { icone, iconeArquivo, iconePasta, LOGO } from './icones.js';
 import { $, $$, el, esc, menu, haQuanto, avisar, nomeDe, pastaDe, debounce } from './ui.js';
 import { rpc } from './ponte.js';
+import { gatoFrente } from './gato.js';
 
 const casa = (c) => c.replace(/^\/home\/[^/]+/, '~');
 
@@ -66,6 +67,14 @@ function menuProjeto(app, p, e) {
   ]);
 }
 
+// "2 h 15 min dedicados ao projeto"
+function tempoDedicado(seg) {
+  const m = Math.floor((seg || 0) / 60), h = Math.floor(m / 60), r = m % 60;
+  if (m < 1) return 'menos de 1 min dedicado ao projeto';
+  const t = h ? `${h} h${r ? ` ${r} min` : ''}` : `${m} min`;
+  return `${t} ${m === 1 ? 'dedicado' : 'dedicados'} ao projeto`;
+}
+
 export function desenharInicio(app) {
   const ini = $('#inicio');
   const atual = app.projeto?.caminho;
@@ -82,7 +91,7 @@ export function desenharInicio(app) {
     ${destaque ? `<div class="ini-secao"><h3>Continuar</h3><span class="linha"></span></div>
     <button class="continuar" data-c="${esc(destaque.caminho)}"><div class="capa">${capa(destaque)}</div>
       <div class="info"><span class="rotulo">${destaque.caminho === atual ? 'Aberto agora' : 'Último projeto'}</span><span class="nome">${esc(destaque.nome)}</span>
-      <span class="quando">Aberto ${haQuanto(destaque.aberto_em)}</span>
+      <span class="quando">Aberto ${haQuanto(destaque.aberto_em)}; ${tempoDedicado(destaque.tempo)}</span>
       <span class="botao primario">${icone('compilar')}${destaque.caminho === atual ? 'Voltar a escrever' : 'Abrir'}</span></div></button>` : ''}
     <div class="ini-secao"><h3>Projetos${projetos.length ? ` (${projetos.length})` : ''}</h3><span class="linha"></span>
       ${projetos.length > 4 ? '<input class="ini-busca" placeholder="Buscar projeto…" spellcheck="false">' : ''}
@@ -98,9 +107,20 @@ export function desenharInicio(app) {
     <div class="ini-rodape">PhysicsTEX ${esc(app.versao || '')}</div>
   </div>`;
   const grade = $('.grade-projetos', ini);
+  // o tutorial é um "projeto padrão": aparece na primeira vez e, pedido nas configurações, por 10 minutos
+  clearTimeout(app._tTutorial);
+  if ((app.cfg.tutorial_ate || 0) > Date.now() / 1000) {
+    app._tTutorial = setTimeout(() => { if (app.inicioVisivel) desenharInicio(app); }, (app.cfg.tutorial_ate - Date.now() / 1000) * 1000 + 500);
+  }
   const desenharGrade = (filtro = '') => {
     grade.innerHTML = '';
     const f = filtro.toLowerCase();
+    if (app.tutorialVisivel() && !f) {
+      const t = el(`<button class="cartao-projeto cartao-tutorial" title="O gato de Schrödinger mostra o que cada botão faz"><span class="selo-atual">comece aqui</span>
+        <div class="capa">${gatoFrente()}</div><div class="info"><div class="nome">Tutorial</div><div class="quando">O gato mostra cada botão · 2 min</div></div></button>`);
+      t.onclick = () => app.iniciarTutorial();
+      grade.append(t);
+    }
     for (const p of projetos.filter((x) => !f || x.nome.toLowerCase().includes(f) || x.caminho.toLowerCase().includes(f))) {
       const c = el(`<button class="cartao-projeto" title="${esc(p.caminho)}">${p.caminho === atual ? '<span class="selo-atual">aberto</span>' : ''}
         <div class="capa">${capa(p)}</div><div class="info"><div class="nome">${esc(p.nome)}</div><div class="quando">${haQuanto(p.aberto_em)}</div></div></button>`);
