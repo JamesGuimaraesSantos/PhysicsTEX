@@ -205,23 +205,32 @@ export function desenharInicio(app) {
 const filtros = { erro: true, aviso: true, caixa: true };
 
 let ouvindoAgente = false;
-function resolverComAgente(app) {
-  const erros = (app.problemas || []).filter((p) => p.tipo === 'erro');
+// tipo 'erro': os erros da compilação (o PDF não atualiza); tipo 'aviso': só avisos (o PDF saiu, mas algo pode estar errado)
+function resolverComAgente(app, tipo = 'erro') {
+  const erros = (app.problemas || []).filter((p) => p.tipo === tipo);
   if (!erros.length) return;
   const est = app.estadoCompilacao || {};
+  const L = tipo === 'erro' ? 'E' : 'A';
   const linhas = erros.slice(0, 40).map((p, i) => [
-    `E${i + 1} · ${p.arquivo || '(sem arquivo)'}${p.linha ? `, linha ${p.linha}` : ''} — ${p.mensagem}`,
+    `${L}${i + 1} · ${p.arquivo || '(sem arquivo)'}${p.externo ? ' (arquivo de um pacote, fora do projeto)' : ''}${p.linha ? `, linha ${p.linha}` : ''} — ${p.mensagem}`,
     p.trecho ? `  Trecho: ${p.trecho.replace(' ⟨aqui⟩ ', ' ⟨aqui⟩ ')}` : '',
     p.detalhe && p.detalhe !== p.mensagem ? `  No registro: ${p.detalhe}` : '',
     p.dica ? `  Dica: ${p.dica}` : '',
   ].filter(Boolean).join('\n'));
-  const contexto = `[Erros da compilação no PhysicsTEX]
-A compilação de ${est.raiz || 'main.tex'}${est.motor ? ` (${est.motor})` : ''} terminou com ${erros.length} erro${erros.length > 1 ? 's' : ''}. Corrija no código para a compilação passar, mudando só o necessário. Se um erro vier de um pacote que falta no sistema (e não do código), não invente: diga qual pacote instalar. "⟨aqui⟩" marca onde o LaTeX parou.
+  const n = erros.length, motor = est.motor ? ` (${est.motor})` : '';
+  const contexto = tipo === 'erro' ? `[Erros da compilação no PhysicsTEX]
+A compilação de ${est.raiz || 'main.tex'}${motor} terminou com ${n} erro${n > 1 ? 's' : ''}. Corrija no código para a compilação passar, mudando só o necessário. Se um erro vier de um pacote que falta no sistema (e não do código), não invente: diga qual pacote instalar. "⟨aqui⟩" marca onde o LaTeX parou.
 
 ${linhas.join('\n\n')}
 
-No fim, diga em uma linha por erro o que fez (E1: …).`;
-  app.assistente.pedir({ pedido: `Resolver ${erros.length} erro${erros.length > 1 ? 's' : ''} da compilação`, contexto, chip: 'erros da compilação' });
+No fim, diga em uma linha por erro o que fez (E1: …).` : `[Avisos da compilação no PhysicsTEX]
+A compilação de ${est.raiz || 'main.tex'}${motor} deu certo (o PDF saiu), mas com ${n} aviso${n > 1 ? 's' : ''}. Veja cada um e corrija no código do projeto o que for do código, mudando só o necessário (opções de pacote no preâmbulo, rótulos, referências…). Avisos que vêm de arquivos de pacotes do sistema costumam ser resolvidos por uma opção no preâmbulo do projeto; nunca mexa fora da pasta do projeto. Se um aviso depender de uma decisão do autor ou do conteúdo que ainda vai ser escrito (por exemplo, bibliografia vazia porque ainda não há citações), não invente nada: não mude o código e explique em uma frase o que o aviso significa e o que fazer. Se faltar um programa ou pacote no sistema, diga qual instalar.
+
+${linhas.join('\n\n')}
+
+No fim, uma linha por aviso: "A1: corrigido — o que mudou" ou "A1: não mudei — o que significa e o que fazer".`;
+  app.assistente.pedir({ pedido: tipo === 'erro' ? `Resolver ${n} erro${n > 1 ? 's' : ''} da compilação` : `Resolver ${n} aviso${n > 1 ? 's' : ''} da compilação`,
+    contexto, chip: tipo === 'erro' ? 'erros da compilação' : 'avisos da compilação' });
 }
 
 export function desenharProblemas(app) {
@@ -253,11 +262,16 @@ export function desenharProblemas(app) {
   saida.onclick = () => app.abrirRegistro();
   chips.append(saida);
   corpo.append(chips);
-  // os erros vão para o agente de IA, com o arquivo, a linha, o trecho e a dica de cada um; embaixo, a troca de agente
-  if (n.erro && app.projeto && !app.projeto.somenteLeitura) {
+  // os erros (ou, sem erros, os avisos) vão para o agente de IA, com o arquivo, a linha, o trecho e a dica de cada um;
+  // embaixo, a troca de agente
+  const qual = n.erro ? 'erro' : n.aviso ? 'aviso' : null;
+  if (qual && app.projeto && !app.projeto.somenteLeitura) {
     const a = AGENTES[app.assistente.agente];
-    const bt = el(`<button class="botao prob-claude" title="O ${a.nome} lê os erros, corrige o código e o PhysicsTEX compila de novo (as mudanças aparecem em verde, com Aceitar e Recusar)">${icone(a.icone)}Resolver com o ${a.nome}</button>`);
-    bt.onclick = () => resolverComAgente(app);
+    const dica = qual === 'erro'
+      ? `O ${a.nome} lê os erros, corrige o código e o PhysicsTEX compila de novo (as mudanças aparecem em verde, com Aceitar e Recusar)`
+      : `O ${a.nome} lê os avisos: corrige o que for do código (com Aceitar e Recusar) e explica os que dependem de você`;
+    const bt = el(`<button class="botao prob-claude" title="${esc(dica)}">${icone(a.icone)}${qual === 'erro' ? 'Resolver' : 'Resolver os avisos'} com o ${a.nome}</button>`);
+    bt.onclick = () => resolverComAgente(app, qual);
     corpo.append(bt);
     const sel = seletorAgente(app, { rotulo: '' });
     sel.title = 'Trocar de agente de IA';
