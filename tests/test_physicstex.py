@@ -654,6 +654,36 @@ class TesteConexao(unittest.TestCase):
         self.assertIn('pergunta config_token', registro)
         self.assertNotIn('access_token', registro)                     # o token nunca vai para o registro
 
+    def test_onedrive_tenta_as_unidades(self):
+        # como na conta dele (2026-11-27): a primeira unidade da lista não abre ("ObjectHandle is Invalid")
+        os.environ.update(FALSO_ONEDRIVE='1', FALSO_UNIDADES='b!ruim1|Pacotes (personal),b!boa|OneDrive (personal),b!ruim2|ODCMetadataArchive (personal)',
+                          FALSO_UNIDADES_OK='b!boa')
+        try:
+            ev, _ = self._conectar('onedrive')
+            self.assertEqual(ev[-1]['passo'], 'ok', ev)
+            self.assertIn('physicstex-onedrive', self._remotos())
+            registro = (self.tmp / 'conexoes.log').read_text()
+            self.assertIn('unidades: OneDrive (personal) [b!boa…]', registro)          # a principal vai primeiro
+            self.assertNotIn('não abriu', registro)
+            # nenhuma abre, menos a última: tenta uma por uma e conecta na que abre
+            nuvem.desconectar('physicstex-onedrive')
+            os.environ.update(FALSO_UNIDADES='b!a|Arquivos (business),b!b|Outra (business),b!c|Minha (business)', FALSO_UNIDADES_OK='b!b')
+            ev, _ = self._conectar('onedrive')
+            self.assertEqual(ev[-1]['passo'], 'ok', ev)
+            registro = (self.tmp / 'conexoes.log').read_text()
+            self.assertEqual(registro.count('não abriu'), 2)
+            # nenhuma abre: o erro diz quais foram tentadas e é explicado
+            nuvem.desconectar('physicstex-onedrive')
+            os.environ['FALSO_UNIDADES_OK'] = ''
+            ev, _ = self._conectar('onedrive')
+            self.assertEqual(ev[-1]['passo'], 'erro')
+            self.assertIn('a unidade do OneDrive não abriu', ev[-1]['texto'])
+            self.assertIn('nenhuma das 3 unidades', ev[-1]['texto'])
+            self.assertNotIn('physicstex-onedrive', self._remotos())
+        finally:
+            for k in ('FALSO_ONEDRIVE', 'FALSO_UNIDADES', 'FALSO_UNIDADES_OK'):
+                os.environ.pop(k, None)
+
     def test_explicar(self):
         e = nuvem.explicar_conexao
         self.assertIn('aprovação do administrador', e('A autorização não terminou: AADSTS65001: The user or administrator has not consented'))

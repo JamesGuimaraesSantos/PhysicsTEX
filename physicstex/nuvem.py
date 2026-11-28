@@ -607,15 +607,27 @@ class Conexao:
         nome = SERVICOS[tipo]['remoto']
         _rodar(['rclone', 'config', 'delete', nome], timeout=30)           # sobra de uma conexão anterior que não terminou
         extra = list(SERVICOS[tipo]['args']) + (['client_id=' + client_id, 'client_secret=' + client_secret] if client_id else [])
+        unidades, estado_unidade, tentadas = None, None, []      # OneDrive: as unidades ainda por tentar
         try:
             r = self._config(['config', 'create', nome, tipo] + extra)
-            for _ in range(20):                                             # as perguntas do rclone, uma por vez
+            for _ in range(40):                                             # as perguntas do rclone, uma por vez
                 estado, op = r.get('State') or '', r.get('Option') or {}
                 if r.get('Error'):
-                    raise RuntimeError('O rclone respondeu: ' + r['Error'][:1500])
+                    if unidades:                                           # a unidade escolhida não abriu: a próxima
+                        self._log('a unidade %s não abriu: %s' % (tentadas[-1], r['Error'][:300]))
+                        valor, rotulo = unidades.pop(0)
+                        tentadas.append('%s [%s…]' % (rotulo, valor[:6]))
+                        r = self._config(['config', 'update', nome, '--continue', '--state', estado_unidade, '--result', valor])
+                        continue
+                    erro = r['Error']
+                    if len(tentadas) > 1:
+                        erro = 'nenhuma das %d unidades do OneDrive abriu (%s). Último erro: %s' % (len(tentadas), ', '.join(tentadas), erro)
+                    raise RuntimeError('O rclone respondeu: ' + erro[:1500])
                 if not estado:
                     return
                 nome_op = op.get('Name')
+                if nome_op != 'config_driveid':
+                    unidades = None                                        # a unidade abriu (ou não era pergunta de unidade)
                 self._log('pergunta %s (estado %s)' % (nome_op, estado))
                 if nome_op == 'config_shared_client_id':
                     resposta = 'true'            # o ID compartilhado do rclone (o aviso de que ele vai acabar aparece na tela)
@@ -623,6 +635,14 @@ class Conexao:
                     resposta = 'false'           # o PhysicsTEX roda o "rclone authorize" ele mesmo
                 elif nome_op == 'config_token':
                     resposta = self._autorizar(op.get('Help') or '', tipo)
+                elif nome_op == 'config_driveid':
+                    unidades = ordenar_unidades(op.get('Examples') or [])
+                    self._log('unidades: ' + '; '.join('%s [%s…]' % (h, v[:6]) for v, h in unidades))
+                    if not unidades:
+                        raise RuntimeError('O OneDrive não mostrou nenhuma unidade.')
+                    estado_unidade = estado
+                    resposta, rotulo = unidades.pop(0)
+                    tentadas = ['%s [%s…]' % (rotulo, resposta[:6])]
                 else:                            # o resto (unidade do OneDrive, Shared Drive…) fica no padrão
                     exemplos = op.get('Examples') or []
                     resposta = op.get('DefaultStr') or (exemplos[0].get('Value') if exemplos else '') or ''
@@ -671,6 +691,23 @@ class Conexao:
         return token.group(1).strip()
 
 
+def ordenar_unidades(exemplos):
+    """As unidades que o OneDrive lista ([(id, 'Nome (tipo)')]) na ordem de tentar: a que se chama "OneDrive" (a principal
+    da conta), depois a última da lista (o rclone acrescenta no fim a de /me/drive quando /me/drives não a traz), depois
+    as outras; as internas do serviço (arquivo de metadados, pacotes) por último."""
+    lista = [(str(e.get('Value') or ''), str(e.get('Help') or '')) for e in exemplos if e.get('Value')]
+    if not lista:
+        return []
+    internas = re.compile(r'metadata|archive|bundle|vault|cofre', re.I)
+    ordem = [x for x in lista if re.match(r'\s*OneDrive\b', x[1], re.I)] + [lista[-1]] + lista
+    vistos, saida = set(), []
+    for x in ordem:
+        if x[0] not in vistos:
+            vistos.add(x[0])
+            saida.append(x)
+    return [x for x in saida if not internas.search(x[1])] + [x for x in saida if internas.search(x[1])]
+
+
 def explicar_conexao(texto):
     """O erro de uma conexão em português, para os casos conhecidos (o texto original vai junto, entre parênteses)."""
     t = str(texto)
@@ -679,6 +716,9 @@ def explicar_conexao(texto):
                'o rclone. Tente com uma conta pessoal da Microsoft ou peça ao suporte de TI para aprovar o app “rclone”.')
     elif re.search(r'access_denied|declined|user_cancel|cancell?ed by (the )?user', t, re.I):
         msg = 'A autorização foi recusada na página do serviço. Se foi sem querer, tente de novo e clique em Aceitar/Permitir.'
+    elif re.search(r'nenhuma das \d+ unidades|Failed to query root for drive|ObjectHandle is Invalid', t, re.I):
+        msg = ('Você entrou na conta, mas a unidade do OneDrive não abriu. Se a conta for de uma instituição, o OneDrive '
+               'dela pode precisar ser aberto uma vez pelo navegador antes; depois, tente de novo.')
     elif re.search(r'query available drives|drive ID manually', t, re.I):
         msg = ('Você entrou na conta, mas o OneDrive não mostrou nenhuma unidade (acontece em contas de instituição em que o '
                'OneDrive ainda não foi aberto). Abra o OneDrive uma vez pelo navegador e tente de novo.')
