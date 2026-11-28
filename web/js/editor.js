@@ -210,7 +210,6 @@ export class Editor {
       { key: 'ArrowUp', run: CM.moveCompletionSelection(false) },
       { key: 'PageDown', run: CM.moveCompletionSelection(true, 'page') },
       { key: 'PageUp', run: CM.moveCompletionSelection(false, 'page') },
-      { key: 'Enter', run: (v) => (this.cfg.enter_aceita ? CM.acceptCompletion(v) : false) },
       { key: 'Mod-/', run: CM.toggleComment },
       { key: 'Mod-d', run: CM.selectNextOccurrence, preventDefault: true },
       { key: 'Mod-Alt-j', run: () => { this.app.sincronizarParaPdf(); return true; } },
@@ -270,13 +269,12 @@ export class Editor {
   }
 
   _dobras() {
-    if (this.cfg?.mostrar_dobras === false) return [];
     return CM.foldGutter({ markerDOM: (aberto) => { const s = document.createElement('span'); s.textContent = aberto ? '⌄' : '›'; return s; } });
   }
 
   _completar() {
     return CM.autocompletion({
-      override: [fonteLatex], activateOnTyping: this.cfg?.autocompletar !== false, defaultKeymap: false,
+      override: [fonteLatex], activateOnTyping: true, defaultKeymap: false,
       maxRenderedOptions: 60, icons: true, closeOnBlur: true, selectOnOpen: true,
     });
   }
@@ -302,7 +300,6 @@ export class Editor {
     }
     if (this.atual && this.docs.get(this.atual)) this.docs.get(this.atual).estado = this.view.state;
     const r = document.documentElement.style;
-    r.setProperty('--fonte-editor', `'${this.cfg.fonte_editor || 'JetBrains Mono'}'`);
     r.setProperty('--fonte-tamanho', (this.cfg.tamanho_fonte || 14) + 'px');
     r.setProperty('--altura-linha', this.cfg.altura_linha || 1.6);
     r.setProperty('--largura-texto', (this.cfg.largura_texto || 0) + 'ch');

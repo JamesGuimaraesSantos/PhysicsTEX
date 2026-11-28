@@ -82,8 +82,12 @@ class App {
     else if (ini.abrir) await this.abrirProjeto(ini.abrir.projeto, ini.abrir.arquivo, { silencioso: true });
     if (!this.projeto && !this.leitura) { this.mostrarPainel('arquivos', false); this.mostrarInicio(true); }
     document.body.classList.add('pronto');
-    if (ini.dependencias?.falta_obrigatorio) setTimeout(() => config.avisoDependencias(this, ini.dependencias), 400);
-    else if ((ini.cfg.projetos || []).length && this.cfg.novidades_vistas !== this.versao) setTimeout(() => config.novidades(this), 700);
+    // na primeira vez, o nome; depois, o que falta instalar (ou as novidades da versão)
+    setTimeout(async () => {
+      if (!this.cfg.nome_confirmado && !location.hash) await config.perguntarNome(this);
+      if (ini.dependencias?.falta_obrigatorio) config.avisoDependencias(this, ini.dependencias);
+      else if ((ini.cfg.projetos || []).length && this.cfg.novidades_vistas !== this.versao) config.novidades(this);
+    }, 400);
     rpc('pacotes').then(definirPacotes).catch(() => {});
     setInterval(() => this._tempoTick(), 10000);
     window.dispatchEvent(new Event('ptex-pronta'));

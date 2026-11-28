@@ -19,14 +19,11 @@ PADRAO = {
     'tema_modo': 'escuro',            # escuro | claro | sistema
     'tema_escuro': 'grafite',
     'tema_claro': 'papel',
-    'fonte_editor': 'JetBrains Mono',
     'tamanho_fonte': 14,
     'altura_linha': 1.6,
     'quebra_linha': True,
     'numeros_linha': True,
     'recuo': 4,
-    'autocompletar': True,
-    'enter_aceita': False,
     'compilar_ao_salvar': True,
     'compilar_ao_abrir': True,
     'motor': 'auto',
@@ -48,7 +45,6 @@ PADRAO = {
     'chaves_coloridas': True,
     'cursor': 'linha',                # linha | bloco | sublinhado
     'cursor_pisca': True,
-    'mostrar_dobras': True,
     'largura_texto': 0,               # 0 = sem limite; senão, colunas
     'pdf_cor': 'normal',              # normal | escuro | sepia
     'pdf_barra': 'sempre',            # sempre (fixa no topo do PDF) | mouse (aparece no topo ao passar o mouse) | nunca
@@ -79,6 +75,7 @@ PADRAO = {
     'assistente_compilar': True,       # compila depois que o agente edita
     'assistente_internet': False,      # deixa o agente pesquisar na internet
     'autor': '',
+    'nome_confirmado': False,          # na primeira vez, o app pergunta o nome (saudação e autor dos projetos novos)
     'projetos': [],
     'leituras': [],                    # PDFs lidos no modo leitura: [{'chave', 'nome', 'aberto_em'}]
     'leitura_painel': 0.4,             # modo leitura: largura do painel do agente (fração da área)
@@ -222,6 +219,11 @@ class Nucleo:
         if cfg.get('pdf_escuro') and cfg.get('pdf_cor', 'normal') == 'normal':   # opção da 1.0
             cfg['pdf_cor'] = 'escuro'
             cfg['pdf_escuro'] = False
+        # opções que deixaram de existir (fonte do editor, setas de dobrar e sugestões agora são fixas; só o Tab aceita)
+        for k in ('fonte_editor', 'autocompletar', 'enter_aceita', 'mostrar_dobras'):
+            cfg.pop(k, None)
+        if salvo and 'nome_confirmado' not in salvo and salvo.get('autor'):
+            cfg['nome_confirmado'] = True      # quem já usava antes da pergunta não é perguntado
         if not cfg.get('autor'):
             try:
                 cfg['autor'] = subprocess.run(['git', 'config', '--global', 'user.name'], capture_output=True,
@@ -342,19 +344,6 @@ class Nucleo:
         return comandos.detectar_tipo(self.projeto.name, amostra)
 
     # ------------------------------------------------------------------ modelos e prévias
-    def rpc_fontes_mono(self):
-        """Fontes monoespaçadas instaladas (para escolher a do editor); a JetBrains Mono vem com o PhysicsTEX."""
-        nomes = []
-        try:
-            r = subprocess.run(['fc-list', ':spacing=mono', 'family'], capture_output=True, text=True, timeout=10)
-            for linha in r.stdout.splitlines():
-                nome = linha.split(',')[0].strip()
-                if nome and not re.search(r'emoji|symbol|dingbat|math', nome, re.I) and nome not in nomes:
-                    nomes.append(nome)
-        except (OSError, subprocess.SubprocessError):
-            pass
-        return ['JetBrains Mono'] + sorted((n for n in nomes if n != 'JetBrains Mono'), key=str.casefold)[:15] + ['monospace']
-
     def rpc_fontes(self):
         d = self.rpc_dependencias()
         instalados = {i['id']: i['ok'] for i in d['itens']}

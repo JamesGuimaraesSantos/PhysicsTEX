@@ -71,8 +71,19 @@ export class SeletorCor {
       const k = alvo.width / r.width;
       const ponto = (ev, inicio) => fn((ev.clientX - r.left) * k, (ev.clientY - r.top) * k, inicio);
       ponto(e, true);
-      const mover = (ev) => ponto(ev, false);
-      const soltar = () => { alvo.removeEventListener('pointermove', mover); alvo.removeEventListener('pointerup', soltar); this._zona = null; };
+      // arrastando rápido chegam vários movimentos por quadro: desenha uma vez por quadro, com o último (desenhar a cada
+      // movimento deixava rastros na tela no WebKitGTK)
+      let ultimo = null, quadro = 0;
+      const mover = (ev) => {
+        ultimo = ev;
+        if (!quadro) quadro = requestAnimationFrame(() => { quadro = 0; if (ultimo) ponto(ultimo, false); ultimo = null; });
+      };
+      const soltar = (ev) => {
+        alvo.removeEventListener('pointermove', mover); alvo.removeEventListener('pointerup', soltar);
+        cancelAnimationFrame(quadro); quadro = 0;
+        if (ev?.clientX != null) ponto(ev, false);        // termina exatamente onde o mouse soltou
+        this._zona = null;
+      };
       alvo.addEventListener('pointermove', mover);
       alvo.addEventListener('pointerup', soltar);
     });
@@ -139,6 +150,11 @@ export class SeletorCor {
   }
 
   _quadrado(ctx) {
+    // os cantos arredondados são desenhados aqui (recortar o canvas com border-radius no CSS piscava ao arrastar)
+    ctx.save();
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(0, 0, TAM, TAM, 10); else ctx.rect(0, 0, TAM, TAM);
+    ctx.clip();
     ctx.fillStyle = rgbHex(...hueRgb(this.h));
     ctx.fillRect(0, 0, TAM, TAM);
     let g = ctx.createLinearGradient(0, 0, TAM, 0);
@@ -147,6 +163,7 @@ export class SeletorCor {
     g = ctx.createLinearGradient(0, 0, 0, TAM);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000');
     ctx.fillStyle = g; ctx.fillRect(0, 0, TAM, TAM);
+    ctx.restore();
     this._alca(ctx, this.s * TAM, (1 - this.v) * TAM);
   }
 
@@ -254,15 +271,15 @@ function normalizarCor(c) {
   return '#888888';
 }
 
-const AMOSTRA = (c) => `<div class="tema-amostra" style="background:${c['--fundo']};color:${c['--sx-texto']}">
-<div><span style="color:${c['--sx-comentario']};font-style:italic">% Notas de Mecânica Quântica</span></div>
-<div><span style="color:${c['--sx-comando']}">\\section</span><span style="color:${c['--sx-colchete']}">{</span><span style="color:${c['--sx-secao']};font-weight:700">Oscilador harmônico</span><span style="color:${c['--sx-colchete']}">}</span></div>
+const AMOSTRA = `<div class="tema-amostra" style="background:var(--fundo);color:var(--sx-texto)">
+<div><span style="color:var(--sx-comentario);font-style:italic">% Notas de Mecânica Quântica</span></div>
+<div><span style="color:var(--sx-comando)">\\section</span><span style="color:var(--sx-colchete)">{</span><span style="color:var(--sx-secao);font-weight:700">Oscilador harmônico</span><span style="color:var(--sx-colchete)">}</span></div>
 <div>O hamiltoniano do oscilador é</div>
-<div><span style="color:${c['--sx-comando']}">\\begin</span><span style="color:${c['--sx-colchete']}">{</span><span style="color:${c['--sx-ambiente']}">equation</span><span style="color:${c['--sx-colchete']}">}</span></div>
-<div>&nbsp;&nbsp;&nbsp;&nbsp;<b style="color:${c['--sx-matematica']}">\\hat</b><span style="color:${c['--sx-colchete']}">{</span><span style="color:${c['--sx-matematica']}">H</span><span style="color:${c['--sx-colchete']}">}</span><span style="color:${c['--sx-matematica']}"> = </span><b style="color:${c['--sx-matematica']}">\\frac</b><span style="color:${c['--sx-colchete']}">{</span><span style="color:${c['--sx-matematica']}">p</span><span style="color:${c['--sx-especial']}">^</span><span style="color:${c['--sx-numero']}">2</span><span style="color:${c['--sx-colchete']}">}{</span><span style="color:${c['--sx-numero']}">2</span><span style="color:${c['--sx-matematica']}">m</span><span style="color:${c['--sx-colchete']}">}</span></div>
-<div>&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:${c['--sx-comando']}">\\label</span><span style="color:${c['--sx-colchete']}">{</span><span style="color:${c['--sx-chave']}">eq:oscilador</span><span style="color:${c['--sx-colchete']}">}</span></div>
-<div><span style="color:${c['--sx-comando']}">\\end</span><span style="color:${c['--sx-colchete']}">{</span><span style="color:${c['--sx-ambiente']}">equation</span><span style="color:${c['--sx-colchete']}">}</span></div>
-<div>com energias <span style="color:${c['--sx-especial']}">$</span><span style="color:${c['--sx-matematica']}">E</span><span style="color:${c['--sx-especial']}">_</span><span style="color:${c['--sx-matematica']}">n = </span><b style="color:${c['--sx-matematica']}">\\hbar\\omega</b><span style="color:${c['--sx-matematica']}">(n + </span><span style="color:${c['--sx-numero']}">1/2</span><span style="color:${c['--sx-matematica']}">)</span><span style="color:${c['--sx-especial']}">$</span>, veja <span style="color:${c['--sx-comando']}">\\eqref</span><span style="color:${c['--sx-colchete']}">{</span><span style="color:${c['--sx-chave']}">eq:oscilador</span><span style="color:${c['--sx-colchete']}">}</span>.</div>
+<div><span style="color:var(--sx-comando)">\\begin</span><span style="color:var(--sx-colchete)">{</span><span style="color:var(--sx-ambiente)">equation</span><span style="color:var(--sx-colchete)">}</span></div>
+<div>&nbsp;&nbsp;&nbsp;&nbsp;<b style="color:var(--sx-matematica)">\\hat</b><span style="color:var(--sx-colchete)">{</span><span style="color:var(--sx-matematica)">H</span><span style="color:var(--sx-colchete)">}</span><span style="color:var(--sx-matematica)"> = </span><b style="color:var(--sx-matematica)">\\frac</b><span style="color:var(--sx-colchete)">{</span><span style="color:var(--sx-matematica)">p</span><span style="color:var(--sx-especial)">^</span><span style="color:var(--sx-numero)">2</span><span style="color:var(--sx-colchete)">}{</span><span style="color:var(--sx-numero)">2</span><span style="color:var(--sx-matematica)">m</span><span style="color:var(--sx-colchete)">}</span></div>
+<div>&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:var(--sx-comando)">\\label</span><span style="color:var(--sx-colchete)">{</span><span style="color:var(--sx-chave)">eq:oscilador</span><span style="color:var(--sx-colchete)">}</span></div>
+<div><span style="color:var(--sx-comando)">\\end</span><span style="color:var(--sx-colchete)">{</span><span style="color:var(--sx-ambiente)">equation</span><span style="color:var(--sx-colchete)">}</span></div>
+<div>com energias <span style="color:var(--sx-especial)">$</span><span style="color:var(--sx-matematica)">E</span><span style="color:var(--sx-especial)">_</span><span style="color:var(--sx-matematica)">n = </span><b style="color:var(--sx-matematica)">\\hbar\\omega</b><span style="color:var(--sx-matematica)">(n + </span><span style="color:var(--sx-numero)">1/2</span><span style="color:var(--sx-matematica)">)</span><span style="color:var(--sx-especial)">$</span>, veja <span style="color:var(--sx-comando)">\\eqref</span><span style="color:var(--sx-colchete)">{</span><span style="color:var(--sx-chave)">eq:oscilador</span><span style="color:var(--sx-colchete)">}</span>.</div>
 </div>`;
 
 // próximo nome livre: "Visual personalizado #N"
@@ -297,7 +314,13 @@ export async function editarTemaPersonalizado(app, TEMAS, id = null) {
       <div class="tema-previa"></div>
     </div>
   </div>`);
-  const seletor = new SeletorCor((cor) => { cores[papel] = cor; desenharPapeis(); desenharPrevia(); });
+  // ao arrastar no seletor, muda só a amostra do item escolhido e as cores da prévia
+  const seletor = new SeletorCor((cor) => {
+    cores[papel] = cor;
+    const b = $('.tema-papel.ativo', corpo);
+    if (b) { $('.amostra', b).style.background = cor; $('code', b).textContent = cor; }
+    desenharPrevia();
+  });
   $('.tema-seletor', corpo).append(seletor.el);
   const desenharPapeis = () => {
     const l = $('.tema-papeis', corpo);
@@ -310,7 +333,12 @@ export async function editarTemaPersonalizado(app, TEMAS, id = null) {
     const pp = PAPEIS.find(([v]) => v === papel);
     $('.tema-escolhendo', corpo).innerHTML = `Cor de <b>${esc(pp[1])}</b>`;
   };
-  const desenharPrevia = () => { $('.tema-previa', corpo).innerHTML = AMOSTRA(cores); };
+  const desenharPrevia = () => {
+    const caixa = $('.tema-previa', corpo);
+    if (!caixa.firstElementChild) caixa.innerHTML = AMOSTRA;
+    const a = caixa.firstElementChild;
+    for (const [k, v] of Object.entries(cores)) a.style.setProperty(k, v);
+  };
   $('#te-base', corpo).onchange = (e) => { base = e.target.value; cores = coresDoTema(base); seletor.definir(cores[papel]); desenharPapeis(); desenharPrevia(); };
   desenharPapeis(); desenharPrevia(); seletor.definir(cores[papel]);
 

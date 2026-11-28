@@ -70,13 +70,13 @@ function passos(app) {
     { alvo: '#assistente', antes: projeto({ agentes: true }), marcar: [['Claude', '#as-agente']],
       texto: 'Este é o painel dos agentes de IA (Ctrl+K): Claude, Antigravity (Gemini) ou Codex. Peça mudanças nos seus arquivos, como corrigir um parágrafo ou montar uma tabela, e aceite ou recuse cada trecho. Cada um usa o programa dele neste computador, com a sua conta.' },
     // ---------------------------------------------------------------- os painéis da barra de ícones
-    { alvo: '#painel', antes: projeto({ painel: 'arquivos' }), marcar: [['árvore de arquivos', '[data-painel=arquivos]']],
+    { alvo: '#painel', junto: '[data-painel=arquivos]', antes: projeto({ painel: 'arquivos' }), marcar: [['árvore de arquivos', '[data-painel=arquivos]']],
       texto: 'Na barra de ícones, a árvore de arquivos: cada tipo tem o seu ícone. Um clique abre, duplo clique fixa a aba, botão direito mostra mais opções. Ctrl+B mostra e esconde.' },
-    { alvo: '#painel', antes: projeto({ painel: 'estrutura' }), marcar: [['estrutura', '[data-painel=estrutura]']],
+    { alvo: '#painel', junto: '[data-painel=estrutura]', antes: projeto({ painel: 'estrutura' }), marcar: [['estrutura', '[data-painel=estrutura]']],
       texto: 'A estrutura do documento: capítulos, seções, figuras e equações, na ordem do PDF. Um clique leva até o lugar no código.' },
-    { alvo: '#painel', antes: projeto({ painel: 'problemas' }), marcar: [['Problemas', '[data-painel=problemas]']],
+    { alvo: '#painel', junto: '[data-painel=problemas]', antes: projeto({ painel: 'problemas' }), marcar: [['Problemas', '[data-painel=problemas]']],
       texto: 'Problemas: os erros e avisos da compilação, explicados em português, com o arquivo e a linha. Se faltar um pacote, ele oferece instalar; e um botão pede a solução a um agente de IA.' },
-    { alvo: '#painel', antes: projeto({ painel: 'projetos' }), marcar: [['Projetos', '[data-painel=projetos]']],
+    { alvo: '#painel', junto: '[data-painel=projetos]', antes: projeto({ painel: 'projetos' }), marcar: [['Projetos', '[data-painel=projetos]']],
       texto: 'Projetos: troque de projeto sem voltar à tela inicial, crie um novo ou adicione os que já existem.' },
     { alvo: '#trilho', antes: projeto({ aberto: false }),
       marcar: [['tela inicial', '#bt-inicio'], ['compilar', '#bt-compilar'], ['configurações', '#bt-config']],
@@ -193,8 +193,15 @@ export class Tutorial {
     if (!p.alvo) return null;
     const a = document.querySelector(p.alvo);
     if (!a) return null;
-    const r = a.getBoundingClientRect();
-    return r.width && r.height ? r : null;
+    let r = a.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    // `junto`: o destaque abrange também o botão de onde aquilo vem (o ícone do painel, na barra de cima)
+    const j = p.junto && document.querySelector(p.junto)?.getBoundingClientRect();
+    if (j?.width) {
+      const left = Math.min(r.left, j.left), top = Math.min(r.top, j.top), right = Math.max(r.right, j.right), bottom = Math.max(r.bottom, j.bottom);
+      r = { left, top, right, bottom, width: right - left, height: bottom - top };
+    }
+    return r;
   }
 
   _posicionar(animar) {

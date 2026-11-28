@@ -30,8 +30,11 @@ const destruir = (doc) => { try { (doc.loadingTask || doc).destroy(); } catch (e
 const LIGADURAS = { 'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl', 'ﬅ': 'st', 'ﬆ': 'st' };
 const limparCopia = (t) => t.replace(/[ﬀ-ﬆ]/g, (c) => LIGADURAS[c] || c).replace(/\u00ad/g, '').replace(/\0/g, '')
   .replace(/(\p{Ll})-\n(\p{Ll})/gu, '$1$2');
-const MARGEM = 18, ESPACO = 14, MAX_PIXELS = 24e6;
-const ORCAMENTO = 60e6;     // pixels guardados em páginas fora da tela (≈ 240 MB); além disso, as mais longe são liberadas
+const MARGEM = 18, ESPACO = 14, MAX_PIXELS = 16e6;
+const ORCAMENTO = 24e6;     // pixels guardados em páginas fora da tela (≈ 96 MB); além disso, as mais longe são liberadas
+const PERTO = 4;            // páginas guardadas de cada lado da atual (dentro do orçamento)
+// um desenho descartado devolve a memória na hora (o WebKit só a devolveria quando o coletor de lixo passasse)
+const soltar = (c) => { if (c) { c.width = 0; c.height = 0; c.remove(); } };
 
 export class Visor {
   constructor(app) {
@@ -138,7 +141,7 @@ export class Visor {
   limpar(raiz = null) {
     if (this.doc) destruir(this.doc);
     this.doc = null;
-    this.paginas.forEach((p) => p.div.remove());
+    this.paginas.forEach((p) => { p.tarefa?.cancel(); soltar(p.canvas); p.div.remove(); });
     this.paginas = [];
     this.raiz = raiz;
     this.versao = 0;
@@ -226,16 +229,22 @@ export class Visor {
     const vis = this._visiveis();
     const set = new Set(vis);
     vis.forEach((i) => this._renderizar(i));
-    // libera desenhos distantes (economia de memória em documentos longos): mais de 8 páginas longe, ou além do
-    // orçamento de pixels (com zoom alto cada página pesa dezenas de MB), começando pelas mais distantes
+    // Memória em documentos longos (um livro escaneado tem uma imagem de ~70 MB por página):
+    // 1) o desenho de uma página que já saiu de perto da tela é cancelado (rolando rápido, eles se acumulavam);
+    // 2) os desenhos distantes são liberados: mais de PERTO páginas longe, ou além do orçamento de pixels, começando
+    //    pelos mais distantes.
     const atual = this.paginaAtual();
+    this.paginas.forEach((p, i) => {
+      if (p.tarefa && !set.has(i) && Math.abs(i - atual) > 1) { p.tarefa.cancel(); p.tarefa = null; }
+    });
     const fora = this.paginas.map((p, i) => [p, i]).filter(([p, i]) => p.canvas && !set.has(i)).sort((a, b) => Math.abs(a[1] - atual) - Math.abs(b[1] - atual));
     let soma = 0;
     for (const [p, i] of fora) {
       soma += p.canvas.width * p.canvas.height;
-      if (Math.abs(i - atual) <= 8 && soma <= ORCAMENTO) continue;
-      p.canvas.remove(); p.canvas = null; p.escala = 0;
+      if (Math.abs(i - atual) <= PERTO && soma <= ORCAMENTO) continue;
+      soltar(p.canvas); p.canvas = null; p.escala = 0;
       p.div.querySelector('.textLayer')?.remove(); p.div.querySelector('.pdf-links')?.remove(); p.camadas = null;
+      p.pag?.cleanup();
     }
   }
 
@@ -266,11 +275,15 @@ export class Visor {
       await tarefa.promise;
     } catch (e) {
       if (p.tarefa === tarefa) p.tarefa = null;
+      soltar(canvas);
       return;
     }
     if (p.tarefa === tarefa) p.tarefa = null;
-    if (this.paginas[i] !== p || versao !== this.versao) return;
-    if (p.canvas) p.canvas.replaceWith(canvas); else p.div.prepend(canvas);
+    // o desenho pronto basta: as imagens decodificadas da página (dezenas de MB num PDF escaneado) são soltas na hora;
+    // um novo zoom decodifica de novo
+    if (!p.tarefa) p.pag.cleanup();
+    if (this.paginas[i] !== p || versao !== this.versao) { soltar(canvas); return; }
+    if (p.canvas) { const velho = p.canvas; velho.replaceWith(canvas); soltar(velho); } else p.div.prepend(canvas);
     p.canvas = canvas; p.escala = escala; p.versao = versao;
   }
 
@@ -495,7 +508,7 @@ export class Visor {
       try { perdido = p.canvas.getContext('2d', { alpha: false })?.getImageData(0, 0, 1, 1).data[3] === 0; } catch (e) { perdido = true; }
       if (perdido) {
         console.warn(`PhysicsTEX: o desenho da página ${i + 1} se perdeu; desenhando de novo`);
-        p.canvas.remove(); p.canvas = null; p.escala = 0;
+        soltar(p.canvas); p.canvas = null; p.escala = 0;
       }
     }
     this._renderizarVisiveis();

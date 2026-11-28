@@ -49,16 +49,16 @@ function previaPersonalizado(pers) {
   return `<div class="previa" style="background:${c['--fundo'] || t[2]}">
     <div class="t-trilho" style="background:${t[0]}"></div><div class="t-painel" style="background:${t[1]}"></div>
     <div class="t-cod"><i style="width:70%;background:${c['--sx-comando']}"></i><i style="width:45%;background:${c['--sx-ambiente']}"></i><i style="width:80%;background:${c['--sx-matematica']};opacity:.8"></i><i style="width:55%;background:${c['--sx-comando']};opacity:.7"></i><i style="width:35%;background:${c['--sx-comentario']};opacity:.8"></i></div>
-    <div class="t-pdf" style="background:${t[6]}"><div></div></div></div>`;
+    </div>`;
 }
 
 function previaTema(id) {
   const t = TEMAS[id];
-  const [trilho, painel, fundo, a, b, c, pdf] = t.cores;
+  const [trilho, painel, fundo, a, b, c] = t.cores;
   return `<div class="previa" style="background:${fundo}">
     <div class="t-trilho" style="background:${trilho}"></div><div class="t-painel" style="background:${painel}"></div>
     <div class="t-cod"><i style="width:70%;background:${a}"></i><i style="width:45%;background:${b}"></i><i style="width:80%;background:${c};opacity:.8"></i><i style="width:55%;background:${a};opacity:.7"></i><i style="width:35%;background:${b};opacity:.6"></i></div>
-    <div class="t-pdf" style="background:${pdf}"><div></div></div></div>`;
+    </div>`;
 }
 
 // ---------------------------------------------------------------- Agentes de IA (Claude, Antigravity, Codex)
@@ -124,25 +124,6 @@ function secaoAgentes(app, corpo, { h, p, chave, escolha, salvar }) {
   p('O pedido, o trecho selecionado e os arquivos que o agente abrir vão para a empresa dele (Anthropic, Google ou OpenAI), como quando você o usa no terminal. Cada agente continua a própria conversa de um pedido para o outro; ao trocar de agente no meio, o novo recebe um resumo das últimas mensagens. "Nova conversa", no painel, começa do zero.');
 }
 
-// Fonte do editor: um cartão por fonte monoespaçada instalada, cada um escrito na própria fonte (prévia)
-const AMOSTRA_FONTE = ['\\section{Introdução}', '$\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}$'];
-function fontesEditor(app, salvar) {
-  const o = el(`<div class="opcao opcao-fontes"><div class="txt"><b>Fonte</b><span>A letra do código. Cada cartão já mostra como ela fica; a JetBrains Mono vem junto com o PhysicsTEX.</span><div class="fontes-grade"><i class="as-girando"></i></div></div></div>`);
-  rpc('fontes_mono').then((lista) => {
-    const grade = $('.fontes-grade', o);
-    grade.innerHTML = '';
-    const atual = app.cfg.fonte_editor || 'JetBrains Mono';
-    for (const nome of lista.includes(atual) ? lista : [atual, ...lista]) {
-      const familia = nome === 'monospace' ? 'monospace' : `'${nome.replace(/'/g, '')}', monospace`;
-      const b = el(`<button class="fonte-cartao${nome === atual ? ' escolhida' : ''}"><span class="fonte-nome">${esc(nome === 'monospace' ? 'Monoespaçada do sistema' : nome)}</span>
-        <span class="fonte-amostra" style="font-family:${esc(familia)}">${AMOSTRA_FONTE.map(esc).join('<br>')}</span></button>`);
-      b.onclick = () => salvar({ fonte_editor: nome });
-      grade.append(b);
-    }
-  }).catch(() => {});
-  return o;
-}
-
 export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) {
   const cfg = app.cfg;
   const secoes = [
@@ -156,21 +137,34 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
     <div class="config-corpo"></div></div>`);
   const corpo = $('.config-corpo', raiz);
 
-  // mudar uma opção redesenha a seção, mas a rolagem fica onde estava (nada de a tela pular para o topo)
+  // Mudar uma opção muda só o próprio botão: a seção não é redesenhada e a tela fica parada onde está (redesenhar
+  // fazia a tela andar sozinha, porque as partes que carregam depois, como as contas e o dicionário, mudam de altura).
+  // Só as opções que mostram ou escondem outras (REDESENHAM) redesenham, guardando a rolagem.
+  const REDESENHAM = new Set(['revisao_ativa', 'tema_modo']);
   const salvar = async (mud) => { const y = corpo.scrollTop; await app.mudarConfig(mud); desenhar(atual, y); };
+  const mudar = async (mud) => {
+    await app.mudarConfig(mud);
+    if (Object.keys(mud).some((k) => REDESENHAM.has(k))) desenhar(atual, corpo.scrollTop);
+  };
   const chave = (k, titulo, desc) => {
     const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div><button class="chave${app.cfg[k] ? ' ligada' : ''}" role="switch"></button></div>`);
-    $('.chave', o).onclick = () => salvar({ [k]: !app.cfg[k] });
+    const bt = $('.chave', o);
+    bt.onclick = () => { const v = !app.cfg[k]; bt.classList.toggle('ligada', v); mudar({ [k]: v }); };
     return o;
   };
   const escolha = (k, titulo, desc, opcoes) => {
     const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div><div class="segmentos">${opcoes.map(([v, n]) => `<button data-v="${esc(v)}" class="${String(app.cfg[k]) === String(v) ? 'ativo' : ''}">${n}</button>`).join('')}</div></div>`);
-    $$('button', o).forEach((b) => { b.onclick = () => salvar({ [k]: opcoes.find(([v]) => String(v) === b.dataset.v)[0] }); });
+    $$('button', o).forEach((b) => {
+      b.onclick = () => {
+        $$('button', o).forEach((x) => x.classList.toggle('ativo', x === b));
+        mudar({ [k]: opcoes.find(([v]) => String(v) === b.dataset.v)[0] });
+      };
+    });
     return o;
   };
   const lista = (k, titulo, desc, opcoes) => {
     const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div><select>${opcoes.map(([v, n]) => `<option value="${esc(v)}"${String(app.cfg[k]) === String(v) ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`);
-    $('select', o).onchange = (e) => { const v = opcoes.find(([x]) => String(x) === e.target.value)[0]; salvar({ [k]: v }); };
+    $('select', o).onchange = (e) => { const v = opcoes.find(([x]) => String(x) === e.target.value)[0]; mudar({ [k]: v }); };
     return o;
   };
   const deslizante = (k, titulo, desc, { passo = 1, formato = (v) => v, auto = null, zero = null } = {}) => {
@@ -199,7 +193,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
   };
   const numero = (k, titulo, desc, min, max, passo = 1) => {
     const o = el(`<div class="opcao"><div class="txt"><b>${titulo}</b>${desc ? `<span>${desc}</span>` : ''}</div><input type="number" min="${min}" max="${max}" step="${passo}" value="${app.cfg[k]}"></div>`);
-    $('input', o).onchange = (e) => { const v = Math.max(min, Math.min(max, +e.target.value)); salvar({ [k]: v }); };
+    $('input', o).onchange = (e) => { const v = Math.max(min, Math.min(max, +e.target.value)); e.target.value = v; mudar({ [k]: v }); };
     return o;
   };
   const temas = (escuros, k) => {
@@ -254,7 +248,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(temas(true, 'tema_escuro'));
       h('Tema claro');
       corpo.append(temas(false, 'tema_claro'));
-      const pers = el(`<div class="opcao"><div class="txt"><b>Visual personalizado</b><span>Escolha você a cor de cada tipo de código (comandos, ambientes, matemática, comentários…) num seletor de cores, partindo de um dos temas acima.</span></div><button class="botao">${icone('mais')}Criar visual personalizado</button></div>`);
+      const pers = el(`<div class="opcao"><div class="txt"><b>Visual personalizado</b><span>Escolha você a cor de cada tipo de código (comandos, ambientes, matemática, comentários…).</span></div><button class="botao">${icone('mais')}Criar visual personalizado</button></div>`);
       $('button', pers).onclick = async () => { const y = corpo.scrollTop; await editarTemaPersonalizado(app, TEMAS); abrirConfiguracoes(app, 'aparencia', y); };
       corpo.append(pers);
       h('Cor de destaque');
@@ -274,15 +268,13 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(chave('animacoes', 'Animações', 'Transições suaves ao abrir painéis, menus e janelas. Desligado, tudo aparece na hora.'));
     } else if (s === 'editor') {
       h('Texto');
-      corpo.append(fontesEditor(app, salvar));
       corpo.append(deslizante('tamanho_fonte', 'Tamanho da letra', 'O tamanho do código. Também muda com Ctrl+= e Ctrl+- (com o editor em foco).', { formato: (v) => v + ' px' }));
       corpo.append(deslizante('altura_linha', 'Altura da linha', 'O espaço entre uma linha e outra do código. Valores maiores deixam o texto mais arejado.', { passo: 0.1, formato: (v) => (+v).toFixed(1).replace('.', ',') }));
       corpo.append(chave('quebra_linha', 'Quebrar linhas longas', 'Uma linha maior que a tela continua embaixo, sem precisar rolar para o lado. Só muda a tela, não o arquivo.'));
-      corpo.append(deslizante('largura_texto', 'Largura máxima do texto', 'Até quantos caracteres a linha vai antes de quebrar na tela. Bom para ler parágrafos longos.', { passo: 5, zero: 'Sem limite', formato: (v) => v + ' col' }));
+      corpo.append(deslizante('largura_texto', 'Largura máxima do texto', 'Deixa o código numa coluna mais estreita, com no máximo este número de letras por linha: ao chegar no limite, a linha continua embaixo, em vez de esticar até a borda da janela. Linhas curtas cansam menos a vista em telas largas. Só muda a tela, o arquivo não. Em "Sem limite", o código usa a largura toda.', { passo: 5, zero: 'Sem limite', formato: (v) => v + ' letras' }));
       corpo.append(chave('numeros_linha', 'Números de linha', 'Mostra o número de cada linha à esquerda do código.'));
       corpo.append(chave('linha_atual', 'Realçar a linha do cursor', 'Pinta de leve o fundo da linha onde está o cursor, para achá-lo rápido.'));
       corpo.append(chave('chaves_coloridas', 'Chaves coloridas', 'Cada nível de { } e [ ] ganha uma cor: fica fácil achar a chave que falta.'));
-      corpo.append(chave('mostrar_dobras', 'Setas para dobrar ambientes e seções', 'Passe o mouse à esquerda do código: aparece uma seta que esconde um ambiente ou uma seção inteira na tela (o arquivo não muda).'));
       h('Recuo');
       corpo.append(chave('recuar_ao_salvar', 'Arrumar o recuo ao salvar', 'A cada Ctrl+S, o .tex alterado é recuado: o conteúdo de equações, \\[ … \\], listas e outros ambientes entra um nível, e o \\end{…} volta. Só mudam os espaços do começo das linhas, então o PDF fica igual. Ctrl+Z desfaz; Ctrl+Shift+I arruma na hora.'));
       corpo.append(escolha('recuo', 'Tamanho do recuo', 'Quantos espaços cada nível tem. Ao digitar, a linha nova depois de \\begin{…} ou { já entra recuada.', [[2, '2'], [4, '4'], [8, '8']]));
@@ -308,9 +300,6 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
         }
       };
       rpc('dicionario').then(desenharDic).catch(() => {});
-      h('Sugestões');
-      corpo.append(chave('autocompletar', 'Sugerir enquanto digito', 'Comandos depois de \\, rótulos em \\ref{, citações em \\cite{… Com isto desligado, use Ctrl+Espaço.'));
-      corpo.append(chave('enter_aceita', 'Enter também aceita a sugestão', 'Desligado: só o Tab aceita, e o Enter sempre quebra a linha.'));
     } else if (s === 'compilacao') {
       h('Quando compilar');
       corpo.append(chave('compilar_ao_salvar', 'Compilar ao salvar', 'Ctrl+S salva todos os arquivos alterados e já gera o PDF. Desligado, só salva (compile com Ctrl+Enter).'));
@@ -343,8 +332,8 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(chave('mostrar_ocultos', 'Mostrar arquivos ocultos e auxiliares', 'Mostra na árvore o que normalmente fica escondido: pastas como .git e .vscode e os temporários da compilação (.aux, .log…).'));
       h('Projetos');
       corpo.append(escolha('ao_abrir', 'Ao abrir o PhysicsTEX', 'Abrir direto o último projeto em que você trabalhou ou começar pela tela inicial.', [['ultimo', 'Último projeto'], ['inicio', 'Tela inicial']]));
-      const autor = el(`<div class="opcao"><div class="txt"><b>Seu nome</b><span>Vai como autor nos projetos novos.</span></div><input class="entrada" style="width:240px" value="${esc(app.cfg.autor || '')}"></div>`);
-      $('input', autor).onchange = (e) => salvar({ autor: e.target.value });
+      const autor = el(`<div class="opcao"><div class="txt"><b>Seu nome</b><span>Aparece na saudação da tela inicial e vai como autor nos projetos novos.</span></div><input class="entrada" style="width:240px" value="${esc(app.cfg.autor || '')}"></div>`);
+      $('input', autor).onchange = (e) => mudar({ autor: e.target.value.trim(), nome_confirmado: true });
       corpo.append(autor);
     } else if (s === 'assistente') {
       secaoAgentes(app, corpo, { h, p, chave, escolha, salvar });
@@ -416,7 +405,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       h('Teclado');
       corpo.append(el(`<div class="lista-atalhos">${ATALHOS.map(([a, k]) => `<span>${a}</span><span>${k.split(' ').map((p) => /^[·/]$/.test(p) ? p : `<kbd>${esc(p)}</kbd>`).join(' ')}</span>`).join('')}</div>`));
     } else if (s === 'sobre') {
-      corpo.append(el(`<div style="display:flex;gap:20px;align-items:center;margin:10px 0 18px">${LOGO.replace('class="logo"', 'class="logo" style="width:88px;height:88px"')}<div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">PhysicsTEX ${esc(app.versao)}</div><div style="color:var(--texto-2)">Editor de LaTeX com o PDF ao lado, feito para Linux.</div></div></div>`));
+      corpo.append(el(`<div style="display:flex;gap:20px;align-items:center;margin:10px 0 18px">${LOGO.replace('class="logo"', 'class="logo" style="width:88px;height:88px"')}<div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">PhysicsTEX ${esc(app.versao)}</div><div style="color:var(--texto-2)">Editor de LaTeX feito para Linux.</div></div></div>`));
       const tut = el(`<div class="opcao"><div class="txt"><b>Tutorial</b><span>O gato de Schrödinger abre cada tela e mostra como ela funciona, da tela inicial à nuvem. Ele volta para a tela inicial e fica lá por 10 minutos esperando o seu clique.</span></div><button class="botao">${icone('info')}Ver o tutorial de novo</button></div>`);
       $('button', tut).onclick = async () => {
         await app.mudarConfig({ tutorial_ate: Math.floor(Date.now() / 1000) + 600 });
@@ -428,9 +417,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(el(`<div class="sobre-texto">
         <p>Criado por <b>James Guimaraes Santos</b>.</p>
         <div class="sobre-selo">✦ Projeto 100% criado utilizando o Claude, da Anthropic.</div>
-        <p>A intenção do PhysicsTEX é ser <b>minimalista</b>. A ideia do criador era deixar na tela somente o que importa,
-        o <b>código .tex</b> e o <b>PDF</b>, e todo o resto a um atalho de distância. Por isso o programa incentiva o uso
-        dos atalhos de teclado: Ctrl+S para compilar, Ctrl+P para abrir arquivos, Ctrl+B para a barra lateral, Ctrl+1/2/3
+        <p>A intenção do PhysicsTEX é ser <b>minimalista</b>. O programa incentiva o uso dos atalhos de teclado: Ctrl+S para compilar, Ctrl+P para abrir arquivos, Ctrl+B para a barra lateral, Ctrl+1/2/3
         para escolher o que fica na tela (a lista completa está em <b>Atalhos</b>).</p>
         <p>Por dentro: compila com <b>latexmk</b>, desenha o PDF com <b>pdf.js</b>, liga PDF e código com <b>SyncTeX</b> e edita
         com <b>CodeMirror</b>. O ícone é o gato de Schrödinger — vivo e fora da caixa. Licença MIT.</p></div>`));
@@ -562,6 +549,33 @@ async function mostrarTamanho(alvo, ids, molde = '%') {
     const b = await rpc('tamanho_instalacao', { ids });
     if (b) alvo.textContent = molde.replace('%', textoTamanho(b));
   } catch { /* sem o tamanho, a escolha continua valendo */ }
+}
+
+// Na primeira vez: o nome de quem usa (a saudação da tela inicial e o \author{…} dos projetos novos). Já vem escrito o
+// do git, quando existe; fechar sem responder pergunta de novo na próxima vez.
+export async function perguntarNome(app) {
+  const corpo = el(`<div class="boas-vindas">${LOGO.replace('class="logo"', 'class="logo bv-logo"')}
+    <p>Antes de começar: como você se chama?</p>
+    <input class="entrada" id="bv-nome" autofocus spellcheck="false" placeholder="Seu nome" value="${esc(app.cfg.autor || '')}">
+    <p class="bv-nota">O nome aparece na saudação da tela inicial e vai como autor nos projetos novos. Dá para mudar depois em Configurações → Interface.</p></div>`);
+  const nome = await modal({
+    titulo: 'Bem-vindo ao PhysicsTEX', corpo, classe: 'bv-modal', fecharFora: false,
+    botoes: [{ texto: 'Continuar', classe: 'primario', acao: (m) => {
+      const v = $('#bv-nome', m).value.trim();
+      if (!v) { $('#bv-nome', m).focus(); $('#bv-nome', m).classList.add('falta'); return false; }
+      m._fim(v);
+      return false;
+    } }],
+    aoAbrir: (m, fim) => {
+      const inp = $('#bv-nome', m);
+      setTimeout(() => { inp.focus(); inp.select(); }, 40);
+      inp.addEventListener('input', () => inp.classList.remove('falta'));
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && inp.value.trim()) { e.preventDefault(); fim(inp.value.trim()); } });
+    },
+  });
+  if (typeof nome !== 'string' || !nome) return;
+  await app.mudarConfig({ autor: nome, nome_confirmado: true });
+  if (app.inicioVisivel) app.mostrarInicio(true);         // a saudação já com o nome
 }
 
 export async function avisoDependencias(app, d) {
