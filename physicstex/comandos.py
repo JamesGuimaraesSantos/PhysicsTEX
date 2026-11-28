@@ -403,19 +403,20 @@ def detectar_macros(pasta, limite=400):
             n = int(m.group(2) or 0)
             obrigatorios = n - 1 if m.group(3) else n
             corpo = _corpo(texto, m.end() - 1)
-            defs.append((m.group(1), '\\' + m.group(1) + '{${}}' * max(0, obrigatorios), corpo))
+            defs.append((m.group(1), '\\' + m.group(1) + '{${}}' * max(0, obrigatorios), corpo, corpo))
         for m in _DEF_DOC.finditer(texto):
             n = len(re.findall(r'(?<![+!])\b[mr]\b|\bm\b', m.group(2)))
-            defs.append((m.group(1), '\\' + m.group(1) + '{${}}' * n, m.group(2)))
+            defs.append((m.group(1), '\\' + m.group(1) + '{${}}' * n, m.group(2), None))   # corpo do xparse: sem prévia
         for m in _OPERADOR.finditer(texto):
-            defs.append((m.group(2), '\\' + m.group(2), m.group(3)))
-        for nome, modelo, corpo in defs:
+            defs.append((m.group(2), '\\' + m.group(2), m.group(3), '\\operatorname%s{%s}' % (m.group(1), m.group(3))))
+        for nome, modelo, corpo, katex in defs:
             if nome in vistos or nome.startswith('@') or _LAYOUT.search(nome):
                 continue
             vistos.add(nome)
             resumo = re.sub(r'\s+', ' ', corpo).strip()
             achados.append({'id': 'd:' + nome, 'rotulo': '\\' + nome, 'modelo': modelo, 'detectado': True,
-                            'nome': 'Seu \\newcommand (%s)%s' % (rel, ': ' + resumo[:70] if resumo else '')})
+                            'nome': 'Seu \\newcommand (%s)%s' % (rel, ': ' + resumo[:70] if resumo else ''),
+                            **({'katex': katex[:2000]} if katex is not None else {})})   # definição para a prévia das fórmulas
             if len(achados) >= limite:
                 return achados
     return achados

@@ -1089,6 +1089,30 @@ class TesteCompilacao(unittest.TestCase):
         self.assertEqual((base / 'main.pdf').stat().st_mtime_ns, antes)
 
 
+class TesteRascunhos(unittest.TestCase):
+    """3.9: o texto não salvo vai para uma cópia fora do projeto; ao abrir de novo, só os diferentes do disco voltam."""
+
+    def test_guardar_listar_e_apagar(self):
+        pasta = Path(tempfile.mkdtemp(dir=TMP)) / 'Notas'
+        pasta.mkdir()
+        (pasta / 'main.tex').write_text('original\n', encoding='utf-8')
+        (pasta / 'b.tex').write_text('igual\r\n', encoding='utf-8')
+        n = Nucleo()
+        n.cfg['compilar_ao_abrir'] = False
+        n.rpc_abrir_projeto(str(pasta))
+        n.rpc_rascunho('main.tex', 'original\nnão salvo ç\n')
+        n.rpc_rascunho('b.tex', 'igual\n')                              # igual ao disco (só o fim de linha difere)
+        self.assertEqual((pasta / 'main.tex').read_text(encoding='utf-8'), 'original\n')   # o arquivo não muda
+        self.assertFalse(any(p.name.endswith('.json') for p in pasta.rglob('*')))       # nada dentro do projeto
+        r = n.rpc_rascunhos()
+        self.assertEqual([(x['c'], x['texto']) for x in r], [('main.tex', 'original\nnão salvo ç\n')])
+        self.assertEqual(n.rpc_rascunhos(), r)                          # o igual foi apagado; o diferente fica
+        n.rpc_rascunho('main.tex')                                      # salvou ou descartou: some
+        self.assertEqual(n.rpc_rascunhos(), [])
+        with self.assertRaises(PermissionError):
+            n.rpc_rascunho('../fora.tex', 'x')
+
+
 class TesteComandosProjeto(unittest.TestCase):
     """3.8: os comandos deste projeto (no arquivo da pasta), os \newcommand detectados e o atalho de cada comando."""
 

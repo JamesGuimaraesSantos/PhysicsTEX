@@ -387,6 +387,8 @@ class App {
     this.atualizarDadosCompletar();
     this.tipos = (await rpc('tipos').catch(() => null)) || [];
     this.desenharComandos();
+    this._rascunhos = new Map();
+    this._oferecerRascunhos();
   }
 
   async abrirPasta() {
@@ -482,6 +484,7 @@ class App {
       });
       if (r === 's') await this.salvar({ apenas: [c] });
       else if (r !== 'd') return;
+      else this._descartarRascunhos([c]);
     }
     const proxima = this.abas.remover(c);
     this.editor.fechar(c);
@@ -500,6 +503,7 @@ class App {
       });
       if (r === 's') await this.salvar({ apenas: sujos });
       else if (r !== 'd') return;
+      else this._descartarRascunhos(sujos);
     }
     for (const c of lista) { this.abas.remover(c); this.editor.fechar(c); }
     if (this.abas.ativa) await this.ativarAba(this.abas.ativa);
@@ -510,9 +514,60 @@ class App {
 
   aoMudarSujo(c, sujo) {
     if (sujo) this.abas.fixar(c);
+    else if (this._rascunhos?.has(c)) { this._rascunhos.delete(c); rpc('rascunho', { c }).catch(() => {}); }   // salvo: a cópia sai
     this.abas.render();
   }
-  aoEditar() { this.registrarAtividade(); }
+  aoEditar() { this.registrarAtividade(); this._agendarRascunhos(); }
+
+  // ------------------------------------------------------------------ rascunhos (3.9)
+  // o texto não salvo vai para uma cópia fora do projeto 2,5 s depois da última mudança; se o app ou o computador
+  // cair, ao abrir o projeto de novo o app oferece recuperar (_oferecerRascunhos)
+  _agendarRascunhos() {
+    clearTimeout(this._tRascunhos);
+    this._tRascunhos = setTimeout(() => this._gravarRascunhos(), 2500);
+  }
+
+  async _gravarRascunhos() {
+    if (!this.projeto || this.projeto.somenteLeitura) return;
+    this._rascunhos ||= new Map();
+    for (const d of this.editor.sujos()) {
+      const texto = this.editor.texto(d.c);
+      if (texto == null || this._rascunhos.get(d.c) === texto) continue;
+      this._rascunhos.set(d.c, texto);
+      await rpc('rascunho', { c: d.c, texto }).catch(() => this._rascunhos.delete(d.c));
+    }
+  }
+
+  _descartarRascunhos(lista) {
+    for (const c of lista) { this._rascunhos?.delete(c); rpc('rascunho', { c }).catch(() => {}); }
+  }
+
+  async _oferecerRascunhos() {
+    const lista = await rpc('rascunhos').catch(() => []);
+    if (!lista.length || !this.projeto) return;
+    const quando = (t) => new Date(t * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const r = await modal({
+      titulo: 'Recuperar o que não foi salvo?',
+      corpo: `<p>O PhysicsTEX fechou sem salvar ${lista.length === 1 ? 'um arquivo' : `${lista.length} arquivos`} deste projeto. As alterações ficaram guardadas:</p>
+        <ul class="rasc-lista">${lista.map((x) => `<li><b>${esc(x.c)}</b> <span>alterado em ${quando(x.quando)}${x.existe ? '' : ' · o arquivo não existe mais'}</span></li>`).join('')}</ul>
+        <p class="rasc-nota">Recuperar abre cada arquivo com as alterações, ainda sem salvar: confira e aperte Ctrl+S. Descartar apaga as cópias.</p>`,
+      botoes: [{ texto: 'Descartar', valor: 'd', classe: 'perigo' }, { texto: 'Recuperar', valor: 'r', classe: 'primario' }],
+    });
+    if (r === 'd') { this._descartarRascunhos(lista.map((x) => x.c)); return; }
+    if (r !== 'r') return;                       // fechou a janela: pergunta de novo da próxima vez
+    this._rascunhos ||= new Map();
+    for (const x of lista) {
+      if (!x.existe) {                           // o arquivo sumiu: volta com o texto guardado
+        await rpc('salvar', { arquivos: [{ c: x.c, texto: x.texto }] }).catch((e) => avisar(e.message, 'erro'));
+        this.arvore.definir(await rpc('arvore'));
+      }
+      await this.abrirArquivo(x.c, { previa: false });
+      const v = this.editor.view;
+      if (this.editor.atual === x.c && v.state.doc.toString() !== x.texto) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x.texto } });
+      this._rascunhos.set(x.c, x.texto);
+    }
+    avisar(lista.length === 1 ? 'Alterações recuperadas. Confira e salve com Ctrl+S.' : `${lista.length} arquivos recuperados. Confira e salve com Ctrl+S.`, 'ok', { tempo: 7000 });
+  }
   aoMoverCursor() { this.salvarSessaoDepois(); this.assistente?.atualizarContexto(); if (this.estrutura?.visivel()) this.estrutura.marcarAtual(); }
 
   aoMudarAbas() {
@@ -551,6 +606,7 @@ class App {
       botoes: [{ texto: 'Cancelar', valor: 'c' }, { texto: 'Descartar', valor: 'd' }, { texto: `Salvar e ${acao.toLowerCase()}`, valor: 's', classe: 'primario' }],
     });
     if (r === 's') { await this.salvar({ compilar: false }); return true; }
+    if (r === 'd') this._descartarRascunhos(sujos.map((d) => d.c));
     return r === 'd';
   }
 

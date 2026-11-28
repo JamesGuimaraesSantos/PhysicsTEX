@@ -1748,3 +1748,13 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .cmdp-tipos button.ativo .marca .ic { opacity: 1; }
 .cmdp-caixa .cmdp-tipos button { justify-content: flex-start; }
 .cmdp-caixa .cmdp-tipos button i { margin-left: auto; }
+/* prévia da fórmula sob o cursor (3.9) */
+.previa-formula { position: fixed; z-index: 60; max-width: min(720px, 80vw); max-height: 40vh; overflow: auto; padding: 10px 14px; border-radius: 10px; background: var(--fundo-elev); border: 1px solid var(--borda-2); box-shadow: var(--sombra); color: var(--texto); pointer-events: none; font-size: 15px; }
+.previa-formula.oculta { display: none; }
+.previa-formula .katex-display { margin: 0; }
+.previa-formula .katex { font-size: 1.15em; }
+.previa-formula .pf-erro { display: none; margin-top: 6px; font: 12px 'Inter', sans-serif; color: var(--erro); }
+.previa-formula.com-erro .pf-erro { display: block; }
+.previa-formula.com-erro .pf-desenho:empty { display: none; }
+.previa-formula.com-erro .pf-desenho { opacity: .45; }
+.rasc-lista { margin: 8px 0; padding-left: 18px; } .rasc-lista li { margin: 4px 0; } .rasc-lista span { color: var(--texto-3); font-size: 12px; margin-left: 6px; } .rasc-nota { color: var(--texto-3); font-size: 12.5px; }

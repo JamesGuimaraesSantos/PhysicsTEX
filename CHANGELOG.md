@@ -1,5 +1,12 @@
 # Mudanças
 
+## 3.9 — 2026-11-28
+
+Prévia das fórmulas e nada perdido sem salvar.
+
+- **Prévia da fórmula enquanto você digita.** Com o cursor dentro de uma fórmula (`$…$`, `\(…\)`, `\[ … \]`, `$$…$$` ou um ambiente como `equation`, `align`, `gather`, `multline`), um balão acima dela mostra a fórmula desenhada. Ele já entende os seus `\newcommand` e `\DeclareMathOperator` e os comandos mais usados do pacote `physics` (`\dv`, `\pdv`, `\ket`, `\expval`…). Um erro aparece na hora, em português ("Um argumento ficou sem fechar a chave"), sem precisar compilar. Dá para desligar em Configurações → Editor → Prévia das fórmulas.
+- **Nada se perde se o app ou o computador cair.** O texto ainda não salvo é guardado sozinho numa cópia à parte, poucos segundos depois de cada mudança (o seu arquivo só muda quando você salva). Ao abrir o projeto de novo depois de uma queda, o PhysicsTEX mostra o que ficou sem salvar e oferece **Recuperar**: os arquivos abrem com as alterações, para conferir e salvar com Ctrl+S. Salvar ou descartar apaga a cópia.
+
 ## 3.8 — 2026-11-28
 
 Atalhos e comandos.

@@ -274,6 +274,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(deslizante('largura_texto', 'Largura máxima do texto', 'Deixa o código numa coluna mais estreita, com no máximo este número de letras por linha: ao chegar no limite, a linha continua embaixo, em vez de esticar até a borda da janela. Linhas curtas cansam menos a vista em telas largas. Só muda a tela, o arquivo não. Em "Sem limite", o código usa a largura toda.', { passo: 5, zero: 'Sem limite', formato: (v) => v + ' letras' }));
       corpo.append(chave('numeros_linha', 'Números de linha', 'Mostra o número de cada linha à esquerda do código.'));
       corpo.append(chave('linha_atual', 'Realçar a linha do cursor', 'Pinta de leve o fundo da linha onde está o cursor, para achá-lo rápido.'));
+      corpo.append(chave('previa_formulas', 'Prévia das fórmulas', 'Com o cursor dentro de uma fórmula ($…$, \\[ … \\], equation, align…), um balão mostra ela desenhada, com os seus \\newcommand. Um erro de chave ou de comando aparece na hora.'));
       corpo.append(chave('chaves_coloridas', 'Chaves coloridas', 'Cada nível de { } e [ ] ganha uma cor: fica fácil achar a chave que falta.'));
       h('Recuo');
       corpo.append(chave('recuar_ao_salvar', 'Arrumar o recuo ao salvar', 'A cada Ctrl+S, o .tex alterado é recuado: o conteúdo de equações, \\[ … \\], listas e outros ambientes entra um nível, e o \\end{…} volta. Só mudam os espaços do começo das linhas, então o PDF fica igual. Ctrl+Z desfaz; Ctrl+Shift+I arruma na hora.'));
@@ -475,10 +476,8 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('teclado', 'Atalhos nos comandos', 'Na barra de comandos, botão direito num comando → <b>Definir atalho</b>. Com o cursor num .tex, o atalho insere o comando. O app recusa combinações que já são de outra coisa e diz de quem são.')}
-    ${item('projetos', 'Comandos deste projeto', 'Um terceiro grupo na barra, só deste projeto, que vai junto com a pasta (nuvem e git). Os seus <b>\\newcommand</b> já aparecem ali sozinhos. Botão direito numa parte vazia da barra → Novo comando deste projeto.')}
-    ${item('sigma', 'Escolha o que aparece na barra', 'O botão <b>Assuntos</b>, à esquerda da barra de comandos, abre um painel: marque quantos assuntos quiser (ou nenhum) e ligue e desligue os <b>Universais</b>, os <b>Por assunto</b> e os <b>Deste projeto</b>. Um atalho pode ter até 3 letras depois do Ctrl ou do Alt, gravadas uma tecla de cada vez.')}
-    ${item('busca', 'Buscar comandos e símbolos', 'A <b>lupa</b> no canto de cima (ou <b>Ctrl+Shift+P</b>) procura comandos, mais de 170 símbolos matemáticos e as ações do app. Escreva do seu jeito: "integral dupla", "seta", "alfa", "menor ou igual". Enter insere no cursor.')}
+    ${item('sigma', 'Prévia das fórmulas', 'Com o cursor dentro de uma fórmula (<b>$…$</b>, <b>\\[ … \\]</b>, <b>equation</b>, <b>align</b>…), um balão mostra ela desenhada, com os seus <b>\\newcommand</b>. Um erro de chave ou de comando aparece na hora. Desliga em Configurações → Editor.')}
+    ${item('salvar', 'Nada se perde sem salvar', 'O que você digita e ainda não salvou fica guardado numa cópia à parte. Se o app ou o computador cair, ao abrir o projeto de novo ele oferece <b>Recuperar</b>.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

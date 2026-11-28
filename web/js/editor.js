@@ -3,6 +3,8 @@ import { latex, dobrasLatex, fonteLatex, recuoLatex, mudancasRecuo } from './lat
 import { extensaoOrtografia, reverificar } from './corretor.js';
 import { imagensDe, inserirFigura, desenharPdf, dicaFiguras } from './figura.js';
 import { $ } from './ui.js';
+import { previaFormulas } from './previa.js';
+
 
 const CM = window.CM;
 const { EditorView, EditorState, Compartment, Prec, keymap, StateEffect, StateField, Decoration, ViewPlugin, RangeSetBuilder } = CM;
@@ -246,7 +248,7 @@ export class Editor {
           'replaced match on line $': 'ocorrência substituída na linha $', 'Folded lines': 'Linhas dobradas', 'Unfolded lines': 'Linhas desdobradas',
           'to': 'até', 'folded code': 'código dobrado', 'unfold': 'desdobrar', 'Fold line': 'Dobrar a linha', 'Unfold line': 'Desdobrar a linha',
         }),
-        CM.lintGutter(), campoPiscar, campoClaude, extensaoOrtografia(this), dicaFiguras(this.app),
+        previaFormulas(this.app), CM.lintGutter(), campoPiscar, campoClaude, extensaoOrtografia(this), dicaFiguras(this.app),
         keymap.of([...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap, ...CM.foldKeymap, ...CM.lintKeymap]),
         EditorView.updateListener.of((u) => this._atualizou(u)),
         EditorView.domEventHandlers({

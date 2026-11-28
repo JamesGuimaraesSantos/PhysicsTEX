@@ -4,6 +4,7 @@ Todo método `rpc_*` pode ser chamado pela página (POST /rpc). Os eventos
 (compilação, mudanças no disco, instalação) vão para a página por /eventos.
 """
 import json
+import hashlib
 import os
 import re
 import shutil
@@ -22,6 +23,7 @@ PADRAO = {
     'tamanho_fonte': 14,
     'altura_linha': 1.6,
     'quebra_linha': True,
+    'previa_formulas': True,             # 3.9: balão com a fórmula desenhada (KaTeX) sob o cursor
     'numeros_linha': True,
     'recuo': 4,
     'compilar_ao_salvar': True,
@@ -330,7 +332,10 @@ class Nucleo:
             return {'comandos': [], 'detectados': [], 'ignorados': []}
         d = comandos.projeto_ler(self.projeto)
         ign = set(d['ignorados'])
-        return dict(d, detectados=[c for c in comandos.detectar_macros(self.projeto) if c['id'] not in ign])
+        todos = comandos.detectar_macros(self.projeto)
+        # macros: as definições de todos (mesmo os escondidos da barra), para a prévia das fórmulas no editor
+        return dict(d, detectados=[c for c in todos if c['id'] not in ign],
+                    macros={c['rotulo']: c['katex'] for c in todos if c.get('katex') is not None})
 
     def rpc_comandos_projeto_salvar(self, comandos_projeto, ignorados=None):
         if not self.projeto or self.projeto == self._pasta_tutorial():
@@ -697,6 +702,51 @@ class Nucleo:
         os.replace(tmp, p)
         self.mtimes[c] = p.stat().st_mtime_ns
         return self.mtimes[c]
+
+    # ------------------------------------------------------------------ rascunhos (3.9)
+    # O texto ainda não salvo de cada arquivo vai, a cada poucos segundos, para uma cópia fora do projeto
+    # (<config>/rascunhos/<projeto>/). Salvar ou descartar apaga a cópia; se o app ou o computador cair, ao abrir o
+    # projeto de novo o app oferece recuperar. O arquivo de verdade só muda quando a pessoa salva.
+    def _pasta_rascunhos(self):
+        return locais.pasta_config() / 'rascunhos' / locais.chave(self.projeto)
+
+    def _arq_rascunho(self, c):
+        return self._pasta_rascunhos() / (hashlib.sha1(str(c).encode('utf-8')).hexdigest()[:20] + '.json')
+
+    def rpc_rascunho(self, c, texto=None):
+        """Guarda (texto) ou apaga (texto None) o rascunho de um arquivo do projeto aberto."""
+        if not self.projeto or self.projeto == self._pasta_tutorial():
+            return False
+        self._p(c)                                          # valida: o arquivo é deste projeto
+        arq = self._arq_rascunho(c)
+        if texto is None:
+            arq.unlink(missing_ok=True)
+            return True
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        tmp = arq.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'c': c, 'texto': str(texto), 'quando': time.time()}, ensure_ascii=False), encoding='utf-8')
+        os.replace(tmp, arq)
+        return True
+
+    def rpc_rascunhos(self):
+        """Os rascunhos deste projeto que ainda são diferentes do arquivo no disco (os iguais são apagados)."""
+        if not self.projeto:
+            return []
+        pasta = self._pasta_rascunhos()
+        lista = []
+        for arq in sorted(pasta.glob('*.json')) if pasta.is_dir() else []:
+            try:
+                d = json.loads(arq.read_text(encoding='utf-8'))
+                p = self._p(d['c'])
+                no_disco = p.read_text(encoding='utf-8', errors='replace').replace('\r\n', '\n') if p.is_file() else None
+            except (OSError, ValueError, KeyError, PermissionError, LookupError):
+                arq.unlink(missing_ok=True)
+                continue
+            if no_disco == d['texto']:
+                arq.unlink(missing_ok=True)
+                continue
+            lista.append({'c': d['c'], 'texto': d['texto'], 'quando': d.get('quando', 0), 'existe': no_disco is not None})
+        return lista
 
     def rpc_salvar(self, arquivos, compilar=None):
         if arquivos:
