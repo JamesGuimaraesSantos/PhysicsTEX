@@ -3,3 +3,6 @@ __pycache__/
 ferramentas/editor/node_modules/
 *.lousa-tmp
 .lousa-tmp
+
+# anotações de trabalho do Claude: ficam só na máquina
+CONTEXTO.md
