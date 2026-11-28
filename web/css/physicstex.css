@@ -836,7 +836,7 @@ img.logo { display: block; }
 .np-form { overflow: auto; padding-right: 6px; min-height: 0; }
 .np-form .linha-campo > .campo { flex: 1; margin: 6px 0; }
 .modelos { grid-template-columns: repeat(3, 1fr); }
-.modelo span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.modelo span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* uma linha (a descrição inteira fica no balão): sobra lugar para a amostra da fonte */
 .np-previa { display: flex; flex-direction: column; min-height: 0; background: var(--fundo-pdf); border-radius: 12px; border: 1px solid var(--borda); overflow: hidden; }
 .np-previa-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--borda); color: var(--texto); }
 .np-previa-topo .botao { height: 30px; padding: 0 12px; font-size: 12.5px; }
@@ -1571,3 +1571,29 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .boas-vindas .entrada { width: 100%; height: 40px; font-size: 15px; text-align: center; }
 .boas-vindas .entrada.falta { border-color: var(--erro); box-shadow: 0 0 0 2px color-mix(in srgb, var(--erro) 25%, transparent); }
 .boas-vindas .bv-nota { font-size: 12.5px; color: var(--texto-3); line-height: 1.5; }
+/* Baixar da nuvem: os quatro serviços sempre; o não conectado se conecta ali mesmo */
+.nv-origens button.desligado { color: var(--texto-3); }
+.nv-origens button.desligado .ic { opacity: .55; }
+.nv-conectar { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.nv-conectar-cab { display: flex; align-items: center; gap: 10px; }
+.nv-conectar-cab b { font-size: 15px; color: var(--texto); }
+.nv-conectar-cab .esp { flex: 1; }
+.nv-conectar > p, .nv-conectar-acao > p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--texto-2); }
+.nv-conectar-acao { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.nv-conectar-acao .terminal { width: 100%; max-height: 120px; margin-top: 0; }
+.nv-conectar-acao .nt-erro { display: flex; gap: 8px; color: var(--erro); }
+.nv-conectar .nv-conectar-nota { font-size: 12px; color: var(--texto-3); }
+.nv-filtro.invisivel { visibility: hidden; }
+/* novo projeto: um parágrafo na fonte escolhida (papel branco, como no PDF) */
+.np-amostra { margin: 2px 0 10px; border-radius: 8px; background: #fff; border: 1px solid var(--borda); min-height: 64px; display: grid; place-items: center; overflow: hidden; transition: opacity .15s; }
+.np-amostra img { display: block; width: 100%; height: auto; }
+.np-amostra.carregando { opacity: .55; }
+.np-amostra.sem-imagem { background: var(--fundo-campo); }
+.np-amostra.sem-imagem img { display: none; }
+.np-amostra-msg { display: none; padding: 10px 14px; font-size: 12.5px; color: var(--texto-3); line-height: 1.45; text-align: center; }
+.np-amostra.sem-imagem .np-amostra-msg { display: block; }
+.modelos .modelo { min-width: 0; }
+/* nome e lugar na mesma linha, e cartões de modelo mais baixos: a amostra da fonte cabe sem rolar */
+.np-topo > .campo { flex: 1; min-width: 0; }
+.np-topo #np-pasta { min-width: 0; }
+.modelos .modelo { padding: 8px 12px; }

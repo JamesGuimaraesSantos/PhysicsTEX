@@ -621,13 +621,16 @@ export async function novoProjeto(app) {
   let modelo = 'notas', chavePrevia = null, pedidoPrevia = 0;
   const estilos = [...new Set(fontes.map((f) => f.estilo))];
   const corpo = el(`<div class="np-grade"><div class="np-form">
-    <div class="campo"><label>Nome da pasta</label><input type="text" id="np-nome" autofocus placeholder="Ex.: Mecânica Quântica" spellcheck="false"></div>
-    <div class="campo"><label>Onde criar</label><div class="linha-campo"><input type="text" id="np-pasta" value="${esc(pasta)}" spellcheck="false"><button class="botao" id="np-escolher">${icone('pastaAbrir')}Escolher…</button></div></div>
+    <div class="linha-campo np-topo">
+      <div class="campo"><label>Nome da pasta</label><input type="text" id="np-nome" autofocus placeholder="Ex.: Mecânica Quântica" spellcheck="false"></div>
+      <div class="campo"><label>Onde criar</label><div class="linha-campo"><input type="text" id="np-pasta" value="${esc(pasta)}" spellcheck="false"><button class="botao" id="np-escolher">${icone('pastaAbrir')}Escolher…</button></div></div>
+    </div>
     <div class="campo"><label>Modelo</label><div class="modelos">${app.modelos.map((m) => `<button class="modelo${m.id === modelo ? ' escolhido' : ''}" data-m="${m.id}" title="${esc(m.descricao)}"><b>${esc(m.nome)}</b><span>${esc(m.descricao)}</span></button>`).join('')}</div></div>
     <div class="linha-campo">
       <div class="campo"><label>Fonte do documento</label><select id="np-fonte">${estilos.map((e) => `<optgroup label="${e === 'serifa' ? 'Com serifa' : 'Sem serifa'}">${fontes.filter((f) => f.estilo === e).map((f) => `<option value="${f.id}">${esc(f.nome)}${f.disponivel ? '' : ' (instalar)'}</option>`).join('')}</optgroup>`).join('')}</select></div>
       <div class="campo"><label>Tipo de física</label><select id="np-tipo"><option value="">Adivinhar pelo nome</option>${app.comandos.tipos.map((t) => `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join('')}</select></div>
     </div>
+    <div class="np-amostra" title="Um parágrafo na fonte escolhida, como sai no PDF"><img alt="" draggable="false"><span class="np-amostra-msg"></span></div>
     <div class="campo"><label>Título do documento</label><input type="text" id="np-titulo" placeholder="(igual ao nome da pasta)"></div>
     <div class="campo"><label>Autor</label><input type="text" id="np-autor" value="${esc(app.cfg.autor || '')}"></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:6px;color:var(--texto)"><input type="checkbox" id="np-git" checked> Criar repositório git (para versionar no GitHub)</label>
@@ -665,6 +668,7 @@ export async function novoProjeto(app) {
     if (!item || item.ok) { f.disponivel = true; return true; }
     oferecerInstalacao(item, `A fonte <b>${esc(f.nome)}</b> precisa de um pacote do TeX que não está instalado.`, () => {
       for (const x of fontes) if (x.requer === f.requer) x.disponivel = true;
+      mostrarAmostra();
       verPrevia();
     });
     return false;
@@ -694,8 +698,24 @@ export async function novoProjeto(app) {
     }
   };
   const atualizarPrevia = () => { if (chavePrevia !== null) verPrevia(); };
+  // um parágrafo na fonte escolhida, logo abaixo dela (compilado de verdade; da segunda vez sai do cache)
+  const amostra = $('.np-amostra', corpo), amostraImg = $('img', amostra), amostraMsg = $('.np-amostra-msg', amostra);
+  let pedidoAmostra = 0;
+  const mostrarAmostra = async () => {
+    const n = ++pedidoAmostra, f = fontes.find((x) => x.id === fonteSel.value);
+    const msg = (t) => { amostra.classList.add('sem-imagem'); amostraMsg.textContent = t; };
+    if (f && !f.disponivel) { msg(`A ${f.nome} ainda não está instalada: ela vem com as fontes extras do TeX, que o app oferece instalar ao pré-visualizar.`); return; }
+    amostra.classList.add('carregando');
+    try {
+      const r = await rpc('amostra_fonte', { fonte: fonteSel.value });
+      if (n !== pedidoAmostra) return;
+      amostraImg.onload = () => { if (n === pedidoAmostra) amostra.classList.remove('sem-imagem', 'carregando'); };
+      amostraImg.src = `previa?k=${encodeURIComponent(r.chave)}&p=1`;
+    } catch (e) { if (n === pedidoAmostra) { amostra.classList.remove('carregando'); msg(e.message); } }
+  };
+  mostrarAmostra();
   $$('.modelo', corpo).forEach((b) => { b.onclick = () => { modelo = b.dataset.m; $$('.modelo', corpo).forEach((x) => x.classList.toggle('escolhido', x === b)); atualizarPrevia(); }; });
-  fonteSel.onchange = async () => { if (await garantirFonte()) atualizarPrevia(); };
+  fonteSel.onchange = async () => { mostrarAmostra(); if (await garantirFonte()) atualizarPrevia(); };
   $('#np-ver', corpo).onclick = async () => { if (await garantirFonte()) verPrevia(); };
   $('#np-escolher', corpo).onclick = async () => { const p = await rpc('escolher_pasta', { titulo: 'Onde criar o projeto', inicial: $('#np-pasta', corpo).value }); if (p) $('#np-pasta', corpo).value = p; };
   const r = await modal({

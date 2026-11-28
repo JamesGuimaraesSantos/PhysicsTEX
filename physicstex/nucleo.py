@@ -349,6 +349,9 @@ class Nucleo:
         instalados = {i['id']: i['ok'] for i in d['itens']}
         return modelos.listar_fontes(instalados)
 
+    def rpc_amostra_fonte(self, fonte):
+        return modelos.amostra_fonte(fonte, locais.pasta_cache())
+
     def rpc_previa_modelo(self, modelo, fonte='latin-modern'):
         return modelos.previa(modelo, fonte, locais.pasta_cache())
 

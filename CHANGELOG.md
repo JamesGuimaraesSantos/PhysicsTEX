@@ -1,5 +1,10 @@
 # Mudanças
 
+## Depois da 3.6 (ainda sem número de versão)
+
+- **Baixar da nuvem com os quatro serviços sempre à vista:** GitHub, Google Drive, OneDrive e Dropbox aparecem mesmo sem conta conectada. Num serviço ainda não conectado, a própria tela conecta a conta pelo navegador (e instala antes o programa que faltar: o `gh` ou o `rclone`); ao conectar, a lista de projetos daquele serviço aparece ali mesmo.
+- **Amostra da fonte no novo projeto:** logo abaixo de "Fonte do documento", um parágrafo com texto e fórmulas na fonte escolhida, como sai no PDF (compilado de verdade e guardado; da segunda vez aparece na hora). Para caber sem rolar, o nome e o lugar do projeto dividem uma linha e a descrição de cada modelo fica numa linha só (inteira ao passar o mouse).
+
 ## 3.6 — 2026-11-28
 
 Feita a partir de duas instalações limpas pelo README e do uso de verdade, estudando.

@@ -2,7 +2,7 @@
 // Google Drive, OneDrive, Dropbox), cada uma conectada pelo navegador, sem terminal, e onde este projeto fica. Com o
 // projeto já guardado num serviço, o mesmo botão abre o PAINEL LATERAL, curto: situação, destinos, Enviar agora,
 // Trazer, envio automático e histórico. Também aqui: o "Baixar da nuvem" da tela inicial e a seção das Configurações.
-import { rpc, ouvir } from './ponte.js';
+import { rpc, ouvir, instalarPacotes } from './ponte.js';
 import { $, $$, el, esc, avisar, modal, menu, haQuanto, fecharModal } from './ui.js';
 import { icone } from './icones.js';
 
@@ -43,6 +43,7 @@ export class Nuvem {
     this._selo();
     if (this.visivel()) this.desenhar();
     if (this.tela && this.tela.vista === 'contas') this._desenharTela();
+    this.aoMudarContas?.();
   }
 
   // o botão da nuvem (barra de ícones): projeto sem destino → a tela da nuvem; com destino → o painel lateral
@@ -305,6 +306,7 @@ export class Nuvem {
     try { await rpc('nuvem_conectar', { qual: id, ...extra }); } catch (erro) { avisar(erro.message, 'erro', { tempo: 8000 }); return; }
     this.estado.conexao = { ativa: true, servico: id, passo: 'preparando' };
     if (this.tela) this._desenharTela();
+    this.aoMudarContas?.();
   }
 
   _conexao(ev) {
@@ -326,6 +328,7 @@ export class Nuvem {
     } else if (ev.passo === 'erro') avisar(`${nome}: ${ev.texto}`, 'erro', { tempo: 10000 });
     else if (ev.passo === 'cancelado') avisar(`Conexão com o ${nome} cancelada.`, 'info', { tempo: 3000 });
     if (this.tela && this.tela.vista === 'contas') this._desenharTela();
+    this.aoMudarContas?.();
   }
 
   async _desconectar(s, remoto) {
@@ -483,41 +486,57 @@ function listaPrevia(previa, titulo) {
 }
 
 // ---------------------------------------------------------------- tela inicial: baixar um projeto da nuvem
+// "Baixar da nuvem" (tela inicial): os quatro serviços aparecem sempre. Num serviço ainda não conectado, a própria tela
+// faz o que falta: instala o programa (gh ou rclone, com a permissão do sistema) e conecta a conta pelo navegador; ao
+// conectar, a lista de projetos daquele serviço aparece ali mesmo.
 export async function baixarDaNuvem(app) {
-  let estado;
+  const nv = app.nuvem;
   try {
-    estado = await rpc('nuvem_estado', { contas: true });
-    for (let i = 0; i < 6 && estado.contas.github_pendente; i++) {
+    await nv.atualizar({ contas: true });
+    for (let i = 0; i < 6 && nv.estado?.contas?.github_pendente; i++) {
       if (!i) avisar('Verificando a conta do GitHub…', 'info', { tempo: 2000 });
       await new Promise((r) => setTimeout(r, 1500));
-      estado = await rpc('nuvem_estado', {});
+      await nv.atualizar({ contas: true });
     }
   } catch (e) { avisar(e.message, 'erro'); return; }
-  const contas = estado.contas;
-  const origens = [];
-  if (contas.github) origens.push({ id: 'github', nome: 'GitHub', ic: 'github' });
-  for (const s of contas.servicos || []) origens.push({ id: s.nome, nome: SERVICOS.some((x) => x.id === s.tipo) ? s.rotulo : `${s.rotulo} (${s.nome})`, ic: icServico(s.tipo) });
-  if (!origens.length) {
-    const ir = await modal({ titulo: 'Baixar da nuvem', corpo: '<p>Nenhuma conta conectada ainda. Conecte o GitHub, o Google Drive, o OneDrive ou o Dropbox na tela da nuvem.</p>',
-      botoes: [{ texto: 'Cancelar', valor: false }, { texto: 'Abrir a tela da nuvem', classe: 'primario', valor: true }] });
-    if (ir) app.nuvem.abrirTela();
-    return;
-  }
+  if (!nv.estado) { avisar('Não consegui ver as contas da nuvem.', 'erro'); return; }
+  const contas = () => nv.estado?.contas || {};
+  // os quatro serviços (conectados ou não) e os outros serviços do rclone, configurados fora do app
+  const origensAgora = () => {
+    const c = contas(), usados = new Set();
+    const lista = SERVICOS.map((sv) => {
+      const remoto = sv.id === 'github' ? null : remotoDe(c, sv.id);
+      if (remoto) usados.add(remoto.nome);
+      return { id: sv.id, sv, nome: sv.nome, ic: sv.ic, conectado: sv.id === 'github' ? !!c.github : !!remoto,
+        alvo: sv.id === 'github' ? 'github' : remoto?.nome, falta: sv.id === 'github' ? !c.gh : !c.rclone };
+    });
+    for (const r of c.servicos || []) {
+      if (usados.has(r.nome)) continue;
+      lista.push({ id: r.nome, nome: SERVICOS.some((x) => x.id === r.tipo) ? `${r.rotulo} (${r.nome})` : `${r.rotulo} (${r.nome})`, ic: icServico(r.tipo), conectado: true, alvo: r.nome });
+    }
+    return lista;
+  };
+  let origens = origensAgora();
   const ultimo = app.projetos.find((p) => p.existe)?.caminho;
   let mae = ultimo ? ultimo.replace(/\/[^/]+$/, '') : '';
-  let origem = origens[0], itens = [], escolhido = null;
+  let origem = origens.find((o) => o.conectado) || origens[0], itens = [], escolhido = null, carregadoDe = null, instalando = false;
   const corpo = el(`<div class="nv-baixar">
-    <div class="segmentos nv-origens">${origens.map((o) => `<button data-o="${esc(o.id)}">${icone(o.ic)}${esc(o.nome)}</button>`).join('')}</div>
+    <div class="segmentos nv-origens"></div>
     <input class="entrada nv-filtro" placeholder="Buscar…" spellcheck="false">
     <div class="nv-itens"></div>
     <div class="campo"><label>Guardar em</label><div class="nv-pasta"><span class="nv-mae"></span><button class="botao">${icone('pastaAbrir')}Escolher…</button></div></div>
   </div>`);
   const lista = $('.nv-itens', corpo);
+  const desenharAbas = () => {
+    const abas = $('.nv-origens', corpo);
+    abas.innerHTML = origens.map((o) => `<button data-o="${esc(o.id)}" class="${o.id === origem.id ? 'ativo' : ''}${o.conectado ? '' : ' desligado'}" title="${o.conectado ? '' : 'Ainda não conectado: clique para conectar'}">${icone(o.ic)}${esc(o.nome)}</button>`).join('');
+    $$('button', abas).forEach((b) => { b.onclick = () => { origem = origens.find((o) => o.id === b.dataset.o); mostrar(); }; });
+  };
   const desenharItens = () => {
     const f = $('.nv-filtro', corpo).value.toLowerCase();
     lista.innerHTML = '';
     const vis = itens.filter((x) => !f || (x.nome + ' ' + (x.desc || '')).toLowerCase().includes(f));
-    if (!vis.length) lista.append(el(`<div class="nv-vazio">${itens.length ? 'Nada com esse nome.' : origem.id === 'github' ? 'Nenhum repositório.' : `Nenhum projeto na pasta ${esc(estado.pasta_nuvem)} desse serviço.`}</div>`));
+    if (!vis.length) lista.append(el(`<div class="nv-vazio">${itens.length ? 'Nada com esse nome.' : origem.id === 'github' ? 'Nenhum repositório.' : `Nenhum projeto na pasta ${esc(nv.estado.pasta_nuvem)} desse serviço.`}</div>`));
     for (const x of vis) {
       const b = el(`<button class="nv-item${escolhido === x ? ' escolhido' : ''}"><b>${esc(x.nome)}</b>${x.privado ? '<span class="nv-tag">privado</span>' : ''}<span>${esc(x.desc || '')}</span><i>${esc(x.quando ? haQuanto(Date.parse(x.quando) / 1000) : '')}</i></button>`);
       b.onclick = () => { escolhido = x; desenharItens(); };
@@ -526,35 +545,82 @@ export async function baixarDaNuvem(app) {
     }
   };
   const carregar = async () => {
-    $$('.nv-origens button', corpo).forEach((b) => b.classList.toggle('ativo', b.dataset.o === origem.id));
+    const o = origem;
     lista.innerHTML = '<div class="nv-vazio"><i class="as-girando"></i> Carregando…</div>';
-    escolhido = null;
+    escolhido = null; itens = []; carregadoDe = o.id;
     try {
-      const r = await rpc('nuvem_listar', { origem: origem.id });
-      itens = origem.id === 'github'
+      const r = await rpc('nuvem_listar', { origem: o.alvo });
+      if (origem.id !== o.id) return;                // trocou de serviço enquanto carregava
+      itens = o.id === 'github'
         ? r.map((x) => ({ nome: x.name, desc: x.description || x.nameWithOwner, quando: x.updatedAt, privado: x.isPrivate, url: x.url }))
         : r.map((x) => ({ nome: x.nome, quando: x.quando }));
-    } catch (erro) { itens = []; lista.innerHTML = `<div class="nv-vazio erro">${esc(erro.message)}</div>`; return; }
+    } catch (erro) { if (origem.id === o.id) lista.innerHTML = `<div class="nv-vazio erro">${esc(erro.message)}</div>`; return; }
     desenharItens();
   };
+  // serviço ainda não conectado: instalar o programa (se faltar) e conectar, ali mesmo
+  const desenharConectar = () => {
+    const sv = origem.sv, c = contas(), e = nv.estado;
+    const cx = e.conexao?.ativa && e.conexao.servico === sv.id ? e.conexao : null;
+    const programa = sv.id === 'github' ? 'GitHub CLI (gh)' : 'rclone';
+    const dep = sv.id === 'github' ? 'gh' : 'rclone';
+    const caixa = el(`<div class="nv-conectar"><div class="nv-conectar-cab"><span class="nt-ic">${icone(sv.ic)}</span><b>${esc(sv.nome)}</b><span class="esp"></span><span class="nt-estado">não conectado</span></div>
+      <p>${sv.frase}</p><div class="nv-conectar-acao"></div></div>`);
+    const acao = $('.nv-conectar-acao', caixa);
+    if (cx) acao.append(nv._passosConexao(sv, cx));
+    else if (origem.falta || instalando) {
+      acao.append(el(`<p>Para usar o ${esc(sv.nome)}, o PhysicsTEX precisa do <b>${programa}</b>${sv.id === 'github' ? '' : ', que também conecta o Google Drive, o OneDrive e o Dropbox'}. Depois de instalar, a conta é conectada pelo navegador.</p>`));
+      const b = el(`<button class="botao primario">${icone('baixar')}Instalar e conectar</button>`);
+      const term = el('<div class="terminal oculto"></div>');
+      b.disabled = instalando;
+      b.onclick = async () => {
+        instalando = true; b.disabled = true; term.classList.remove('oculto');
+        const ok = await instalarPacotes([dep], (ev) => { term.textContent += ev.texto + (ev.texto.endsWith('\n') ? '' : '\n'); term.scrollTop = term.scrollHeight; });
+        instalando = false;
+        await nv.atualizar({ contas: true });
+        if (ok && !(origensAgora().find((o) => o.id === sv.id)?.falta)) nv._conectar(sv.id);
+        else { b.disabled = false; mostrar(); }
+      };
+      acao.append(b, term);
+    } else {
+      const erro = e.conexao?.erros?.[sv.id];
+      if (erro) acao.append(el(`<p class="nt-erro">${icone('erro')}<span>Não conectou: ${esc(erro)}</span></p>`));
+      const b = el(`<button class="botao primario">${icone('externo')}${erro ? 'Tentar de novo' : 'Conectar'}</button>`);
+      b.onclick = () => nv._conectar(sv.id);
+      acao.append(b);
+      acao.append(el(`<p class="nv-conectar-nota">${sv.id === 'github' ? 'O GitHub mostra um código de uso único aqui; você o cola na página do GitHub e autoriza.' : `Abre a página do ${esc(sv.nome)} no navegador: você entra na sua conta e autoriza.`}</p>`));
+    }
+    lista.innerHTML = '';
+    lista.append(caixa);
+  };
+  const mostrar = () => {
+    origens = origensAgora();
+    origem = origens.find((o) => o.id === origem.id) || origens[0];
+    desenharAbas();
+    $('.nv-filtro', corpo).classList.toggle('invisivel', !origem.conectado);    // invisível, não some: a janela não muda de altura
+    if (!origem.conectado) { carregadoDe = null; desenharConectar(); return; }
+    if (carregadoDe !== origem.id) carregar(); else if (!lista.querySelector('.erro, .as-girando')) desenharItens();
+  };
   const mostrarMae = () => { $('.nv-mae', corpo).textContent = mae || '(escolha uma pasta)'; };
-  $$('.nv-origens button', corpo).forEach((b) => { b.onclick = () => { origem = origens.find((o) => o.id === b.dataset.o); carregar(); }; });
   $('.nv-filtro', corpo).addEventListener('input', desenharItens);
   $('.nv-pasta .botao', corpo).onclick = async () => {
     const p = await rpc('escolher_pasta', { titulo: 'Onde guardar o projeto baixado', inicial: mae || null }).catch(() => null);
     if (p) { mae = p; mostrarMae(); }
   };
   mostrarMae();
-  carregar();
+  nv.aoMudarContas = () => { if (corpo.isConnected) mostrar(); };
+  mostrar();
   const ok = await modal({ titulo: 'Baixar um projeto da nuvem', corpo, classe: 'nv-modal largo-medio',
     botoes: [{ texto: 'Cancelar', valor: false }, { texto: 'Baixar e abrir', classe: 'primario', valor: true, acao: () => {
+      if (!origem.conectado) { avisar(`Conecte o ${origem.nome} primeiro.`, 'aviso'); return false; }
       if (!escolhido) { avisar('Escolha um projeto da lista.', 'aviso'); return false; }
       if (!mae) { avisar('Escolha onde guardar.', 'aviso'); return false; }
       return true;
     } }] });
+  nv.aoMudarContas = null;
+  if (nv.estado?.conexao?.ativa) rpc('nuvem_conectar_cancelar').catch(() => {});      // fechou no meio: não deixa pela metade
   if (!ok) return;
   avisar(`Baixando ${escolhido.nome}…`, 'info', { tempo: 4000 });
-  const o = origem.id === 'github' ? { tipo: 'git', url: escolhido.url, nome: escolhido.nome } : { tipo: 'rclone', remoto: origem.id, nome: escolhido.nome };
+  const o = origem.id === 'github' ? { tipo: 'git', url: escolhido.url, nome: escolhido.nome } : { tipo: 'rclone', remoto: origem.alvo, nome: escolhido.nome };
   try {
     const caminho = await rpc('nuvem_baixar', { origem: o, pasta_mae: mae });
     await app.abrirProjeto(caminho);

@@ -679,6 +679,50 @@ def previa(modelo, fonte, pasta_cache, paginas=4):
     return {'chave': chave, 'paginas': len(geradas)}
 
 
+# Amostra da fonte (janela de novo projeto): um parágrafo compilado com a fonte, como sai no PDF (as fontes do TeX não
+# são fontes do sistema, então a tela não consegue mostrá-las de outro jeito). Fica no cache das prévias.
+AMOSTRA_FONTE = r"""\documentclass[11pt,varwidth=12.6cm,border=5pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\IfFileExists{portuges.ldf}{\usepackage[brazil]{babel}}{\hyphenpenalty=10000}
+<<FONTE>>
+\begin{document}
+\textbf{O oscilador harmônico.} A equação de Schrödinger, $i\hbar\,\partial_t\psi = \hat{H}\psi$, descreve como
+o estado evolui no tempo; os níveis de energia são $E_n = \hbar\omega\,(n + \tfrac{1}{2})$, e ao medir
+o sistema \emph{colapsa} num autoestado.
+\end{document}
+"""
+
+
+def amostra_fonte(fonte, pasta_cache):
+    if fonte not in FONTE:
+        fonte = 'latin-modern'
+    pacotes = FONTE[fonte][3]
+    chave = 'amostra-%s-%s' % (fonte, hashlib.sha1((AMOSTRA_FONTE + pacotes).encode()).hexdigest()[:10])
+    base = Path(pasta_cache) / 'previas' / chave
+    png = base / 'paginas' / 'p1.png'
+    if png.is_file():
+        return {'chave': chave}
+    shutil.rmtree(base, ignore_errors=True)
+    tmp = base / 'tmp'
+    tmp.mkdir(parents=True, exist_ok=True)
+    (tmp / 'amostra.tex').write_text(AMOSTRA_FONTE.replace('<<FONTE>>', pacotes), encoding='utf-8')
+    subprocess.run(['pdflatex', '-no-shell-escape', '-interaction=nonstopmode', '-halt-on-error', 'amostra.tex'],
+                   cwd=tmp, capture_output=True, timeout=90)
+    if not (tmp / 'amostra.pdf').is_file():
+        log = (tmp / 'amostra.log').read_text(errors='replace') if (tmp / 'amostra.log').is_file() else ''
+        erro = next((l for l in log.splitlines() if l.startswith('!')), '')
+        shutil.rmtree(base, ignore_errors=True)
+        raise RuntimeError('Não consegui compilar a amostra: %s' % (erro or 'erro desconhecido'))
+    png.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['pdftoppm', '-png', '-r', '200', '-singlefile', str(tmp / 'amostra.pdf'), str(png.with_suffix(''))],
+                   capture_output=True, timeout=60)
+    shutil.rmtree(tmp, ignore_errors=True)
+    if not png.is_file():
+        raise RuntimeError('Não consegui gerar a imagem da amostra (falta o pdftoppm, do poppler?).')
+    return {'chave': chave}
+
+
 def imagem_previa(pasta_cache, chave, pagina):
     alvo = Path(pasta_cache) / 'previas' / Path(chave).name / 'paginas' / ('p%d.png' % int(pagina))
     return alvo if alvo.is_file() else None

@@ -350,7 +350,7 @@ def git_preparar(pasta, criar_github=None, url=None, incluir_pdf=True, principal
 def _explicar_git(err):
     err = (err or '').strip()
     if re.search(r'Authentication failed|could not read Username|terminal prompts disabled|403', err):
-        return 'O GitHub não aceitou o envio: entre na sua conta (Configurações → Nuvem → GitHub).'
+        return 'O GitHub não aceitou o envio: entre na sua conta de novo (botão da nuvem → GitHub).'
     if re.search(r'Could not resolve host|unable to access|Failed to connect|Network is unreachable', err):
         return 'Sem conexão com o GitHub agora. As mudanças ficam guardadas aqui e vão no próximo envio.'
     if 'Repository not found' in err:
@@ -408,7 +408,7 @@ def rclone_trazer(pasta, dest):
 def _explicar_rclone(err, erros):
     texto = ' '.join(erros) or err
     if re.search(r'invalid_grant|token expired|oauth2|unauthorized|401', texto, re.I):
-        return 'A conexão com o serviço expirou: conecte de novo (Configurações → Nuvem).'
+        return 'A conexão com o serviço expirou: conecte de novo (botão da nuvem, na barra de ícones).'
     if re.search(r'no such host|dial tcp|connection refused|network is unreachable|timeout', texto, re.I):
         return 'Sem conexão com a nuvem agora. As mudanças ficam aqui e vão no próximo envio.'
     if re.search(r"didn't find section in config file|not found in config", texto, re.I):

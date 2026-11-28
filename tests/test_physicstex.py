@@ -1085,6 +1085,19 @@ class TesteCompilacao(unittest.TestCase):
         self.assertEqual((base / 'main.pdf').stat().st_mtime_ns, antes)
 
 
+class TesteAmostraFonte(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('pdflatex') and shutil.which('pdftoppm'), 'precisa de pdflatex e pdftoppm')
+    def test_amostra_gera_imagem_e_usa_cache(self):
+        cache = Path(TMP) / 'amostras'
+        r = modelos.amostra_fonte('latin-modern', cache)
+        png = modelos.imagem_previa(cache, r['chave'], 1)
+        self.assertTrue(png and png.stat().st_size > 1000)
+        t = time.time()
+        self.assertEqual(modelos.amostra_fonte('latin-modern', cache), r)       # da segunda vez, do cache
+        self.assertLess(time.time() - t, 0.1)
+        self.assertEqual(modelos.amostra_fonte('nao-existe', cache)['chave'], r['chave'])
+
+
 class TesteInstalarAgentes(unittest.TestCase):
     """Sem o programa, o botão do agente abre um terminal com o instalador oficial e o login (nada é instalado aqui)."""
 
