@@ -54,8 +54,8 @@ function atalhosDoEditor() {
   return doEditor;
 }
 
-// Um atalho pode ter até 3 passos ("Ctrl+E L": Ctrl+E e depois L, segurando o Ctrl ou não). Nos passos seguintes, os
-// mesmos modificadores do primeiro não contam (Ctrl+E Ctrl+L é o mesmo que Ctrl+E L).
+// Um atalho pode ter até 3 letras depois do Ctrl/Alt (guardado como "Ctrl+E L"). No uso, o Ctrl/Alt fica seguro o
+// tempo todo; nos passos seguintes, os modificadores do primeiro não contam (Ctrl+E Ctrl+L é o mesmo que Ctrl+E L).
 export function passoSeguinte(e, primeiro) {
   const c = combo(e);
   if (!c) return null;
@@ -88,7 +88,9 @@ export class Sequencia {
   tecla(e, comandos) {
     if (['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(e.key)) return null;
     const comAtalho = comandos.filter((x) => x.atalho);
-    if (this.passos.length && Date.now() < this.ate) {
+    // no uso, Ctrl/Alt ficam seguros do começo ao fim: soltou, o atalho acabou e a tecla escreve normalmente
+    const seguros = (p0) => (!/(^|\+)Ctrl\+/.test(p0) || e.ctrlKey || e.metaKey) && (!/(^|\+)Alt\+/.test(p0) || e.altKey);
+    if (this.passos.length && Date.now() < this.ate && seguros(this.passos[0])) {
       const p = passoSeguinte(e, this.passos[0]);
       const seq = [...this.passos, p].join(' ');
       const exato = comAtalho.find((x) => x.atalho === seq);
@@ -120,7 +122,7 @@ export async function capturar(cmd, comandos) {
   let atual = cmd.atalho || null, valido = !!atual;
   const corpo = el(`<div class="at-cap"><p>Com o cursor num arquivo .tex, o atalho insere <b>${esc(cmd.rotulo)}</b> onde o cursor estiver.</p>
     <p>Aperte as teclas <b>uma de cada vez</b>: primeiro <b>Ctrl</b> ou <b>Alt</b>, depois até 3 letras ou números.
-    Para usar, segure Ctrl (ou Alt) e aperte as letras na mesma ordem.</p>
+    Para usar, <b>segure Ctrl (ou Alt) o tempo todo</b> e aperte as letras na mesma ordem.</p>
     <div class="at-teclas" tabindex="0">${atual ? esc(mostrar(atual)) : '…'}</div><p class="at-msg"></p>
     <button class="link at-limpar">Começar de novo</button></div>`);
   const caixa = $('.at-teclas', corpo), msg = $('.at-msg', corpo);
