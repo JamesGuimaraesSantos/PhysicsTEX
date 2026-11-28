@@ -6,7 +6,7 @@ import { rpc, ouvir, instalarPacotes } from './ponte.js';
 import { $, $$, el, esc, avisar, modal, menu, haQuanto, fecharModal } from './ui.js';
 import { icone } from './icones.js';
 
-const SIT = { novo: 'novo', mudou: 'mudou', apagado: 'apagado', renomeado: 'renomeado' };
+const SIT = { novo: 'novo', mudou: 'mudou', apagado: 'apagado', renomeado: 'renomeado', trazer: 'vem de lá', conflito: 'nos dois lados' };
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const tempoEspera = (s) => (s >= 60 ? plural(Math.round(s / 60), 'minuto', 'minutos') : plural(s, 'segundo', 'segundos'));
 
@@ -73,6 +73,10 @@ export class Nuvem {
       avisar(`Nuvem (${this._rotuloDestino(ev.destino)}): ${ev.texto}`, 'erro', { tempo: 9000, clique: () => this.app.mostrarPainel('nuvem') });
     } else if (ev.estado === 'ok' && ev.motivo !== 'automático' && ev.motivo !== 'ao abrir') {
       avisar(`${this._rotuloDestino(ev.destino)}: ${ev.texto}.`, 'ok', { tempo: 3500 });
+    } else if (ev.estado === 'conflito') {
+      const n = ev.arquivos.length;
+      avisar(`${n === 1 ? '1 arquivo mudou' : `${n} arquivos mudaram`} aqui e em ${this._rotuloDestino(ev.destino)}: nada foi sobrescrito. Clique para comparar e escolher.`,
+        'aviso', { tempo: 15000, clique: () => this.comparar(ev.destino) });
     } else if (ev.estado === 'trouxe') {
       avisar(`${ev.texto} ao abrir o projeto (mudanças feitas em outro computador).`, 'info', { tempo: 7000, clique: () => this.app.mostrarPainel('nuvem') });
     } else if (ev.estado === 'atrasado') {
@@ -108,6 +112,14 @@ export class Nuvem {
     }
     c.append(el('<div class="nv-status"></div>'));
     this._desenharStatus();
+    for (const [nome, arquivos] of Object.entries(e.conflitos || {})) {
+      if (!arquivos?.length) continue;
+      const q = el(`<div class="nv-conflito">${icone('aviso')}<div><b>${arquivos.length === 1 ? '1 arquivo mudou' : `${arquivos.length} arquivos mudaram`} aqui e em ${esc(this._rotuloDestino(nome))}</b>
+        <span>Nada foi sobrescrito. Compare as versões e escolha qual fica (ou as duas).</span>
+        <button class="botao primario">${icone('pergunta')}Comparar e escolher</button></div></div>`);
+      $('button', q).onclick = () => this.comparar(nome);
+      c.append(q);
+    }
     for (const [i, d] of e.destinos.entries()) {
       const ultimo = e.ultimo?.[d.nome], serv = this._servicoDo(d);
       const onde = d.tipo === 'git' ? d.nome.replace(/^GitHub · /, '') : `${d.remoto}:${d.pasta}`;
@@ -627,6 +639,65 @@ export async function baixarDaNuvem(app) {
     avisar(`${escolhido.nome} baixado. A nuvem já está ligada neste projeto.`, 'ok', { tempo: 5000 });
   } catch (erro) { avisar(erro.message, 'erro', { tempo: 10000 }); }
 }
+
+// ---------------------------------------------------------------- comparar e escolher (conflitos)
+// Arquivos que mudaram aqui e na nuvem desde a última sincronização: nada foi sobrescrito. Para cada um, a pessoa vê as
+// duas versões lado a lado e escolhe: a daqui, a de lá ou as duas (a de lá fica ao lado, com "(nuvem)" ou "(GitHub)"
+// no nome). O que for substituído continua guardado: lá, em .versoes; aqui, na recuperação (ou no histórico do git).
+Nuvem.prototype.comparar = async function (nome) {
+  const nv = this;
+  await nv.atualizar();
+  const arquivos = nv.estado?.conflitos?.[nome] || [];
+  if (!arquivos.length) { avisar('Não há mais nada para comparar.', 'ok'); return; }
+  const git = /^GitHub/.test(nome), la = git ? 'do GitHub' : `da nuvem (${nv._rotuloDestino(nome)})`, rotulo = git ? 'GitHub' : 'nuvem';
+  const escolhas = Object.fromEntries(arquivos.map((a) => [a, 'ambas']));
+  const corpo = el(`<div class="cmp">
+    <p class="cmp-intro">${arquivos.length === 1 ? 'Este arquivo mudou' : 'Estes arquivos mudaram'} <b>aqui</b> e <b>${esc(la)}</b> desde a última sincronização.
+      Nada foi sobrescrito. Escolha qual versão fica: <b>As duas</b> guarda a ${git ? 'do GitHub' : 'da nuvem'} ao lado, com “(${rotulo})” no nome.
+      A versão que sair continua guardada (${git ? 'no histórico do git' : 'em .versoes, na nuvem, e na recuperação, neste computador'}).</p>
+    <div class="cmp-lista"></div></div>`);
+  const lista = $('.cmp-lista', corpo);
+  const fmt = (b) => (b < 1024 ? `${b} bytes` : b < 1048576 ? `${(b / 1024).toFixed(1).replace('.', ',')} KB` : `${(b / 1048576).toFixed(1).replace('.', ',')} MB`);
+  for (const a of arquivos) {
+    const linha = el(`<div class="cmp-arq"><div class="cmp-cab"><span class="cmp-nome" title="${esc(a)}">${esc(a)}</span>
+      <div class="segmentos cmp-esc"><button data-v="aqui">Esta daqui</button><button data-v="la">A ${git ? 'do GitHub' : 'da nuvem'}</button><button data-v="ambas" class="ativo">As duas</button></div>
+      <button class="botao cmp-ver">${icone('lado')}Comparar</button></div><div class="cmp-diff oculto"></div></div>`);
+    $$('.cmp-esc button', linha).forEach((b) => { b.onclick = () => { escolhas[a] = b.dataset.v; $$('.cmp-esc button', linha).forEach((x) => x.classList.toggle('ativo', x === b)); }; });
+    const caixa = $('.cmp-diff', linha);
+    $('.cmp-ver', linha).onclick = async () => {
+      if (!caixa.classList.contains('oculto')) { caixa.classList.add('oculto'); return; }
+      caixa.classList.remove('oculto');
+      if (caixa.dataset.pronto) return;
+      caixa.innerHTML = '<div class="nv-vazio"><i class="as-girando"></i> Buscando as duas versões…</div>';
+      try {
+        const r = await rpc('nuvem_comparar', { destino: nome, arquivo: a });
+        caixa.dataset.pronto = '1';
+        if (r.binario || !r.aqui || !r.la) {
+          caixa.innerHTML = `<div class="cmp-bin"><div><b>Aqui</b>${r.aqui ? fmt(r.aqui.tamanho) : 'apagado'}</div><div><b>${esc(la)}</b>${r.la ? fmt(r.la.tamanho) : 'apagado'}</div>
+            ${r.binario ? '<p>Arquivo que não é texto (imagem, PDF…): não dá para mostrar as linhas. Na dúvida, fique com as duas.</p>' : ''}</div>`;
+          return;
+        }
+        const ln = (n) => (n == null ? '' : n);
+        const cel = (t) => (t == null ? '<span class="cmp-vazio">—</span>' : esc(t) || '&nbsp;');
+        caixa.innerHTML = `<div class="cmp-resumo">${r.diferencas === 1 ? '1 linha diferente' : `${r.diferencas} linhas diferentes`}</div>
+          <div class="cmp-grade"><div class="cmp-tit">Aqui</div><div class="cmp-tit">${esc(la)}</div>
+          ${r.linhas.map((x) => (x.t === 'pulo' ? '<div class="cmp-pulo">⋯</div><div class="cmp-pulo">⋯</div>'
+            : `<div class="cmp-l ${x.t}${x.t === 'mudou' && x.a == null ? ' sem' : ''}"><i>${ln(x.na)}</i><code>${cel(x.a)}</code></div><div class="cmp-l ${x.t} lado-la${x.t === 'mudou' && x.l == null ? ' sem' : ''}"><i>${ln(x.nl)}</i><code>${cel(x.l)}</code></div>`)).join('')}</div>`;
+      } catch (e) { caixa.innerHTML = `<div class="nv-vazio erro">${esc(e.message)}</div>`; }
+    };
+    lista.append(linha);
+  }
+  if (arquivos.length === 1) setTimeout(() => $('.cmp-ver', lista)?.click(), 50);       // um só: já abre a comparação
+  const ok = await modal({ titulo: 'Comparar e escolher', corpo, classe: 'largo cmp-modal',
+    botoes: [{ texto: 'Agora não', valor: false }, { texto: 'Aplicar as escolhas', classe: 'primario', icone: 'ok', valor: true }] });
+  if (!ok) return;
+  try {
+    const r = await rpc('nuvem_resolver', { destino: nome, escolhas });
+    nv.estado = r.estado; nv.desenhar(); nv._selo();
+    if (r.conflitos?.length) { avisar('Mais alguma coisa mudou enquanto isso: compare de novo.', 'aviso', { tempo: 6000 }); nv.comparar(nome); }
+    else avisar('Pronto: as escolhas foram aplicadas e os dois lados estão iguais.', 'ok', { tempo: 5000 });
+  } catch (e) { avisar(e.message, 'erro', { tempo: 10000 }); }
+};
 
 // ---------------------------------------------------------------- Configurações → Nuvem: só leva à tela da nuvem
 export function secaoConfig(app, corpo, h, p) {

@@ -533,10 +533,10 @@ class TesteNuvem(unittest.TestCase):
     @unittest.skipUnless(shutil.which('rclone'), 'sem rclone')
     def test_rclone(self):
         dest = {'tipo': 'rclone', 'remoto': 'nuvemfalsa', 'pasta': 'PhysicsTEX/Meu Projeto'}
-        self.assertEqual(sorted(nuvem.rclone_enviar(self.proj, dest, simular=True)['lista']), ['main.pdf', 'main.tex'])
-        self.assertFalse((self.tmp / 'drive' / 'PhysicsTEX').exists())   # a simulação não envia nada
-        self.assertEqual(nuvem.rclone_enviar(self.proj, dest)['arquivos'], 2)
-        self.assertEqual(nuvem.rclone_enviar(self.proj, dest)['arquivos'], 0)
+        self.assertEqual(sorted(nuvem.rclone_planejar(self.proj, dest, None)['enviar']), ['main.pdf', 'main.tex'])
+        self.assertFalse((self.tmp / 'drive' / 'PhysicsTEX').exists())   # planejar não envia nada
+        self.assertEqual(nuvem.rclone_sincronizar(self.proj, dest)['arquivos'], 2)
+        self.assertEqual(nuvem.rclone_sincronizar(self.proj, dest)['arquivos'], 0)
         lá = self.tmp / 'drive' / 'PhysicsTEX' / 'Meu Projeto' / 'main.tex'
         lá.write_text('mudado na nuvem\n', encoding='utf-8')
         os.utime(lá, (2e9, 2e9))
@@ -1096,6 +1096,134 @@ class TesteAmostraFonte(unittest.TestCase):
         self.assertEqual(modelos.amostra_fonte('latin-modern', cache), r)       # da segunda vez, do cache
         self.assertLess(time.time() - t, 0.1)
         self.assertEqual(modelos.amostra_fonte('nao-existe', cache)['chave'], r['chave'])
+
+
+@unittest.skipUnless(shutil.which('rclone'), 'precisa do rclone')
+class TesteSincronizacaoSegura(unittest.TestCase):
+    """Dois computadores (pc e note) e uma "nuvem" (um serviço alias do rclone numa pasta). Nada pode se perder."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(dir=TMP))
+        (self.tmp / 'raiz').mkdir()
+        self.pc, self.note = self.tmp / 'pc' / 'Proj', self.tmp / 'note' / 'Proj'
+        self.pc.mkdir(parents=True)
+        self.note.mkdir(parents=True)
+        (self.tmp / 'rclone.conf').write_text('[nv]\ntype = alias\nremote = %s\n' % (self.tmp / 'raiz'))
+        self.env = {k: os.environ.get(k) for k in ('RCLONE_CONFIG', 'XDG_DATA_HOME')}
+        os.environ.update(RCLONE_CONFIG=str(self.tmp / 'rclone.conf'), XDG_DATA_HOME=str(self.tmp / 'dados'))
+        self.d = {'tipo': 'rclone', 'remoto': 'nv', 'pasta': 'PhysicsTEX/Proj', 'confirmado': True}
+        self.t = time.time() - 1000
+
+    def tearDown(self):
+        for k, v in self.env.items():
+            if v is None: os.environ.pop(k, None)
+            else: os.environ[k] = v
+
+    def escrever(self, pasta, rel, texto):
+        self.t += 10                               # cada edição num horário diferente
+        f = pasta / rel
+        f.write_text(texto)
+        os.utime(f, (self.t, self.t))
+
+    def la(self, rel):
+        f = self.tmp / 'raiz' / 'PhysicsTEX' / 'Proj' / rel
+        return f.read_text() if f.exists() else None
+
+    def test_dois_computadores_sem_perder_nada(self):
+        N = nuvem
+        self.escrever(self.pc, 'main.tex', 'A1\nlinha 2\n')
+        self.escrever(self.pc, 'cap.tex', 'C1\n')
+        self.assertEqual(N.rclone_sincronizar(self.pc, self.d)['arquivos'], 2)
+        N.rclone_trazer_tudo(self.note, self.d)                       # o notebook baixa o projeto
+        self.assertEqual((self.note / 'main.tex').read_text(), 'A1\nlinha 2\n')
+        # o PC muda o main; o notebook (desatualizado) muda o cap: os dois chegam aos dois lados
+        self.escrever(self.pc, 'main.tex', 'A2\nlinha 2\n')
+        N.rclone_sincronizar(self.pc, self.d)
+        self.escrever(self.note, 'cap.tex', 'C2 (note)\n')
+        r = N.rclone_sincronizar(self.note, self.d)
+        self.assertEqual((self.note / 'main.tex').read_text(), 'A2\nlinha 2\n')       # trouxe o do PC
+        self.assertEqual(self.la('cap.tex'), 'C2 (note)\n')                           # enviou o seu
+        self.assertEqual(r['conflitos'], [])
+        self.assertEqual(N.rclone_trazer(self.pc, self.d)['mudados'], ['cap.tex'])
+        self.assertEqual((self.pc / 'cap.tex').read_text(), 'C2 (note)\n')
+        # os dois mudam o main: conflito, ninguém sobrescreve ninguém
+        self.escrever(self.pc, 'main.tex', 'A3 do PC\nlinha 2\n')
+        N.rclone_sincronizar(self.pc, self.d)
+        self.escrever(self.note, 'main.tex', 'A3 do note\nlinha 2\n')
+        with self.assertRaises(N.Conflito) as c:
+            N.rclone_sincronizar(self.note, self.d)
+        self.assertEqual(c.exception.arquivos, ['main.tex'])
+        self.assertEqual((self.note / 'main.tex').read_text(), 'A3 do note\nlinha 2\n')
+        self.assertEqual(self.la('main.tex'), 'A3 do PC\nlinha 2\n')
+        with self.assertRaises(N.Conflito):                                          # continua em conflito
+            N.rclone_sincronizar(self.note, self.d)
+        cmp = N.comparar(self.note, self.d, 'main.tex')
+        self.assertEqual(cmp['diferencas'], 1)
+        self.assertIn({'t': 'mudou', 'a': 'A3 do note', 'l': 'A3 do PC', 'na': 1, 'nl': 1}, cmp['linhas'])
+        # "manter as duas": a daqui fica com o nome, a de lá ao lado; a versão sobrescrita lá vai para .versoes
+        N.resolver_rclone(self.note, self.d, {'main.tex': 'ambas'})
+        self.assertEqual((self.note / 'main.tex').read_text(), 'A3 do note\nlinha 2\n')
+        self.assertEqual((self.note / 'main (nuvem).tex').read_text(), 'A3 do PC\nlinha 2\n')
+        self.assertEqual(self.la('main.tex'), 'A3 do note\nlinha 2\n')
+        self.assertEqual(self.la('main (nuvem).tex'), 'A3 do PC\nlinha 2\n')
+        versoes = list((self.tmp / 'raiz' / 'PhysicsTEX' / '.versoes' / 'Proj').rglob('main.tex'))
+        self.assertTrue(any(v.read_text() == 'A3 do PC\nlinha 2\n' for v in versoes))
+        self.assertEqual([x['nome'] for x in N.rclone_listar('nv')], ['Proj'])          # .versoes não aparece em Baixar
+        # apagar no PC: some lá (guardado em .versoes) e no notebook (guardado na recuperação)
+        N.rclone_sincronizar(self.pc, self.d)
+        (self.pc / 'cap.tex').unlink()
+        N.rclone_sincronizar(self.pc, self.d)
+        self.assertIsNone(self.la('cap.tex'))
+        N.rclone_sincronizar(self.note, self.d)
+        self.assertFalse((self.note / 'cap.tex').exists())
+        self.assertTrue(list((self.tmp / 'dados' / 'physicstex' / 'recuperacao' / 'Proj').rglob('cap.tex')))
+
+    def test_primeiro_envio_nao_apaga_o_que_ja_esta_la(self):
+        N = nuvem
+        (self.tmp / 'raiz' / 'PhysicsTEX' / 'Proj').mkdir(parents=True)
+        (self.tmp / 'raiz' / 'PhysicsTEX' / 'Proj' / 'so-la.tex').write_text('lá\n')
+        (self.tmp / 'raiz' / 'PhysicsTEX' / 'Proj' / 'main.tex').write_text('versão de lá\n')
+        self.escrever(self.pc, 'main.tex', 'versão daqui\n')
+        self.escrever(self.pc, 'so-aqui.tex', 'aqui\n')
+        with self.assertRaises(N.Conflito) as c:
+            N.rclone_sincronizar(self.pc, self.d)
+        self.assertEqual(c.exception.arquivos, ['main.tex'])
+        self.assertEqual((self.pc / 'so-la.tex').read_text(), 'lá\n')                  # veio
+        self.assertEqual(self.la('so-aqui.tex'), 'aqui\n')                             # foi
+        self.assertEqual(self.la('main.tex'), 'versão de lá\n')                        # nada sobrescrito
+        self.assertEqual((self.pc / 'main.tex').read_text(), 'versão daqui\n')
+
+
+@unittest.skipUnless(shutil.which('git'), 'precisa do git')
+class TesteConflitoGit(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(dir=TMP))
+        for k, v in (('GIT_AUTHOR_NAME', 'Teste'), ('GIT_AUTHOR_EMAIL', 't@e.st'), ('GIT_COMMITTER_NAME', 'Teste'), ('GIT_COMMITTER_EMAIL', 't@e.st')):
+            os.environ[k] = v
+        g = lambda *a, cwd=None: subprocess.run(['git', *a], cwd=cwd, capture_output=True, check=True)
+        g('init', '-q', '--bare', '-b', 'main', str(self.tmp / 'nuvem.git'))
+        g('clone', '-q', str(self.tmp / 'nuvem.git'), str(self.tmp / 'a'))
+        (self.tmp / 'a' / 'f.tex').write_text('linha 1\nlinha 2\n')
+        g('add', '-A', cwd=self.tmp / 'a'); g('commit', '-q', '-m', 'um', cwd=self.tmp / 'a'); g('push', '-q', '-u', 'origin', 'main', cwd=self.tmp / 'a')
+        g('clone', '-q', str(self.tmp / 'nuvem.git'), str(self.tmp / 'b'))
+
+    def test_conflito_compara_e_mantem_as_duas(self):
+        a, b = self.tmp / 'a', self.tmp / 'b'
+        (a / 'f.tex').write_text('linha 1 (A)\nlinha 2\n')
+        nuvem.git_enviar(str(a))
+        (b / 'f.tex').write_text('linha 1 (B)\nlinha 2\n')
+        with self.assertRaises(nuvem.Conflito) as c:
+            nuvem.git_enviar(str(b))
+        self.assertEqual(c.exception.arquivos, ['f.tex'])
+        self.assertEqual((b / 'f.tex').read_text(), 'linha 1 (B)\nlinha 2\n')         # nada mudou aqui
+        cmp = nuvem.comparar(b, {'tipo': 'git'}, 'f.tex')
+        self.assertIn({'t': 'mudou', 'a': 'linha 1 (B)', 'l': 'linha 1 (A)', 'na': 1, 'nl': 1}, cmp['linhas'])
+        nuvem.resolver_git(b, {'f.tex': 'ambas'})
+        self.assertEqual((b / 'f.tex').read_text(), 'linha 1 (B)\nlinha 2\n')
+        self.assertEqual((b / 'f (GitHub).tex').read_text(), 'linha 1 (A)\nlinha 2\n')
+        nuvem.git_trazer(str(a))
+        self.assertEqual((a / 'f.tex').read_text(), 'linha 1 (B)\nlinha 2\n')
+        self.assertTrue((a / 'f (GitHub).tex').exists())
 
 
 class TesteUsoAgentes(unittest.TestCase):

@@ -3,7 +3,8 @@
 Cada projeto escolhe um ou mais destinos, guardados nos dados do projeto (`nuvem.destinos`):
   {'tipo': 'git', 'url': 'https://github.com/…'}                        o repositório do projeto (remoto origin)
   {'tipo': 'rclone', 'remoto': 'gdrive', 'pasta': 'PhysicsTEX/Nome'}     uma pasta num serviço configurado no rclone
-Enviar:  git → add, commit e push (se o GitHub tiver algo novo, reaplica por cima; conflito: para e avisa).
+Enviar:  git → add, commit e push (se o GitHub tiver algo novo, reaplica por cima; conflito: para e mostra a
+         comparação, e a pessoa escolhe arquivo por arquivo).
          rclone → sync no Google Drive (o que foi apagado vai para a lixeira do Drive) e copy nos outros (nada é
          apagado lá).
 Trazer:  git → pull que só avança; rclone → copy --update (só o que está mais novo lá).
@@ -23,9 +24,11 @@ import subprocess
 import sys
 import threading
 import time
+import tempfile
 import unicodedata
 from datetime import datetime
-from pathlib import Path
+from difflib import SequenceMatcher
+from pathlib import Path, PurePosixPath
 
 PASTA_NUVEM = 'PhysicsTEX'
 ESPERA_AUTO = int(os.environ.get('PHYSICSTEX_NUVEM_ESPERA') or 120)   # s depois do último Ctrl+S até o envio automático
@@ -244,8 +247,7 @@ def git_enviar(pasta):
         rc2, out2, err2 = _rodar(['git', 'pull', '-q', '--rebase', '--autostash'], pasta, 600)
         if rc2 != 0:
             _rodar(['git', 'rebase', '--abort'], pasta, 60)
-            raise RuntimeError('O GitHub tem mudanças feitas em outro computador que mexem nas mesmas linhas que as '
-                               'daqui. Nada foi perdido: resolva no terminal (git pull) e envie de novo.')
+            raise Conflito(git_conflitos(pasta))
         rc, out, err = _rodar(args, pasta, 600)
     if rc != 0:
         raise RuntimeError(_explicar_git(err or out))
@@ -283,8 +285,8 @@ def git_trazer(pasta):
         rc, out, err = _rodar(['git', 'pull', '-q', '--rebase', '--autostash'], pasta, 600)
         if rc != 0:
             _rodar(['git', 'rebase', '--abort'], pasta, 60)
-            raise RuntimeError('As mudanças do GitHub mexem nas mesmas linhas que as suas mudanças daqui. Nada foi '
-                               'perdido: resolva no terminal (git pull) ou envie as suas primeiro.')
+            _git_guardar_daqui(pasta)
+            raise Conflito(git_conflitos(pasta))
     else:
         rc, out, err = _rodar(['git', 'merge', '-q', '--ff-only', '@{u}'], pasta, 120)
         if rc != 0:
@@ -292,6 +294,31 @@ def git_trazer(pasta):
     mudados = [l for l in _rodar(['git', 'diff', '--name-only', antes, 'HEAD'], pasta, 60)[1].splitlines() if l]
     return {'arquivos': len(mudados), 'mudados': mudados[:200], 'texto': '%d arquivo%s atualizado%s do GitHub' % (
         len(mudados), '' if len(mudados) == 1 else 's', '' if len(mudados) == 1 else 's')}
+
+
+def _git_guardar_daqui(pasta):
+    """As mudanças ainda não registradas daqui viram uma versão (o histórico do git guarda tudo: nada se perde)."""
+    if git_lista(pasta):
+        _rodar(['git', 'add', '-A'], pasta, 120)
+        _rodar(['git', 'commit', '-q', '-m', 'Mudanças deste computador (PhysicsTEX)'], pasta, 120)
+
+
+def git_conflitos(pasta):
+    """Os arquivos que o git não consegue juntar sozinho (daqui × GitHub), sem mexer em nada."""
+    rc, out, err = _rodar(['git', 'merge-tree', '--write-tree', '--name-only', 'HEAD', '@{u}'], pasta, 120)
+    if rc == 1:
+        linhas = out.splitlines()[1:]
+        arquivos = []
+        for l in linhas:
+            if not l.strip():
+                break
+            arquivos.append(l.strip())
+        return arquivos
+    # git antigo (sem merge-tree --write-tree): os mudados dos dois lados desde o ancestral comum
+    base = _rodar(['git', 'merge-base', 'HEAD', '@{u}'], pasta, 30)[1].strip()
+    daqui = set(_rodar(['git', 'diff', '--name-only', base, 'HEAD'], pasta, 60)[1].split())
+    de_la = set(_rodar(['git', 'diff', '--name-only', base, '@{u}'], pasta, 60)[1].split())
+    return sorted(daqui & de_la)
 
 
 def git_verificar(pasta):
@@ -381,26 +408,231 @@ def _rclone_log(err):
     return copiados, apagados, erros
 
 
-def rclone_enviar(pasta, dest, simular=False):
-    apaga = (dest.get('tipo_servico') or tipo_servico(dest['remoto'])) in ESPELHO   # o apagado vai para a lixeira de lá
-    args = ['rclone', 'sync' if apaga else 'copy', str(pasta), _alvo(dest), '--use-json-log', '-v', '--stats', '0',
-            '--create-empty-src-dirs'] + ['--exclude=' + p for p in EXCLUIR] + (['--dry-run'] if simular else [])
-    rc, out, err = _rodar(args, None, 1800)
-    copiados, apagados, erros = _rclone_log(err)
+# ---------------------------------------------------------------- sincronização segura (Drive, OneDrive, Dropbox…)
+# Três vias: o que está aqui, o que está lá e como os dois estavam na última sincronia (a "base", guardada por
+# destino). Com ela dá para saber QUEM mudou cada arquivo:
+#   só aqui → envia;  só lá → traz;  nos dois lados (e diferentes) → CONFLITO: não toca em nada, avisa e a pessoa
+#   compara e escolhe.  Um apagado de um lado só some do outro se o outro não mudou.
+# Nada se perde: o que é sobrescrito ou apagado lá vai para <pasta>/.versoes/<projeto>/<data> no próprio serviço;
+# o que é substituído ou apagado aqui vai para ~/.local/share/physicstex/recuperacao/<projeto>/<data>.
+class Conflito(RuntimeError):
+    """Arquivos mudados nos dois lados: nada foi sobrescrito; a pessoa escolhe (tela de comparação)."""
+    def __init__(self, arquivos, texto=''):
+        self.arquivos = list(arquivos)
+        n = len(self.arquivos)
+        super().__init__(texto or ('1 arquivo mudou aqui e na nuvem' if n == 1 else '%d arquivos mudaram aqui e na nuvem' % n)
+                         + ': nada foi sobrescrito. Compare e escolha.')
+
+
+def _exclusoes():
+    return ['--exclude=' + p for p in EXCLUIR]
+
+
+def _tempo(texto):
+    t = re.sub(r'(\.\d{6})\d+', r'\1', str(texto or '').replace('Z', '+00:00'))
+    try:
+        return int(datetime.fromisoformat(t).timestamp())
+    except ValueError:
+        return 0
+
+
+def _listar_arquivos(alvo):
+    """{caminho relativo: [segundos, tamanho]} dos arquivos (com as mesmas exclusões do envio)."""
+    rc, out, err = _rodar(['rclone', 'lsjson', '-R', '--files-only', str(alvo)] + _exclusoes(), None, 900)
+    if rc != 0:
+        if re.search(r'directory not found|not found|no such file|doesn.t exist', err, re.I):
+            return {}
+        raise RuntimeError(_explicar_rclone(err, []))
+    # o horário exato que cada lado informa (só é comparado com ele mesmo, na sincronia seguinte) e o tamanho
+    return {i['Path']: [str(i.get('ModTime') or ''), int(i.get('Size', -1))] for i in json.loads(out or '[]')}
+
+
+def _com_lista(caminhos, funcao):
+    with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8') as f:
+        f.write('\n'.join(caminhos) + '\n')
+        nome = f.name
+    try:
+        return funcao(nome)
+    finally:
+        os.unlink(nome)
+
+
+def _iguais(pasta, dest, candidatos):
+    """Dos candidatos (existem dos dois lados), os de conteúdo igual (pelo hash; o rclone escolhe qual)."""
+    if not candidatos:
+        return set()
+    rc, out, err = _com_lista(candidatos, lambda lista: _rodar(
+        ['rclone', 'check', str(pasta), _alvo(dest), '--combined', '-', '--files-from', lista], None, 900))
+    return {l[2:] for l in out.splitlines() if l.startswith('= ')}
+
+
+def _arq_base(pasta):
+    from . import locais
+    return locais.pasta_config() / 'nuvem-base' / (locais.chave(str(pasta)) + '.json')
+
+
+def ler_base(pasta, dest):
+    try:
+        return json.loads(_arq_base(pasta).read_text(encoding='utf-8')).get(nome_destino(dest))
+    except (OSError, ValueError):
+        return None
+
+
+def gravar_base(pasta, dest, base):
+    arq = _arq_base(pasta)
+    try:
+        todas = json.loads(arq.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        todas = {}
+    todas[nome_destino(dest)] = base
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    tmp = arq.with_suffix('.tmp')
+    tmp.write_text(json.dumps(todas), encoding='utf-8')
+    os.replace(tmp, arq)
+
+
+def _carimbo():
+    return time.strftime('%Y-%m-%d %H-%M-%S')
+
+
+def pasta_recuperacao(pasta):
+    raiz = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share') / 'physicstex' / 'recuperacao'
+    return raiz / Path(pasta).name
+
+
+def _versoes_la(dest, carimbo):
+    """PhysicsTEX/Projeto → PhysicsTEX/.versoes/Projeto/<data> (ao lado, nunca dentro da pasta sincronizada)."""
+    p = PurePosixPath(dest['pasta'])
+    alvo = PurePosixPath('.versoes', p.name, carimbo) if str(p.parent) in ('.', '') else p.parent / '.versoes' / p.name / carimbo
+    return '%s:%s' % (dest['remoto'], alvo.as_posix())
+
+
+def rclone_planejar(pasta, dest, base):
+    """O que fazer com cada arquivo (sem mudar nada)."""
+    aqui, la = _listar_arquivos(pasta), _listar_arquivos(_alvo(dest))
+    base = base if isinstance(base, dict) else None
+    plano = {'enviar': [], 'trazer': [], 'apagar_la': [], 'apagar_aqui': [], 'conflitos': [], 'iguais': [],
+             'aqui': aqui, 'la': la, 'tem_base': base is not None}
+    candidatos = []
+    for rel in sorted(set(aqui) | set(la) | set(base or {})):
+        a, l, b = aqui.get(rel), la.get(rel), (base or {}).get(rel)
+        if b is None:
+            if a and not l:
+                plano['enviar'].append(rel)
+            elif l and not a:
+                plano['trazer'].append(rel)
+            elif a and l:
+                candidatos.append(rel)
+            continue
+        mudou_aqui = a is None or a != b.get('a')
+        mudou_la = l is None or l != b.get('l')
+        if not mudou_aqui and not mudou_la:
+            plano['iguais'].append(rel)
+        elif mudou_aqui and not mudou_la:
+            plano['enviar' if a else 'apagar_la'].append(rel)
+        elif mudou_la and not mudou_aqui:
+            plano['trazer' if l else 'apagar_aqui'].append(rel)
+        elif a and l:
+            candidatos.append(rel)
+        elif a or l:                       # apagado de um lado e mudado do outro
+            plano['conflitos'].append(rel)
+    iguais = _iguais(pasta, dest, candidatos)
+    for rel in candidatos:
+        plano['iguais' if rel in iguais else 'conflitos'].append(rel)
+    return plano
+
+
+def _rclone_ok(args, tempo=1800):
+    rc, out, err = _rodar(args, None, tempo)
+    _, _, erros = _rclone_log(err)
     if rc != 0:
         raise RuntimeError(_explicar_rclone(err, erros))
-    return {'arquivos': len(copiados), 'apagados': len(apagados), 'lista': copiados[:300], 'lista_apagados': apagados[:300],
-            'texto': '%d arquivo%s enviado%s%s' % (len(copiados), '' if len(copiados) == 1 else 's', '' if len(copiados) == 1 else 's',
-                                                    ' e %d apagado%s lá' % (len(apagados), '' if len(apagados) == 1 else 's') if apagados else '')}
+
+
+def rclone_aplicar(pasta, dest, enviar=(), trazer=(), apagar_la=(), apagar_aqui=(), carimbo=None):
+    """Faz as cópias com rede de segurança dos dois lados (nada é perdido)."""
+    carimbo = carimbo or _carimbo()
+    log = ['--use-json-log', '-v', '--stats', '0']
+    if enviar:
+        _com_lista(list(enviar), lambda lista: _rclone_ok(['rclone', 'copy', str(pasta), _alvo(dest), '--files-from', lista,
+                                                           '--backup-dir', _versoes_la(dest, carimbo)] + log))
+    if apagar_la:
+        _com_lista(list(apagar_la), lambda lista: _rclone_ok(['rclone', 'move', _alvo(dest), _versoes_la(dest, carimbo),
+                                                              '--files-from', lista] + log))
+    if trazer:
+        rec = pasta_recuperacao(pasta) / carimbo
+        _com_lista(list(trazer), lambda lista: _rclone_ok(['rclone', 'copy', _alvo(dest), str(pasta), '--files-from', lista,
+                                                           '--backup-dir', str(rec)] + log))
+    for rel in apagar_aqui:
+        origem = Path(pasta) / rel
+        if origem.exists():
+            alvo = pasta_recuperacao(pasta) / carimbo / rel
+            alvo.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(origem), str(alvo))
+
+
+def _contar(n, um, varios):
+    return '%d %s' % (n, um if n == 1 else varios)
+
+
+def rclone_sincronizar(pasta, dest, enviar=True, trazer=True):
+    """Envia o que só mudou aqui, traz o que só mudou lá e deixa os conflitos para a pessoa (Conflito)."""
+    base = ler_base(pasta, dest)
+    plano = rclone_planejar(pasta, dest, base)
+    feito_env = plano['enviar'] if enviar else []
+    feito_tra = plano['trazer'] if trazer else []
+    apaga_la = plano['apagar_la'] if enviar and plano['tem_base'] else []
+    apaga_aqui = plano['apagar_aqui'] if trazer and plano['tem_base'] else []
+    rclone_aplicar(pasta, dest, feito_env, feito_tra, apaga_la, apaga_aqui)
+    # a nova base: o que ficou igual nos dois lados. Do lado que mudou na cópia, o valor de depois; do outro, o de
+    # antes (uma mudança feita durante a cópia não é tomada por sincronizada)
+    depois_aqui = _listar_arquivos(pasta) if feito_tra else plano['aqui']
+    depois_la = _listar_arquivos(_alvo(dest)) if feito_env else plano['la']
+    nova = {}
+    antiga = base or {}
+    pendentes = set(plano['conflitos']) | (set() if enviar else set(plano['enviar']) | set(plano['apagar_la'])) | \
+        (set() if trazer else set(plano['trazer']) | set(plano['apagar_aqui']))
+    for rel in set(depois_aqui) | set(depois_la):
+        if rel in pendentes:
+            if rel in antiga:
+                nova[rel] = antiga[rel]
+            continue
+        a = depois_aqui.get(rel) if rel in feito_tra else plano['aqui'].get(rel)
+        l = depois_la.get(rel) if rel in feito_env else plano['la'].get(rel)
+        if a and l:
+            nova[rel] = {'a': a, 'l': l}
+    gravar_base(pasta, dest, nova)
+    partes = []
+    if feito_env:
+        partes.append(_contar(len(feito_env), 'arquivo enviado', 'arquivos enviados'))
+    if feito_tra:
+        partes.append(_contar(len(feito_tra), 'arquivo trazido', 'arquivos trazidos'))
+    if apaga_la:
+        partes.append(_contar(len(apaga_la), 'apagado lá', 'apagados lá'))
+    if apaga_aqui:
+        partes.append(_contar(len(apaga_aqui), 'apagado aqui (guardado na recuperação)', 'apagados aqui (guardados na recuperação)'))
+    r = {'arquivos': len(feito_env) + len(feito_tra), 'mudados': (feito_tra + apaga_aqui)[:200], 'enviados': feito_env[:300],
+         'conflitos': plano['conflitos'], 'texto': ', '.join(partes) if partes else 'Tudo igual à nuvem.'}
+    if plano['conflitos']:
+        e = Conflito(plano['conflitos'])
+        e.resultado = r
+        raise e
+    return r
 
 
 def rclone_trazer(pasta, dest):
-    args = ['rclone', 'copy', _alvo(dest), str(pasta), '--update', '--use-json-log', '-v', '--stats', '0'] + \
-        ['--exclude=' + p for p in EXCLUIR]
+    return rclone_sincronizar(pasta, dest, enviar=False, trazer=True)
+
+
+def rclone_trazer_tudo(pasta, dest):
+    """Para "Baixar da nuvem": a pasta é nova, então tudo vem (e a base já fica marcada)."""
+    args = ['rclone', 'copy', _alvo(dest), str(pasta), '--use-json-log', '-v', '--stats', '0'] + _exclusoes()
     rc, out, err = _rodar(args, None, 1800)
     copiados, _, erros = _rclone_log(err)
     if rc != 0:
         raise RuntimeError(_explicar_rclone(err, erros))
+    aqui, la = _listar_arquivos(pasta), _listar_arquivos(_alvo(dest))
+    gravar_base(pasta, dest, {rel: {'a': aqui[rel], 'l': la[rel]} for rel in set(aqui) & set(la)})
     return {'arquivos': len(copiados), 'mudados': copiados[:200], 'texto': '%d arquivo%s trazido%s da nuvem' % (
         len(copiados), '' if len(copiados) == 1 else 's', '' if len(copiados) == 1 else 's')}
 
@@ -424,7 +656,7 @@ def rclone_listar(remoto):
             return []
         raise RuntimeError(_explicar_rclone(err, []))
     itens = json.loads(out or '[]')
-    return [{'nome': i['Name'], 'quando': i.get('ModTime', '')} for i in itens]
+    return [{'nome': i['Name'], 'quando': i.get('ModTime', '')} for i in itens if not i['Name'].startswith('.')]   # .versoes
 
 
 def github_listar():
@@ -454,7 +686,7 @@ def baixar(origem, pasta_mae):
     alvo.mkdir(parents=True)
     dest = {'tipo': 'rclone', 'remoto': origem['remoto'], 'pasta': '%s/%s' % (PASTA_NUVEM, origem['nome']), 'confirmado': True}
     try:
-        rclone_trazer(alvo, dest)
+        rclone_trazer_tudo(alvo, dest)
     except RuntimeError:
         shutil.rmtree(alvo, ignore_errors=True)
         raise
@@ -803,10 +1035,138 @@ def nome_destino(d):
     return '%s · %s' % (remoto, d['pasta'])
 
 
+# ---------------------------------------------------------------- comparar e escolher (os dois tipos)
+def _ler_bytes_la(pasta, d, rel):
+    if d['tipo'] == 'git':
+        rc, out, err = _rodar_bytes(['git', 'show', '@{u}:' + rel], str(pasta))
+    else:
+        rc, out, err = _rodar_bytes(['rclone', 'cat', '%s/%s' % (_alvo(d), rel)], None)
+    return out if rc == 0 else None
+
+
+def _rodar_bytes(args, cwd, tempo=300):
+    try:
+        r = subprocess.run(args, cwd=cwd, capture_output=True, timeout=tempo, stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout, r.stderr.decode('utf-8', 'replace')
+    except (OSError, subprocess.SubprocessError) as erro:
+        return -1, b'', str(erro)
+
+
+def _texto(b):
+    if b is None or len(b) > 2 * 1024 * 1024 or b'\0' in b[:8000]:
+        return None
+    try:
+        return b.decode('utf-8')
+    except UnicodeDecodeError:
+        return None
+
+
+def comparar(pasta, d, rel):
+    """As duas versões de um arquivo, lado a lado: linhas iguais, mudadas, só aqui e só lá (com contexto)."""
+    arq = Path(pasta) / rel
+    daqui = arq.read_bytes() if arq.is_file() else None
+    de_la = _ler_bytes_la(pasta, d, rel)
+    info = {'arquivo': rel, 'aqui': None if daqui is None else {'tamanho': len(daqui), 'quando': arq.stat().st_mtime},
+            'la': None if de_la is None else {'tamanho': len(de_la)}}
+    ta, tl = _texto(daqui), _texto(de_la)
+    if daqui is not None and de_la is not None and (ta is None or tl is None):
+        info['binario'] = True
+        return info
+    a, l = (ta or '').splitlines(), (tl or '').splitlines()
+    linhas = []
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, a, l, autojunk=False).get_opcodes():
+        if op == 'equal':
+            bloco = list(range(i1, i2))
+            mostrar = bloco if len(bloco) <= 7 else bloco[:3] + [None] + bloco[-3:]
+            if not linhas:
+                mostrar = [x for x in mostrar[-3:] if x is not None] if len(bloco) > 3 else mostrar
+            for k in mostrar:
+                linhas.append({'t': 'pulo'} if k is None else {'t': 'igual', 'a': a[k], 'l': l[j1 + k - i1], 'na': k + 1, 'nl': j1 + k - i1 + 1})
+        else:
+            for k in range(max(i2 - i1, j2 - j1)):
+                ia, jl = i1 + k, j1 + k
+                linhas.append({'t': 'mudou', 'a': a[ia] if ia < i2 else None, 'l': l[jl] if jl < j2 else None,
+                               'na': ia + 1 if ia < i2 else None, 'nl': jl + 1 if jl < j2 else None})
+    if linhas and linhas[-1].get('t') == 'igual':
+        while len(linhas) > 3 and all(x.get('t') == 'igual' for x in linhas[-4:]):
+            linhas.pop()
+    info['linhas'] = linhas[:4000]
+    info['diferencas'] = sum(1 for x in linhas if x['t'] == 'mudou')
+    return info
+
+
+def nome_ambas(rel, rotulo):
+    p = PurePosixPath(rel)
+    return str(p.with_name('%s (%s)%s' % (p.stem, rotulo, p.suffix)))
+
+
+def resolver_rclone(pasta, d, escolhas):
+    """escolhas: {arquivo: 'aqui' | 'la' | 'ambas'}. Depois, uma sincronização normal deixa tudo igual."""
+    carimbo = _carimbo()
+    aqui, la = _listar_arquivos(pasta), _listar_arquivos(_alvo(d))
+    enviar, trazer, apagar_la, apagar_aqui = [], [], [], []
+    for rel, esc in escolhas.items():
+        if esc == 'ambas':
+            if rel in aqui and rel in la:
+                copia = nome_ambas(rel, 'nuvem')
+                _rclone_ok(['rclone', 'copyto', '%s/%s' % (_alvo(d), rel), str(Path(pasta) / copia)])
+                enviar += [rel, copia]
+            elif rel in aqui:
+                enviar.append(rel)
+            elif rel in la:
+                trazer.append(rel)
+        elif esc == 'aqui':
+            (enviar if rel in aqui else apagar_la).append(rel)
+        elif esc == 'la':
+            (trazer if rel in la else apagar_aqui).append(rel)
+    rclone_aplicar(pasta, d, enviar, trazer, apagar_la, apagar_aqui, carimbo)
+    return rclone_sincronizar(pasta, d)
+
+
+def resolver_git(pasta, escolhas):
+    """Junta as versões daqui e do GitHub escolhendo, nos arquivos em conflito, a daqui, a de lá ou as duas."""
+    pasta = str(pasta)
+    _git_guardar_daqui(pasta)
+    rc, out, err = _rodar(['git', 'merge', '--no-ff', '--no-commit', '@{u}'], pasta, 300)
+    em_conflito = set(_rodar(['git', 'diff', '--name-only', '--diff-filter=U'], pasta, 60)[1].split('\n')) - {''}
+    try:
+        for rel in em_conflito:
+            esc = escolhas.get(rel, 'ambas')
+            estagios = {l.split()[2] for l in _rodar(['git', 'ls-files', '-u', '--', rel], pasta, 30)[1].splitlines() if len(l.split()) > 2}
+            tem_aqui, tem_la = '2' in estagios, '3' in estagios
+            if esc == 'la' and tem_la or (esc == 'ambas' and not tem_aqui and tem_la):
+                _rodar(['git', 'checkout', '--theirs', '--', rel], pasta, 30)
+            elif esc == 'la' or (esc == 'aqui' and not tem_aqui):
+                _rodar(['git', 'rm', '-q', '--', rel], pasta, 30)
+                continue
+            else:
+                _rodar(['git', 'checkout', '--ours', '--', rel], pasta, 30)
+                if esc == 'ambas' and tem_la:
+                    rc2, dados, _ = _rodar_bytes(['git', 'show', '@{u}:' + rel], pasta)
+                    if rc2 == 0:
+                        destino = Path(pasta) / nome_ambas(rel, 'GitHub')
+                        destino.write_bytes(dados)
+            _rodar(['git', 'add', '--', rel], pasta, 30)
+        _rodar(['git', 'add', '-A'], pasta, 120)
+        sobrou = _rodar(['git', 'diff', '--name-only', '--diff-filter=U'], pasta, 60)[1].strip()
+        if sobrou:
+            raise RuntimeError('Ainda há arquivos em conflito: ' + sobrou[:300])
+        rc, out, err = _rodar(['git', 'commit', '-q', '-m', 'Juntando as mudanças deste computador e as do GitHub (PhysicsTEX)'], pasta, 120)
+        if rc != 0 and 'nothing to commit' not in out + err:
+            raise RuntimeError('O git não conseguiu juntar as versões: ' + (err or out).strip()[:300])
+    except Exception:
+        _rodar(['git', 'merge', '--abort'], pasta, 60)
+        raise
+    rc, out, err = _rodar(['git', 'push', '-q'], pasta, 600)
+    if rc != 0:
+        raise RuntimeError(_explicar_git(err or out))
+    return {'arquivos': len(em_conflito), 'texto': 'Versões juntadas e enviadas ao GitHub', 'mudados': sorted(em_conflito)}
+
+
 def enviar_destino(pasta, d):
     if d['tipo'] == 'git':
         return git_enviar(pasta)
-    return rclone_enviar(pasta, d)
+    return rclone_sincronizar(pasta, d)
 
 
 def trazer_destino(pasta, d):
@@ -856,7 +1216,20 @@ class Nuvem:
         c = self.ler(projeto)
         destinos = [x for x in (destino_limpo(d) for d in c.get('destinos') or []) if x]
         return {'destinos': destinos, 'auto': c.get('auto', True) is not False, 'historico': (c.get('historico') or [])[-HISTORICO:],
-                'ultimo': c.get('ultimo') or {}}
+                'ultimo': c.get('ultimo') or {}, 'conflitos': c.get('conflitos') or {}}
+
+    def _conflitos(self, projeto, nome, arquivos):
+        """Guarda (ou limpa) os arquivos em conflito de um destino; o painel mostra "Comparar e escolher"."""
+        c = self.config(projeto)
+        conf = dict(c['conflitos'])
+        antes = conf.get(nome)
+        if arquivos:
+            conf[nome] = list(arquivos)
+        else:
+            conf.pop(nome, None)
+        self.gravar(projeto, conflitos=conf)
+        if arquivos and arquivos != antes:
+            self.emitir('nuvem', {'caminho': str(projeto), 'estado': 'conflito', 'destino': nome, 'arquivos': list(arquivos)})
 
     def registrar(self, projeto, entrada):
         """Uma linha no histórico (e avisa a página)."""
@@ -944,6 +1317,14 @@ class Nuvem:
                     r = enviar_destino(chave, d)
                     entrada = {'ok': True, 'acao': 'enviar', 'destino': nome, 'texto': r['texto'], 'quando': int(time.time()),
                                'motivo': motivo, 'duracao': round(time.time() - inicio, 1)}
+                    self._conflitos(chave, nome, [])
+                    if r.get('mudados'):
+                        self.emitir('nuvem', {'caminho': chave, 'estado': 'trouxe', 'texto': r['texto'], 'destino': nome, 'mudados': r['mudados']})
+                except Conflito as erro:
+                    entrada = {'ok': False, 'acao': 'enviar', 'destino': nome, 'texto': str(erro), 'quando': int(time.time()), 'motivo': motivo, 'conflito': True}
+                    self._conflitos(chave, nome, erro.arquivos)
+                    if getattr(erro, 'resultado', None) and erro.resultado.get('mudados'):
+                        self.emitir('nuvem', {'caminho': chave, 'estado': 'trouxe', 'texto': erro.resultado['texto'], 'destino': nome, 'mudados': erro.resultado['mudados']})
                 except (RuntimeError, OSError) as erro:
                     entrada = {'ok': False, 'acao': 'enviar', 'destino': nome, 'texto': str(erro), 'quando': int(time.time()), 'motivo': motivo}
                 self._registrar(chave, entrada)
@@ -975,6 +1356,11 @@ class Nuvem:
                     r = trazer_destino(chave, d)
                     entrada = {'ok': True, 'acao': 'trazer', 'destino': nome, 'texto': r['texto'], 'quando': int(time.time()), 'motivo': 'manual'}
                     resultados.append(dict(r, destino=nome))
+                    self._conflitos(chave, nome, [])
+                except Conflito as erro:
+                    entrada = {'ok': False, 'acao': 'trazer', 'destino': nome, 'texto': str(erro), 'quando': int(time.time()), 'motivo': 'manual', 'conflito': True}
+                    resultados.append(dict(getattr(erro, 'resultado', None) or {}, destino=nome, conflito=erro.arquivos))
+                    self._conflitos(chave, nome, erro.arquivos)
                 except (RuntimeError, OSError) as erro:
                     entrada = {'ok': False, 'acao': 'trazer', 'destino': nome, 'texto': str(erro), 'quando': int(time.time()), 'motivo': 'manual'}
                     resultados.append({'erro': str(erro), 'destino': nome})
@@ -987,8 +1373,12 @@ class Nuvem:
         return resultados
 
     def ao_abrir(self, projeto):
-        """Projeto aberto: se ele vai para o GitHub, busca o que há de novo lá (e avança sozinho se der)."""
+        """Projeto aberto: busca o que há de novo na nuvem. GitHub: avança sozinho se der. Drive, OneDrive, Dropbox:
+        traz o que só mudou lá (o que mudou dos dois lados vira conflito, para comparar)."""
         c = self.config(projeto)
+        arquivos = [d for d in c['destinos'] if d['tipo'] == 'rclone' and d['confirmado']]
+        if arquivos and programa('rclone'):
+            threading.Thread(target=lambda: self._abrir_arquivos(projeto, arquivos), daemon=True, name='ptex-nuvem-abrir-r').start()
         if not any(d['tipo'] == 'git' and d['confirmado'] for d in c['destinos']) or not programa('git'):
             return
 
@@ -1005,6 +1395,68 @@ class Nuvem:
             elif r.get('atras'):
                 self.emitir('nuvem', {'caminho': str(projeto), 'estado': 'atrasado', 'atras': r['atras']})
         threading.Thread(target=trabalho, daemon=True, name='ptex-nuvem-abrir').start()
+
+    def _abrir_arquivos(self, projeto, destinos):
+        chave = str(projeto)
+        with self._lock:
+            if chave in self._rodando:
+                return
+            self._rodando.add(chave)
+        try:
+            for d in destinos:
+                nome = nome_destino(d)
+                try:
+                    r = rclone_trazer(chave, d)
+                    self._conflitos(chave, nome, [])
+                except Conflito as erro:
+                    r = getattr(erro, 'resultado', None) or {}
+                    self._conflitos(chave, nome, erro.arquivos)
+                except (RuntimeError, OSError):
+                    continue
+                if r.get('mudados'):
+                    entrada = {'ok': True, 'acao': 'trazer', 'destino': nome, 'texto': r['texto'], 'quando': int(time.time()), 'motivo': 'ao abrir'}
+                    self._registrar(chave, entrada)
+                    self.emitir('nuvem', dict(entrada, caminho=chave, estado='trouxe', mudados=r['mudados']))
+        finally:
+            with self._lock:
+                self._rodando.discard(chave)
+            self.emitir('nuvem', {'caminho': chave, 'estado': 'parado'})
+
+    # -------------------------------------------------- conflitos: comparar e escolher
+    def comparar(self, projeto, nome, arquivo):
+        d = next((x for x in self.config(projeto)['destinos'] if nome_destino(x) == nome), None)
+        if not d:
+            raise LookupError('Esse destino não existe mais.')
+        return comparar(projeto, d, arquivo)
+
+    def resolver(self, projeto, nome, escolhas):
+        chave = str(projeto)
+        d = next((x for x in self.config(projeto)['destinos'] if nome_destino(x) == nome), None)
+        if not d:
+            raise LookupError('Esse destino não existe mais.')
+        with self._lock:
+            if chave in self._rodando:
+                raise RuntimeError('Espere o envio em andamento terminar.')
+            self._rodando.add(chave)
+        try:
+            try:
+                r = resolver_git(chave, escolhas) if d['tipo'] == 'git' else resolver_rclone(chave, d, escolhas)
+                self._conflitos(chave, nome, [])
+                conflitos = []
+            except Conflito as erro:          # mudou mais alguma coisa enquanto isso: volta para a comparação
+                r = getattr(erro, 'resultado', None) or {'texto': str(erro), 'mudados': []}
+                self._conflitos(chave, nome, erro.arquivos)
+                conflitos = erro.arquivos
+            mudados = sorted(set(r.get('mudados') or []) | {nome_ambas(a, 'GitHub' if d['tipo'] == 'git' else 'nuvem')
+                                                           for a, e in escolhas.items() if e == 'ambas'} | {a for a, e in escolhas.items() if e == 'la'})
+            entrada = {'ok': True, 'acao': 'resolver', 'destino': nome, 'texto': 'Escolhas aplicadas: ' + r.get('texto', ''), 'quando': int(time.time()), 'motivo': 'comparação'}
+            self._registrar(chave, entrada)
+            self.emitir('nuvem', dict(entrada, caminho=chave, estado='trouxe', mudados=mudados))
+            return {'conflitos': conflitos, 'texto': r.get('texto', '')}
+        finally:
+            with self._lock:
+                self._rodando.discard(chave)
+            self.emitir('nuvem', {'caminho': chave, 'estado': 'parado'})
 
     def ao_fechar(self, projeto):
         """Fechando o PhysicsTEX (ou trocando de projeto) com um envio automático esperando: envia já. Ao fechar,

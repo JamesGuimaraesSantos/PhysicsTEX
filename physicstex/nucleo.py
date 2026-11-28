@@ -906,9 +906,11 @@ class Nucleo:
         d = nuvem.destino_limpo(dict(destino, pasta=destino.get('pasta') or '%s/%s' % (nuvem.PASTA_NUVEM, projeto.name)))
         if not d:
             raise ValueError('Destino inválido.')
-        r = nuvem.rclone_enviar(projeto, d, simular=True)
-        return {'lista': [('novo', x) for x in r['lista']] + [('apagado', x) for x in r['lista_apagados']],
-                'total': r['arquivos'] + r['apagados'], 'pasta': d['pasta']}
+        # o primeiro envio já é uma sincronização segura: o que só existe aqui vai, o que só existe lá vem, e o que
+        # existe dos dois lados com conteúdo diferente fica para comparar (nada é apagado nem sobrescrito)
+        plano = nuvem.rclone_planejar(projeto, d, nuvem.ler_base(projeto, d))
+        lista = [('novo', x) for x in plano['enviar']] + [('trazer', x) for x in plano['trazer']] + [('conflito', x) for x in plano['conflitos']]
+        return {'lista': lista[:2000], 'total': len(lista), 'pasta': d['pasta']}
 
     def rpc_nuvem_adicionar(self, destino):
         """Liga a nuvem num destino (já confirmado pela pessoa) e faz o primeiro envio."""
@@ -964,6 +966,19 @@ class Nucleo:
 
     def rpc_nuvem_trazer(self):
         return self.nuvem.trazer(self._projeto_nuvem())
+
+    def rpc_nuvem_comparar(self, destino, arquivo):
+        return self.nuvem.comparar(self._projeto_nuvem(), destino, arquivo)
+
+    def rpc_nuvem_resolver(self, destino, escolhas):
+        if not isinstance(escolhas, dict) or any(v not in ('aqui', 'la', 'ambas') for v in escolhas.values()):
+            raise ValueError('Escolha inválida.')
+        projeto = self._projeto_nuvem()
+        for a in escolhas:                          # só arquivos dentro do projeto
+            if Path(a).is_absolute() or '..' in Path(a).parts:
+                raise ValueError('Arquivo inválido: %s' % a)
+        r = self.nuvem.resolver(projeto, destino, escolhas)
+        return dict(r, estado=self.rpc_nuvem_estado())
 
     def rpc_nuvem_fechar(self):
         """A janela vai fechar: o envio automático que estava esperando sai agora, num processo à parte."""
