@@ -792,24 +792,6 @@ class TesteEstrutura(unittest.TestCase):
         self.assertEqual([(n.get('numero'), n.get('pagina')) for n in nos if n['tipo'] == 'secao'][:2], [('1', '2'), ('1.1', '2')])
         self.assertEqual(next(n for n in nos if n.get('rotulo') == 'fig:a')['numero'], '2.1')
 
-    def test_mover(self):
-        nos, _, _ = estrutura.ler(self.tmp, self.tmp / 'main.tex')
-        obj = next(n for n in nos if n.get('titulo') == 'Objetivos')
-        mot = next(n for n in nos if n.get('titulo') == 'Motivação')
-        antigos = estrutura.mover(self.tmp, obj, {'c': mot['c'], 'linha': mot['linha']})
-        um = (self.tmp / 'cap' / 'um.tex').read_text(encoding='utf-8')
-        self.assertLess(um.index('Objetivos'), um.index('Motivação'))
-        self.assertLess(um.index('Detalhe'), um.index('Motivação'))           # a subseção foi junto
-        (self.tmp / 'cap' / 'um.tex').write_text(antigos['cap/um.tex'], encoding='utf-8')
-        nos, _, _ = estrutura.ler(self.tmp, self.tmp / 'main.tex')
-        ana = next(n for n in nos if n.get('titulo') == 'Análise')
-        obj = next(n for n in nos if n.get('titulo') == 'Objetivos')
-        estrutura.mover(self.tmp, ana, {'c': obj['c'], 'linha': obj['fim']})   # para outro arquivo
-        self.assertIn('Análise', (self.tmp / 'cap' / 'um.tex').read_text(encoding='utf-8'))
-        self.assertNotIn('Análise', (self.tmp / 'cap' / 'dois.tex').read_text(encoding='utf-8'))
-        with self.assertRaises(LookupError):                                   # a estrutura mudou: recusa
-            estrutura.mover(self.tmp, dict(ana, linha=2, fim=3), {'c': 'cap/um.tex', 'linha': 1})
-
     def test_revisao_guarda_pedido_e_estado(self):
         itens = revisao.limpar_itens([{'id': 'a', 'tipo': 'nota', 'pagina': 0, 'x': 1, 'y': 2, 'texto': 'oi', 'estado': 'feito', 'motivo': '', 'instrucao': 'mais curto'},
                                       {'id': 'b', 'tipo': 'nota', 'pagina': 0, 'x': 1, 'y': 2, 'texto': 'x', 'estado': 'qualquer'}])

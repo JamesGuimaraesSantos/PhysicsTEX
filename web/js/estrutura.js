@@ -1,8 +1,8 @@
 // Estrutura do documento (painel lateral): o sumário vivo do projeto inteiro, na ordem do PDF. Clique leva ao
-// lugar; arrastar uma seção move o texto dela (com tudo o que tem dentro) para antes ou depois de outra, inclusive
-// para outro arquivo. Embaixo, os problemas de rótulos e referências.
+// lugar; a seta abre e fecha cada bloco. Embaixo, os problemas de rótulos e referências. (Arrastar uma seção para
+// mudar a ordem existiu da 3.1 à 3.4; ele achou inútil e saiu na 3.5.)
 import { rpc } from './ponte.js';
-import { $, $$, el, esc, avisar, debounce, nomeDe } from './ui.js';
+import { $, $$, el, esc, debounce, nomeDe } from './ui.js';
 import { icone } from './icones.js';
 
 const FILTROS = [['secao', 'Seções'], ['figura', 'Figuras'], ['tabela', 'Tabelas'], ['equacao', 'Equações']];
@@ -74,7 +74,6 @@ export class Estrutura {
         <span class="es-num">${esc(this._numero(n))}</span><span class="es-titulo">${esc(this._titulo(n))}</span>
         <span class="es-pag">${n.pagina ? 'p. ' + esc(n.pagina) : ''}</span></div>`);
       linha.dataset.i = i;
-      if (ehSecao && !this.app.projeto.somenteLeitura) this._arrastavel(linha, n);
       $('.es-seta', linha).onclick = (e) => {
         if (!temFilhos) return;
         e.stopPropagation();
@@ -110,8 +109,8 @@ export class Estrutura {
 
   _dica(n) {
     const onde = `${n.c}, linha ${n.linha}`;
-    if (n.tipo === 'secao') return `${ROTULO_COMANDO[n.comando] || n.comando}${n.estrela ? ' sem número' : ''} · ${onde} · arraste para mudar a ordem`;
-    if (n.tipo === 'quadro') return `Quadro · ${onde} · arraste para mudar a ordem`;
+    if (n.tipo === 'secao') return `${ROTULO_COMANDO[n.comando] || n.comando}${n.estrela ? ' sem número' : ''} · ${onde}`;
+    if (n.tipo === 'quadro') return `Quadro · ${onde}`;
     return `${n.rotulo ? n.rotulo + ' · ' : ''}${onde}`;
   }
 
@@ -154,65 +153,5 @@ export class Estrutura {
     let atual = null;
     if (cur) for (const [linha, n] of this._linhas) if ((n.tipo === 'secao' || n.tipo === 'quadro') && n.c === cur.c && n.linha <= cur.linha) atual = linha;
     for (const [linha] of this._linhas) linha.classList.toggle('atual', linha === atual);
-  }
-
-  // ------------------------------------------------------------ arrastar para reorganizar
-  _arrastavel(linha, n) {
-    linha.draggable = true;
-    linha.addEventListener('dragstart', (e) => {
-      this._origem = n;
-      this._destino = null;
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/x-ptex-secao', String(linha.dataset.i));
-      linha.classList.add('arrastando');
-    });
-    linha.addEventListener('dragend', () => { linha.classList.remove('arrastando'); this._limparAlvo(); this._origem = null; });
-    linha.addEventListener('dragover', (e) => {
-      const o = this._origem;
-      if (!o || o === n) return;
-      const r = linha.getBoundingClientRect();
-      const depois = e.clientY > r.top + r.height / 2;
-      const destino = depois ? { c: n.c, linha: n.fim } : { c: n.c, linha: n.linha };
-      if (destino.c === o.c && destino.linha >= o.linha && destino.linha <= o.fim) { this._limparAlvo(); this._destino = null; return; }   // dentro dela mesma
-      e.preventDefault();
-      this._limparAlvo();
-      linha.classList.add(depois ? 'alvo-depois' : 'alvo-antes');
-      this._destino = destino;
-    });
-    linha.addEventListener('dragleave', () => linha.classList.remove('alvo-antes', 'alvo-depois'));
-    linha.addEventListener('drop', (e) => {
-      e.preventDefault();
-      const valido = linha.classList.contains('alvo-antes') || linha.classList.contains('alvo-depois');
-      const o = this._origem, d = this._destino;
-      this._limparAlvo();
-      this._destino = null;
-      if (o && d && valido) this.mover(o, d);
-    });
-  }
-
-  _limparAlvo() { $$('.es-no.alvo-antes, .es-no.alvo-depois', this.corpo).forEach((x) => x.classList.remove('alvo-antes', 'alvo-depois')); }
-
-  async mover(origem, destino) {
-    if (this.app.editor.sujos().length) await this.app.salvar({ compilar: false });
-    let arquivos;
-    try {
-      arquivos = await rpc('estrutura_mover', { origem: { c: origem.c, linha: origem.linha, fim: origem.fim, titulo: origem.titulo }, destino });
-    } catch (e) { avisar(e.message, 'erro', { tempo: 8000 }); this.atualizar(); return; }
-    if (!arquivos.length) return;
-    await this._recarregar(arquivos);
-    avisar(`"${origem.titulo || 'Seção'}" mudou de lugar${arquivos.length > 1 ? ' (de um arquivo para outro)' : ''}. Clique aqui para desfazer.`, 'ok', {
-      tempo: 10000, clique: async () => { const a = await rpc('estrutura_desfazer').catch(() => []); await this._recarregar(a); this.app.compilar(); this.atualizar(); },
-    });
-    this.app.compilar();
-    this.atualizar();
-  }
-
-  async _recarregar(arquivos) {
-    for (const c of arquivos) {
-      if (!this.app.editor.tem(c)) continue;
-      const dados = await rpc('ler', { c }).catch(() => null);
-      if (dados?.tipo === 'texto') this.app.editor.recarregar(c, dados.texto);
-    }
-    this.app.abas.render();
   }
 }

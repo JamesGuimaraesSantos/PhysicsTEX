@@ -720,22 +720,6 @@ class Nucleo:
                 'nos': [n for n in nos if n['tipo'] in ('secao', 'quadro', 'figura', 'tabela', 'equacao')],
                 'problemas': estrutura.problemas(rotulos, refs, nos)}
 
-    def rpc_estrutura_mover(self, origem, destino):
-        """Arrastar no painel: move o texto de uma seção (com tudo o que tem dentro) para antes de `destino`."""
-        self._gravavel()
-        proj = self._projeto_aberto()
-        antigos = estrutura.mover(proj, origem, destino)
-        if antigos:
-            self._desfazer_estrutura = antigos
-        return sorted(antigos)
-
-    def rpc_estrutura_desfazer(self):
-        antigos = getattr(self, '_desfazer_estrutura', None) or {}
-        for c, texto in antigos.items():
-            self._p(c).write_text(texto, encoding='utf-8')
-        self._desfazer_estrutura = None
-        return sorted(antigos)
-
     # ------------------------------------------------------------------ figuras (colar ou arrastar uma imagem)
     PASTAS_IMAGENS = ('imagens', 'figuras', 'figures', 'figs', 'fig', 'img', 'imgs', 'images', 'graficos')
 

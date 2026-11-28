@@ -150,8 +150,22 @@ export const pastaDe = (c) => c.includes('/') ? c.slice(0, c.lastIndexOf('/')) :
 // arrastar que termina a até `limiar` px de onde começou vira o clique que era: o soltar é engolido (nada se move) e o
 // clique é disparado no mesmo ponto (no elemento que estiver lá, se a lista se redesenhou no fim do arrastar).
 export function cliqueSemArrasto(limiar = 6) {
-  let ini = null, pos = null;
+  let ini = null, pos = null, origem = null;
   const perto = () => ini && pos && Math.hypot(pos.x - ini.x, pos.y - ini.y) <= limiar;
+  // Arrastar perdido: solto fora da página (na barra de título, fora da janela), o WebKitGTK não manda o dragend, e o
+  // item ficava "arrastando" (cinza e apagado) até a lista ser redesenhada. No próximo clique, se o fim não chegou, ele
+  // é disparado aqui e cada lista limpa o próprio estado. (Movimento do mouse não serve de sinal: no WebKitGTK chegam
+  // movimentos "sem botão" no meio de um arrastar de verdade.)
+  document.addEventListener('dragstart', (e) => { origem = e.target; }, true);
+  const fimPerdido = () => {
+    if (!origem) return;
+    const o = origem;
+    origem = null;
+    ini = null;
+    if (o.isConnected) o.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    for (const x of document.querySelectorAll('.arrastando:not(#app)')) x.classList.remove('arrastando');
+  };
+  document.addEventListener('mousedown', fimPerdido, true);
   document.addEventListener('mousedown', (e) => {
     ini = e.button === 0 && e.target.closest?.('[draggable="true"]') ? { x: e.clientX, y: e.clientY, alvo: e.target } : null;
     pos = null;
@@ -165,6 +179,7 @@ export function cliqueSemArrasto(limiar = 6) {
   document.addEventListener('dragend', () => {
     const i = ini, curto = perto();
     ini = null;
+    origem = null;
     if (!i || !curto) return;
     setTimeout(() => {
       const alvo = i.alvo.isConnected ? i.alvo : document.elementFromPoint(i.x, i.y);

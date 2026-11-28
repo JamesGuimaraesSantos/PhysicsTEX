@@ -31,7 +31,7 @@ function passos(app) {
       texto: 'A árvore de arquivos: cada tipo tem o seu ícone. Um clique abre, duplo clique fixa a aba, botão direito mostra mais opções. Ctrl+B mostra e esconde.' },
     { alvo: '#trilho', antes: () => app.mostrarComandos(false, false),
       marcar: [['tela inicial', '#bt-inicio'], ['arquivos', '[data-painel=arquivos]'], ['problemas', '[data-painel=problemas]'], ['projetos', '[data-painel=projetos]'], ['compilar', '#bt-compilar'], ['configurações', '#bt-config']],
-      texto: 'A barra de ícones: tela inicial, arquivos, a estrutura do documento (arraste uma seção para mudar a ordem), problemas (os erros da compilação, explicados em português) e projetos. À direita, compilar e configurações.' },
+      texto: 'A barra de ícones: tela inicial, arquivos, a estrutura do documento, problemas (os erros da compilação, explicados em português) e projetos. À direita, compilar e configurações.' },
     { alvo: '#barra-comandos', antes: () => app.mostrarComandos(true, false), marcar: [['um clique', '.comandos-lista .comando:first-child']],
       texto: 'Comandos prontos de física: um clique insere no cursor. Com o botão direito numa parte vazia, você cria os seus.' },
     nativa

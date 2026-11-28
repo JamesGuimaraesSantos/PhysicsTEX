@@ -9,6 +9,8 @@
 - **Google Drive com ID próprio.** O rclone avisa que o acesso compartilhado dele ao Google Drive está sendo desativado em 2026. A tela da nuvem mostra o aviso e um passo a passo para conectar o Drive com um ID próprio do Google.
 - **Resolver os avisos com o agente:** no painel Problemas, sem erros mas com avisos, o botão vira “Resolver os avisos com o …”. O agente corrige o que for do código e só explica os avisos que dependem de você (por exemplo, a bibliografia vazia porque ainda não há citações).
 - **Borracha.** O Apagar da revisão e da leitura virou uma borracha (com cursor de borracha): um toque apaga a marca inteira; passando por cima, apaga o que ela tocar, e num traço de caneta só o pedaço por onde passou. Uma passada inteira é um Ctrl+Z só.
+- **PDFs escaneados no modo leitura:** livros escaneados (como o Messiah) abriam com todas as páginas pretas. O pdf.js do app não tinha os decodificadores das imagens de livros escaneados (CCITT e JBIG2) e de JPEG 2000, nem as tabelas de fontes que PDFs de editora usam; agora vêm junto (`web/vendor/pdfjs`).
+- **A Estrutura não arrasta mais seções:** clicar leva ao lugar e a seta abre e fecha o bloco. O arrastar quase não servia e, quando o mouse escapava para a barra de título, deixava a linha cinza e apagada.
 - **Um clique basta.** Na janela de verdade, um clique em que a mão mexia 2 ou 3 pixels virava um "arrastar" e não clicava: abrir e fechar pastas da árvore e blocos da Estrutura, trocar de aba e usar um comando da barra pediam dois cliques (no primeiro, a linha só ficava cinza). Agora um arrastar curto vale como clique.
 
 ## 3.4 — 2026-11-27

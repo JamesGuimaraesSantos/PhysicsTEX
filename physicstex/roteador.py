@@ -15,7 +15,7 @@ TIPOS = {
     '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json',
     '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
     '.webp': 'image/webp', '.bmp': 'image/bmp', '.pdf': 'application/pdf', '.txt': 'text/plain; charset=utf-8',
-    '.ico': 'image/x-icon',
+    '.ico': 'image/x-icon', '.wasm': 'application/wasm',
 }
 JSON = 'application/json; charset=utf-8'
 

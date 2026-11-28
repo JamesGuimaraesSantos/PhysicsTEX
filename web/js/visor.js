@@ -12,6 +12,15 @@ export async function carregarPdfjs() {
   return pdfjs;
 }
 
+// O que o pdf.js 6 busca à parte para PDFs que não são do LaTeX (livros escaneados, artigos de editora): os
+// decodificadores de imagem (CCITT/JBIG2 dos escaneados, JPEG 2000) e de cor ICC em vendor/pdfjs/wasm, as tabelas
+// de fontes CJK (cmaps) e as fontes padrão não embutidas. Sem eles, a página de um livro escaneado saía toda preta.
+const BASE_PDFJS = new URL('../vendor/pdfjs/', import.meta.url).href;
+export const OPCOES_PDFJS = {
+  isEvalSupported: false, cMapUrl: BASE_PDFJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: BASE_PDFJS + 'standard_fonts/',
+  wasmUrl: BASE_PDFJS + 'wasm/', iccUrl: BASE_PDFJS + 'iccs/',
+};
+
 // ponto do PDF (origem embaixo à esquerda) → ponto na página em escala 1 (origem no alto), pela matriz da página
 // (o pdf.js 6 não tem mais convertToViewportRectangle)
 const noVp = (vp, x, y) => { const [a, b, c, d, e, f] = vp.transform; return [a * x + c * y + e, b * x + d * y + f]; };
@@ -72,7 +81,7 @@ export class Visor {
       const r = await fetch(raiz === '::revisao' ? `revisao?v=${encodeURIComponent(versao)}` : `pdf?r=${encodeURIComponent(raiz)}&v=${encodeURIComponent(versao)}`);
       if (!r.ok) throw new Error('sem PDF');
       const dados = new Uint8Array(await r.arrayBuffer());
-      doc = await lib.getDocument({ data: dados, isEvalSupported: false, enableXfa: false }).promise;
+      doc = await lib.getDocument({ ...OPCOES_PDFJS, data: dados, enableXfa: false }).promise;
     } catch (e) {
       if (this.carregando === pedido) { this.carregando = null; if (outraRaiz) this.limpar(raiz); }
       return false;

@@ -3,7 +3,7 @@
 // (o pdfLaTeX não os lê).
 import { rpc } from './ponte.js';
 import { $, $$, el, esc, modal, avisar, confirmar } from './ui.js';
-import { carregarPdfjs } from './visor.js';
+import { carregarPdfjs, OPCOES_PDFJS } from './visor.js';
 
 const ACEITOS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'application/pdf': 'pdf' };
 
@@ -111,7 +111,7 @@ export async function inserirFigura(app, arquivo) {
 export async function desenharPdf(url, caixa, { largura, altura, max = 30, continuar = () => true } = {}) {
   const lib = await carregarPdfjs();
   const r = await fetch(url);
-  const doc = await lib.getDocument({ data: new Uint8Array(await r.arrayBuffer()), isEvalSupported: false }).promise;
+  const doc = await lib.getDocument({ ...OPCOES_PDFJS, data: new Uint8Array(await r.arrayBuffer()) }).promise;
   try {
     for (let n = 1; n <= Math.min(doc.numPages, max); n++) {
       if (!continuar()) break;

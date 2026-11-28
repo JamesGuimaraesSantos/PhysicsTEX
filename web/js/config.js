@@ -457,6 +457,7 @@ export async function novidades(app) {
     ${item('nuvem', 'A tela da nuvem', 'O botão da nuvem (barra de ícones) abre uma tela com as contas: <b>GitHub</b>, <b>Google Drive</b>, <b>OneDrive</b> e <b>Dropbox</b>. Conecte uma vez e marque “Guardar este projeto aqui”. Depois disso, o mesmo botão abre o painel lateral, mais curto.')}
     ${item('externo', 'Entrar sem terminal', 'Conectar uma conta abre a página do serviço no navegador; você autoriza e o PhysicsTEX percebe sozinho. No GitHub, o código de uso único aparece na tela, com um botão que copia e abre a página.')}
     ${item('borracha', 'Borracha', 'Na revisão e na leitura, <b>Apagar</b> virou uma borracha: um toque apaga a marca inteira; passando por cima, apaga o que ela tocar (na caneta, só o pedaço). Ctrl+Z desfaz a passada inteira.')}
+    ${item('lerPdf', 'Livros escaneados', 'No modo leitura, PDFs escaneados (livros antigos, cópias de biblioteca) abriam com as páginas pretas. Agora aparecem certo.')}
     ${item('estrutura', 'Um clique basta', 'Abrir e fechar pastas da árvore e blocos da Estrutura, trocar de aba e usar um comando pedia dois cliques quando a mão mexia um pouco durante o clique. Agora é um só.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
