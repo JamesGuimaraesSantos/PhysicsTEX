@@ -230,6 +230,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
 
   let atual = secao;
   let tipoEd = app._tipoAtual?.()?.id || null;
+  let abaCmd = app.projeto && !app.projeto.somenteLeitura ? 'projeto' : 'universais';
   const desenhar = (s, rolagem = 0) => {
     atual = s;
     $$('.config-nav button', raiz).forEach((b) => b.classList.toggle('ativo', b.dataset.s === s));
@@ -341,64 +342,94 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(el('<div style="color:var(--texto-3);font-size:12px;margin:2px 0 8px">Verificando…</div>'));
       rpc('dependencias', { novamente: true }).then((d) => { if (atual === 'dependencias') { corpo.innerHTML = ''; corpo.append(listaDependencias(app, d, true)); } });
     } else if (s === 'comandos') {
+      // 3.8: os três grupos (universais, por assunto, deste projeto), cada um numa aba; em cima, o que aparece na barra
       const e = app.comandos;
-      if (!e.tipos.some((t) => t.id === tipoEd)) tipoEd = e.tipos[0]?.id || null;
-      const item = (c, gid) => {
-        const it = el(`<div class="item-comando"><div class="rot">${esc(c.rotulo)}</div><div><div class="nome-cmd">${esc(c.nome || '')}${c.id.startsWith('u:') ? ' · <i>seu</i>' : ''}</div><div class="cod">${esc(limparModelo(c.modelo).replace(/\n\s*/g, ' ⏎ '))}</div></div>
-          <div class="acoes-cmd"><button class="bt-mini" title="Editar">${icone('lapis')}</button><button class="bt-mini" title="Remover">${icone('lixeira')}</button></div></div>`);
-        const [bEd, bRm] = $$('button', it);
-        bEd.onclick = async () => { await editarComando(app, c, gid); desenhar('comandos'); };
-        bRm.onclick = async () => { await app.removerComando(c); desenhar('comandos'); };
+      if (!e.tipos.some((t) => t.id === tipoEd)) tipoEd = app._tipoAtual()?.id || e.tipos[0]?.id || null;
+      const temProjeto = app.projeto && !app.projeto.somenteLeitura;
+      if (abaCmd === 'projeto' && !temProjeto) abaCmd = 'universais';
+      const ver = app.cfg.comandos_grupos || ['comuns', 'tipo', 'projeto'];
+      const det = app.comandosProjeto?.detectados || [], seus = app.comandosProjeto?.comandos || [];
+      const de = (n) => `${n}`;
+      h('O que aparece na barra');
+      const grupos = el(`<div class="cmdc-grupos">${[['comuns', 'Universais', 'em todos os projetos'], ['tipo', 'Do assunto', `o tipo de física do projeto${app._tipoAtual() ? ` (agora: ${esc(app._tipoAtual().nome)})` : ''}`], ['projeto', 'Deste projeto', 'só no projeto aberto']]
+        .map(([id, t, sub]) => `<div class="cmdp-grupo" data-g="${id}"><button class="chave${ver.includes(id) ? ' ligada' : ''}" role="switch"></button><div><b>${t}</b><span>${sub}</span></div></div>`).join('')}</div>`);
+      $$('.cmdp-grupo', grupos).forEach((g) => {
+        g.onclick = () => { const v = app.alternarGrupoComandos(g.dataset.g); $('.chave', g).classList.toggle('ligada', v.includes(g.dataset.g)); };
+      });
+      corpo.append(grupos);
+      const abas = el(`<div class="segmentos cmdc-abas"><button data-a="universais">Universais <i>${de(e.comuns.length)}</i></button><button data-a="assunto">Por assunto <i>${de(e.tipos.length)}</i></button>${temProjeto ? `<button data-a="projeto">Deste projeto <i>${de(seus.length + det.length)}</i></button>` : ''}</div>`);
+      $$('button', abas).forEach((b) => { b.classList.toggle('ativo', b.dataset.a === abaCmd); b.onclick = () => { abaCmd = b.dataset.a; desenhar('comandos', corpo.scrollTop); }; });
+      corpo.append(abas);
+      const linha = (c, gid) => {
+        const it = el(`<div class="cmdc-linha${c.detectado ? ' det' : ''}"><span class="cmdc-rot">${esc(c.rotulo)}</span>
+          <div class="cmdc-txt"><b>${esc(c.nome || (c.detectado ? '' : 'sem descrição'))}${c.id.startsWith('u:') || c.id.startsWith('j:') ? ' <i>seu</i>' : ''}</b><code>${esc(limparModelo(c.modelo).replace(/\n\s*/g, ' ⏎ '))}</code></div>
+          <button class="cmdc-atalho${c.atalho ? ' tem' : ''}" title="${c.atalho ? 'Trocar ou tirar o atalho' : 'Definir um atalho de teclado'}">${c.atalho ? esc(c.atalho) : `${icone('teclado')}atalho`}</button>
+          <div class="cmdc-acoes">${c.detectado ? `<button class="bt-mini" data-a="esconder" title="Esconder da barra (o \\newcommand continua no projeto)">${icone('x')}</button>`
+            : `<button class="bt-mini" data-a="editar" title="Editar">${icone('lapis')}</button><button class="bt-mini" data-a="remover" title="Remover">${icone('lixeira')}</button>`}</div></div>`);
+        $('.cmdc-atalho', it).onclick = async () => { await app.definirAtalho(c, gid); desenhar('comandos', corpo.scrollTop); };
+        $$('.cmdc-acoes button', it).forEach((b) => {
+          b.onclick = async () => {
+            if (b.dataset.a === 'editar') await editarComando(app, c, gid);
+            else if (b.dataset.a === 'remover') await app.removerComando(c, gid);
+            else await app.esconderDetectado(c);
+            desenhar('comandos', corpo.scrollTop);
+          };
+        });
         return it;
       };
-      h('Tipos de física');
-      corpo.append(el('<p style="color:var(--texto-3);font-size:12px;margin:0 0 8px">Cada projeto lembra o seu tipo, escolhido no seletor da barra de cima (antes de <b>∑ Comandos</b>). A barra mostra os comandos do tipo e, depois do traço, os comuns a todos.</p>'));
-      const abasTipos = el('<div class="segmentos" style="flex-wrap:wrap"></div>');
-      for (const t of e.tipos) {
-        const b = el(`<button class="${t.id === tipoEd ? 'ativo' : ''}">${esc(t.nome)}</button>`);
-        b.onclick = () => { tipoEd = t.id; desenhar('comandos'); };
-        abasTipos.append(b);
-      }
-      corpo.append(abasTipos);
-      const tipo = e.tipos.find((t) => t.id === tipoEd);
-      if (tipo) {
-        const lista = el('<div class="lista-comandos"></div>');
-        tipo.comandos.forEach((c) => lista.append(item(c, tipo.id)));
-        if (!tipo.comandos.length) lista.append(el('<div class="vazio-vista" style="padding:8px 0">Nenhum comando neste tipo ainda.</div>'));
-        corpo.append(lista);
-        const acoes = el(`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="botao primario">${icone('mais')}Novo comando em "${esc(tipo.nome)}"</button><button class="botao">${icone('lapis')}Renomear tipo</button><button class="botao">${icone('lixeira')}Remover tipo</button><button class="botao">${icone('mais')}Novo tipo</button></div>`);
-        const [bNovo, bRen, bRem, bTipo] = $$('button', acoes);
-        bNovo.onclick = async () => { await editarComando(app, null, tipo.id); desenhar('comandos'); };
-        bRen.onclick = async () => {
-          const nome = await perguntar('Renomear tipo', 'Nome do tipo', tipo.nome);
-          if (nome && nome.trim()) { const c = app.copiaComandos(); c.tipos.find((t) => t.id === tipo.id).nome = nome.trim(); await app.salvarComandos(c); }
-          abrirConfiguracoes(app, 'comandos');
-        };
-        bRem.onclick = async () => {
-          const ok = await confirmar('Remover tipo?', `O tipo <b>${esc(tipo.nome)}</b> e os comandos dele saem da lista.${tipo.id.startsWith('t:') ? ' Ele volta com "Restaurar padrões".' : ''}`, { sim: 'Remover', perigo: true });
-          if (ok) { const c = app.copiaComandos(); c.tipos = c.tipos.filter((t) => t.id !== tipo.id); await app.salvarComandos(c); tipoEd = null; }
-          abrirConfiguracoes(app, 'comandos');
-        };
-        bTipo.onclick = async () => { await app.novoTipo(); tipoEd = app.tipo; abrirConfiguracoes(app, 'comandos'); };
-        corpo.append(acoes);
-      }
-      h('Comuns a todos os tipos');
-      const comuns = el('<div class="lista-comandos"></div>');
-      e.comuns.forEach((c) => comuns.append(item(c, 'comuns')));
-      corpo.append(comuns);
-      const bComum = el(`<button class="botao">${icone('mais')}Novo comando comum</button>`);
-      bComum.onclick = async () => { await editarComando(app, null, 'comuns'); desenhar('comandos'); };
-      corpo.append(bComum);
-      h('Padrões');
-      const bRest = el(`<button class="botao">${icone('atualizar')}Restaurar tipos e comandos padrão</button>`);
-      bRest.onclick = async () => {
-        if (!(await confirmar('Restaurar padrões?', 'Os tipos e comandos padrão voltam ao original (inclusive os que você removeu). <b>Os tipos e comandos que você criou continuam lá.</b>', { sim: 'Restaurar' }))) { abrirConfiguracoes(app, 'comandos'); return; }
-        app.comandos = await rpc('comandos_restaurar');
-        app.desenharComandos();
-        avisar('Tipos e comandos padrão restaurados.', 'ok');
-        abrirConfiguracoes(app, 'comandos');
+      const lista = (cmds, gid, vazio) => {
+        const l = el('<div class="cmdc-lista"></div>');
+        cmds.forEach((c) => l.append(linha(c, gid)));
+        if (!cmds.length) l.append(el(`<div class="cmdc-vazio">${vazio}</div>`));
+        return l;
       };
-      corpo.append(bRest);
+      const botao = (texto, ic, fn, classe = '') => { const b = el(`<button class="botao ${classe}">${icone(ic)}${texto}</button>`); b.onclick = async () => { await fn(); desenhar('comandos', corpo.scrollTop); }; return b; };
+      const barraAcoes = (...bts) => { const d = el('<div class="cmdc-acoes-topo"></div>'); d.append(...bts.filter(Boolean)); return d; };
+      if (abaCmd === 'universais') {
+        p('Aparecem em todos os projetos, com qualquer assunto: equações, figuras, tabelas, seções…');
+        corpo.append(barraAcoes(botao('Novo comando universal', 'mais', () => editarComando(app, null, 'comuns'), 'primario')));
+        corpo.append(lista(e.comuns, 'comuns', 'Nenhum comando universal.'));
+      } else if (abaCmd === 'assunto') {
+        p('Cada projeto tem um assunto (o tipo de física), escolhido no botão de tipo, à esquerda da barra de comandos. Só os comandos do assunto do projeto aparecem nele; os atalhos de todos valem sempre.');
+        const chips = el(`<div class="cmdp-tipos cmdc-tipos">${e.tipos.map((t) => `<button class="${t.id === tipoEd ? 'ativo' : ''}" data-t="${esc(t.id)}">${esc(t.nome)}<i>${t.comandos.length}</i></button>`).join('')}</div>`);
+        $$('button', chips).forEach((b) => { b.onclick = () => { tipoEd = b.dataset.t; desenhar('comandos', corpo.scrollTop); }; });
+        corpo.append(chips);
+        const tipo = e.tipos.find((t) => t.id === tipoEd);
+        if (tipo) {
+          corpo.append(barraAcoes(
+            botao(`Novo comando em ${tipo.nome}`, 'mais', () => editarComando(app, null, tipo.id), 'primario'),
+            botao('Renomear', 'lapis', async () => {
+              const nome = await perguntar('Renomear assunto', 'Nome do assunto', tipo.nome);
+              if (nome && nome.trim()) { const c = app.copiaComandos(); c.tipos.find((t) => t.id === tipo.id).nome = nome.trim(); await app.salvarComandos(c); }
+            }),
+            botao('Remover', 'lixeira', async () => {
+              const ok = await confirmar('Remover assunto?', `O assunto <b>${esc(tipo.nome)}</b> e os comandos dele saem da lista.${tipo.id.startsWith('t:') ? ' Ele volta com "Restaurar os padrões".' : ''}`, { sim: 'Remover', perigo: true });
+              if (ok) { const c = app.copiaComandos(); c.tipos = c.tipos.filter((t) => t.id !== tipo.id); await app.salvarComandos(c); tipoEd = null; }
+            }),
+            botao('Novo assunto', 'mais', async () => { await app.novoTipo(); tipoEd = app.tipo; })));
+          corpo.append(lista(tipo.comandos, tipo.id, 'Nenhum comando neste assunto ainda.'));
+        }
+      } else {
+        p(`Só deste projeto (<b>${esc(app.projeto.nome)}</b>): ficam num arquivo dentro da pasta e vão junto para a nuvem e o git. Os <b>\\newcommand</b> do projeto aparecem sozinhos.`);
+        corpo.append(barraAcoes(botao('Novo comando deste projeto', 'mais', () => app.novoComandoProjeto(), 'primario')));
+        corpo.append(lista(seus, 'projeto', 'Nenhum comando criado neste projeto.'));
+        h('Dos seus \\newcommand');
+        corpo.append(lista(det, 'projeto', 'Nenhum \\newcommand encontrado nos .tex deste projeto.'));
+        const escondidos = (app.comandosProjeto?.ignorados || []).filter((id) => id.startsWith('d:') && !seus.some((c) => c.id === 'j:' + id.slice(2)));
+        if (escondidos.length) corpo.append(barraAcoes(botao(`Mostrar de novo os escondidos (${escondidos.length})`, 'atualizar',
+          () => app.salvarComandosProjeto(seus, (app.comandosProjeto.ignorados || []).filter((id) => !escondidos.includes(id))))));
+      }
+      if (abaCmd !== 'projeto') {
+        const bRest = el(`<button class="link cmdc-restaurar">${icone('atualizar')}Restaurar os comandos e assuntos padrão (os seus continuam)</button>`);
+        bRest.onclick = async () => {
+          if (!(await confirmar('Restaurar padrões?', 'Os assuntos e comandos padrão voltam ao original (inclusive os que você removeu). <b>Os que você criou continuam lá.</b>', { sim: 'Restaurar' }))) return;
+          app.comandos = await rpc('comandos_restaurar');
+          app.desenharComandos();
+          avisar('Assuntos e comandos padrão restaurados.', 'ok');
+          desenhar('comandos', corpo.scrollTop);
+        };
+        corpo.append(bRest);
+      }
     } else if (s === 'atalhos') {
       h('Teclado');
       corpo.append(el(`<div class="lista-atalhos">${ATALHOS.map(([a, k]) => `<span>${a}</span><span>${k.split(' ').map((p) => /^[·/]$/.test(p) ? p : `<kbd>${esc(p)}</kbd>`).join(' ')}</span>`).join('')}</div>`));
@@ -445,7 +476,8 @@ export async function novidades(app) {
     <p>Onde fica cada coisa nova:</p>
     ${item('teclado', 'Atalhos nos comandos', 'Na barra de comandos, botão direito num comando → <b>Definir atalho</b>. Com o cursor num .tex, o atalho insere o comando. O app recusa combinações que já são de outra coisa e diz de quem são.')}
     ${item('projetos', 'Comandos deste projeto', 'Um terceiro grupo na barra, só deste projeto, que vai junto com a pasta (nuvem e git). Os seus <b>\\newcommand</b> já aparecem ali sozinhos. Botão direito numa parte vazia da barra → Novo comando deste projeto.')}
-    ${item('busca', 'Buscar comandos e símbolos', '<b>Ctrl+Shift+P</b> procura comandos, mais de 170 símbolos matemáticos e as ações do app. Escreva do seu jeito: "integral dupla", "seta", "alfa", "menor ou igual". Enter insere no cursor.')}
+    ${item('sigma', 'Escolha o que aparece na barra', 'O botão de tipo, à esquerda da barra de comandos, abre um painel: ligue e desligue os <b>Universais</b>, os <b>Do assunto</b> e os <b>Deste projeto</b>, e escolha o assunto. Atalhos também em sequência: <b>Ctrl+E</b> e depois <b>L</b>.')}
+    ${item('busca', 'Buscar comandos e símbolos', 'A <b>lupa</b> no canto de cima (ou <b>Ctrl+Shift+P</b>) procura comandos, mais de 170 símbolos matemáticos e as ações do app. Escreva do seu jeito: "integral dupla", "seta", "alfa", "menor ou igual". Enter insere no cursor.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

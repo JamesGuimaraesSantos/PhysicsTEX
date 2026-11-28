@@ -75,6 +75,7 @@ PADRAO = {
     'assistente_compilar': True,       # compila depois que o agente edita
     'assistente_internet': False,      # deixa o agente pesquisar na internet
     'autor': '',
+    'comandos_grupos': ['comuns', 'tipo', 'projeto'],   # o que a barra de comandos mostra: universais, do assunto, deste projeto
     'nome_confirmado': False,          # na primeira vez, o app pergunta o nome (saudação e autor dos projetos novos)
     'projetos': [],
     'leituras': [],                    # PDFs lidos no modo leitura: [{'chave', 'nome', 'aberto_em'}]
@@ -382,6 +383,8 @@ class Nucleo:
                         v = 'claude'
                     if k.startswith('assistente_modelo') and not re.match(r'^[\w.-]{0,80}$', str(v or '')):
                         v = ''
+                    if k == 'comandos_grupos':
+                        v = [g for g in ('comuns', 'tipo', 'projeto') if g in (v if isinstance(v, list) else [])]
                     self.cfg[k] = (_tema_limpo(v) if k == 'tema_personalizado' else
                                    _temas_limpos(v) if k == 'temas_personalizados' else limitar(k, v))
             self._salvar_cfg()

@@ -104,7 +104,7 @@ class App {
       '[data-painel=projetos]': 'projetos', '[data-painel=nuvem]': 'nuvem', '[data-painel=estrutura]': 'estrutura', '#bt-compilar': 'compilar', '#bt-config': 'config',
       '#bt-novo-arquivo': 'novoArquivo', '#bt-nova-pasta': 'novaPasta', '#bt-recolher': 'recolher',
       '#busca-maiusculas': 'maiusculas', '#busca-regex': 'regex',
-      '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-pdf-duas': 'duasPaginas',
+      '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-buscar-cmd': 'busca', '#bt-pdf-duas': 'duasPaginas',
       '#bt-comandos-ant': 'setaEsq', '#bt-comandos-prox': 'setaDir', '#bt-comandos-quebra': 'quebra', '#bt-comandos-gerenciar': 'config',
       '#bt-zoom-menos': 'menos', '#bt-zoom-mais': 'mais', '#bt-zoom-largura': 'largura', '#bt-zoom-pagina': 'pagina',
       '#bt-pdf-escuro': 'lua', '#bt-pdf-revisao': 'revisao', '#pdf-voltar': 'setaEsq', '#bt-assistente': 'assistente',
@@ -870,8 +870,11 @@ class App {
     this._botoesComandos();
     // primeiro os básicos, comuns a todos os tipos (eq + label, align, figura, tabela, seção…); depois os do tipo de física;
     // por fim os deste projeto (os criados nele e os \newcommand dele)
-    const grupos = [[this.comandos?.comuns || [], 'comuns', ''], [tipo ? tipo.comandos : [], tipo?.id, tipo?.nome || 'o tipo de física'],
-      [this.projeto ? this._comandosProjeto() : [], 'projeto', 'deste projeto']];
+    const ver = this.cfg.comandos_grupos || ['comuns', 'tipo', 'projeto'];     // o que a pessoa escolheu mostrar
+    const grupos = [[ver.includes('comuns') ? this.comandos?.comuns || [] : [], 'comuns', 'os universais'],
+      [ver.includes('tipo') && tipo ? tipo.comandos : [], tipo?.id, `o assunto (${tipo?.nome || 'tipo de física'})`],
+      [ver.includes('projeto') && this.projeto ? this._comandosProjeto() : [], 'projeto', 'deste projeto']];
+    if (!ver.length) lista.append(el('<span class="comandos-vazio">Nenhum grupo escolhido: clique no tipo (à esquerda) para escolher o que aparece aqui.</span>'));
     let antes = false;
     grupos.forEach(([cmds, gid, nome]) => {
       if (!cmds.length) return;
@@ -1010,16 +1013,61 @@ class App {
     avisar(`"${c.rotulo}" removido.${c.id.startsWith('p:') ? ' Dá para trazer de volta em Configurações → Comandos (restaurar).' : ''}`, 'info');
   }
 
+  // liga/desliga um dos três grupos da barra: muda na hora (cliques rápidos não se atropelam) e depois grava
+  alternarGrupoComandos(g) {
+    const atual = new Set(this.cfg.comandos_grupos || ['comuns', 'tipo', 'projeto']);
+    atual.has(g) ? atual.delete(g) : atual.add(g);
+    const v = ['comuns', 'tipo', 'projeto'].filter((x) => atual.has(x));
+    this.cfg = { ...this.cfg, comandos_grupos: v };
+    this.desenharComandos();
+    clearTimeout(this._tGrupos);
+    this._tGrupos = setTimeout(() => this.mudarConfig({ comandos_grupos: this.cfg.comandos_grupos }), 250);
+    return v;
+  }
+
+  // O painel do botão de tipo (3.8): quais dos três grupos aparecem na barra (universais, do assunto, deste projeto:
+  // um, dois ou os três) e o assunto (tipo de física) deste projeto.
   menuTipos(x = 8, y = 4) {
-    const tipos = this.comandos?.tipos || [];
     if (!this.projeto) { avisar('Abra um projeto para escolher o tipo.', 'aviso'); return; }
-    if (menuDe('tipos')) { fecharMenu(); return; }      // clicar de novo no botão recolhe o menu
-    menu(x, y, [
-      ...tipos.map((t) => ({ texto: t.nome, icone: t.id === this._tipoAtual()?.id ? 'ok' : null, acao: () => this.definirTipo(t.id) })),
-      '-',
-      { texto: 'Novo tipo…', icone: 'mais', acao: () => this.novoTipo() },
-      { texto: 'Editar tipos e comandos…', icone: 'config', acao: () => config.abrirConfiguracoes(this, 'comandos') },
-    ], 'tipos');
+    const velho = document.querySelector('.cmdp-caixa');
+    if (velho) { velho.remove(); return; }                 // clicar de novo no botão recolhe o painel
+    const caixa = el('<div class="cmdp-caixa"></div>');
+    document.body.append(caixa);
+    const fechar = (e) => {
+      if (e && (caixa.contains(e.target) || e.target.closest?.('#bt-tipo-barra'))) return;
+      caixa.remove(); removeEventListener('mousedown', fechar, true); removeEventListener('keydown', esc_, true);
+    };
+    const esc_ = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
+    addEventListener('mousedown', fechar, true);
+    addEventListener('keydown', esc_, true);
+    const desenhar = () => {
+      const ver = this.cfg.comandos_grupos || ['comuns', 'tipo', 'projeto'], tipo = this._tipoAtual();
+      const det = (this.comandosProjeto?.detectados || []).length, seus = (this.comandosProjeto?.comandos || []).length;
+      const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+      const grupo = (id, titulo, sub) => `<div class="cmdp-grupo" data-g="${id}"><button class="chave${ver.includes(id) ? ' ligada' : ''}" role="switch"></button><div><b>${titulo}</b><span>${sub}</span></div></div>`;
+      caixa.innerHTML = `<div class="cmdp-tit">O que aparece na barra</div>
+        ${grupo('comuns', 'Universais', `${plural((this.comandos?.comuns || []).length, 'comando', 'comandos')} · em todos os projetos`)}
+        ${grupo('tipo', `Do assunto: ${esc(tipo?.nome || '—')}`, `${plural(tipo?.comandos.length || 0, 'comando', 'comandos')} · escolha o assunto abaixo`)}
+        ${grupo('projeto', 'Deste projeto', `${plural(seus, 'seu', 'seus')}${det ? ` + ${plural(det, '\\newcommand', '\\newcommand')} do projeto` : ''} · só aqui`)}
+        <div class="cmdp-tit">Assunto deste projeto</div>
+        <div class="cmdp-tipos">${(this.comandos?.tipos || []).map((t) => `<button class="${t.id === tipo?.id ? 'ativo' : ''}" data-t="${esc(t.id)}">${esc(t.nome)}<i>${t.comandos.length}</i></button>`).join('')}</div>
+        <div class="cmdp-pe"><button class="link" data-a="novo-tipo">${icone('mais')}Novo assunto</button><button class="link" data-a="novo-projeto">${icone('mais')}Comando deste projeto</button>
+          <button class="link" data-a="editar">${icone('config')}Editar comandos</button></div>`;
+      $$('.cmdp-grupo', caixa).forEach((g) => { g.onclick = () => { this.alternarGrupoComandos(g.dataset.g); desenhar(); }; });
+      $$('.cmdp-tipos button', caixa).forEach((b) => { b.onclick = async () => { await this.definirTipo(b.dataset.t); desenhar(); }; });
+      $$('.cmdp-pe [data-a]', caixa).forEach((b) => {
+        b.onclick = () => {
+          fechar();
+          if (b.dataset.a === 'novo-tipo') this.novoTipo();
+          else if (b.dataset.a === 'novo-projeto') this.novoComandoProjeto();
+          else config.abrirConfiguracoes(this, 'comandos');
+        };
+      });
+      const w = caixa.offsetWidth, h = caixa.offsetHeight;
+      caixa.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + 'px';
+      caixa.style.top = Math.max(8, Math.min(innerHeight - h - 8, y)) + 'px';
+    };
+    desenhar();
   }
 
   async definirTipo(id) {
@@ -1228,6 +1276,7 @@ class App {
       ]);
     });    $('#bt-painel').onclick = () => this.alternarArquivos();
     $('#bt-comandos-abas').onclick = () => this.alternarComandos();
+    $('#bt-buscar-cmd').onclick = () => busca.abrir(this);
     $('#bt-comandos-gerenciar').onclick = () => config.abrirConfiguracoes(this, 'comandos');
     $('#bt-comandos-ant').onclick = () => this._rolarComandos(-1);
     $('#bt-comandos-prox').onclick = () => this._rolarComandos(1);
