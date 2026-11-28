@@ -19,9 +19,10 @@ const FERRAMENTAS = [
   ['marca', 'marcaTexto', 'Marca-texto', 'Arraste sobre um trecho para deixá-lo colorido'],
   ['texto', 'texto', 'Texto', 'Clique onde quer escrever'],
   ['nota', 'nota', 'Nota', 'Clique para colar um post-it com um comentário'],
-  ['apagar', 'borracha', 'Apagar', 'Clique numa marca para apagá-la'],
+  ['apagar', 'borracha', 'Apagar', 'Borracha: um toque apaga a marca inteira; passando por cima, apaga o que a borracha tocar (na caneta, só o pedaço)'],
 ];
 const TAM_NOTA = 20, TAM_TEXTO = 11, LARG_CANETA = 1.6;
+const RAIO_BORRACHA = 9;              // px na tela (o raio em pontos do PDF depende do zoom)
 const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // marca já corrigida pelo Claude fica apagada; a que ele não conseguiu fica com um contorno
 const estadoCls = (it) => (it.estado === 'feito' ? ' rev-feito' : it.estado === 'pendente' ? ' rev-pendente' : '');
@@ -41,6 +42,7 @@ export class Revisao {
     this.esperando = new Set();       // modo leitura: marcas enviadas ao agente, esperando a resposta
     this.respostaAberta = null;       // modo leitura: a marca cuja resposta está aberta no PDF
     this.persistirDepois = debounce(() => this._persistir(), 500);
+    cursorBorracha();
     this._barra();
     $('#pdf-rolagem').addEventListener('keydown', (e) => this._teclas(e));
     // barra estreita (painel do agente ou código ao lado): as ferramentas ficam só com o ícone, numa linha só
@@ -542,12 +544,12 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
     this._atualizarBarra();
   }
 
-  desenhar() {
+  desenhar(so = null) {
     if (!this.ativa) return;
     clearTimeout(this._tTexto);
     this._tTexto = setTimeout(() => { if (this.ativa) this.visor._visiveis().forEach((k) => this.visor.paginas[k]?.pag && this._textoDaPagina(k)); }, 300);
     this.visor.paginas.forEach((p, i) => {
-      if (!p.pag) return;
+      if (!p.pag || (so != null && i !== so)) return;
       let cam = p.div.querySelector('.rev-camada');
       if (!cam) {
         cam = el('<div class="rev-camada"><svg class="rev-svg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"></svg><div class="rev-html"></div></div>');
@@ -681,13 +683,14 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
       if (!alvo) return;
       const it = this.itens.find((x) => x.id === alvo.dataset.id);
       if (!it) return;
-      if (this.ferramenta === 'apagar') { e.stopPropagation(); this._mudar(() => { this.itens = this.itens.filter((x) => x !== it); }); return; }
+      if (this.ferramenta === 'apagar') { e.stopPropagation(); return; }          // a borracha já cuidou (pointerdown)
       if (it.tipo === 'nota' && !e.target.closest('.rev-popup')) { e.stopPropagation(); this._abrirNota(it.id); }
       else if (it.tipo === 'texto' && this.ferramenta === 'texto') { e.stopPropagation(); this._editarTexto(alvo, it, i); }
     });
   }
 
   _pointerdown(e, cam, i) {
+    if (e.button === 0 && this.ferramenta === 'apagar' && !e.target.closest('.rev-popup, .rev-selo-marca')) { this._borracha(e, cam, i); return; }
     if (e.button !== 0 || !this.ferramenta || this.ferramenta === 'apagar') return;
     if (e.target.closest('.rev-nota, .rev-texto[contenteditable], .rev-popup')) return;
     if (e.target.closest('.rev-texto') && this.ferramenta === 'texto') return;      // o clique edita o texto
@@ -756,6 +759,93 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
     cam.addEventListener('pointermove', mover);
     cam.addEventListener('pointerup', fim);
     cam.addEventListener('pointercancel', fim);
+  }
+
+  // ------------------------------------------------------------ borracha
+  // Um toque (sem arrastar) apaga a marca inteira que estiver embaixo. Arrastando, apaga tudo o que a borracha tocar:
+  // na caneta, só o pedaço por onde ela passou (o traço é cortado); marca-texto, texto e nota saem inteiros.
+  // Uma passada inteira é um passo só do Ctrl+Z.
+  _borracha(e, cam, i) {
+    e.preventDefault();
+    e.stopPropagation();
+    cam.setPointerCapture(e.pointerId);
+    const antes = JSON.stringify(this.itens);
+    const raio = () => RAIO_BORRACHA / (this.visor.escala || 1);          // em pontos do PDF
+    const ini = this._paraPdf(i, e, cam), x0 = e.clientX, y0 = e.clientY;
+    let ultimo = ini, arrastou = false, mudou = false, quadro = 0;
+    const area = () => {
+      const svg = cam.querySelector('svg');
+      svg.querySelector('.rev-borracha-area')?.remove();
+      if (!arrastou) return;
+      const [cx, cy] = this._naTela(i, ...ultimo);
+      svg.insertAdjacentHTML('beforeend', `<circle class="rev-borracha-area" cx="${cx}" cy="${cy}" r="${raio()}"/>`);
+    };
+    const redesenhar = () => { if (!quadro) quadro = requestAnimationFrame(() => { quadro = 0; this.desenhar(i); area(); }); };
+    const mover = (ev) => {
+      if (!arrastou && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+      arrastou = true;
+      const q = this._paraPdf(i, ev, cam), r = raio();
+      // passos de meio raio entre o ponto anterior e o atual (movimento rápido não pula nada)
+      const n = Math.max(1, Math.ceil(Math.hypot(q[0] - ultimo[0], q[1] - ultimo[1]) / (r / 2)));
+      for (let k = 1; k <= n; k++) {
+        const p = [ultimo[0] + (q[0] - ultimo[0]) * k / n, ultimo[1] + (q[1] - ultimo[1]) * k / n];
+        if (this._apagarEm(i, p, r)) mudou = true;
+      }
+      ultimo = q;
+      redesenhar();
+    };
+    const fim = () => {
+      cam.removeEventListener('pointermove', mover);
+      cam.removeEventListener('pointerup', fim);
+      cam.removeEventListener('pointercancel', fim);
+      cancelAnimationFrame(quadro);
+      if (!arrastou) {                       // um toque: a marca inteira que estiver embaixo (a de cima, se houver várias)
+        const alvo = this._tocados(i, ini, raio() * 0.6).at(-1);
+        if (alvo) { this.itens = this.itens.filter((x) => x !== alvo); mudou = true; }
+      }
+      if (mudou) {
+        this.historico.push(antes);
+        if (this.historico.length > 120) this.historico.shift();
+        this._fecharNota();
+        this.app.registrarAtividade();
+        this._atualizarBarra();
+        this.app.abas.render();
+        this.persistirDepois();
+      }
+      this.desenhar(i);
+    };
+    cam.addEventListener('pointermove', mover);
+    cam.addEventListener('pointerup', fim);
+    cam.addEventListener('pointercancel', fim);
+  }
+
+  // as marcas da página `i` que um círculo (centro p, raio r, em pontos do PDF) toca, na ordem do desenho
+  _tocados(i, [x, y], r) {
+    const naCaixa = ([a, b, c, d]) => Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d)) <= r;
+    return this.itens.filter((it) => {
+      if (it.pagina !== i) return false;
+      if (it.tipo === 'marca') return it.quads.some(naCaixa);
+      if (it.tipo === 'caneta') {
+        const lim = r + (it.largura || LARG_CANETA) / 2;
+        return it.pontos.some((p, k) => k > 0 && distSegmento([x, y], it.pontos[k - 1], p) <= lim) || (it.pontos.length === 1 && Math.hypot(it.pontos[0][0] - x, it.pontos[0][1] - y) <= lim);
+      }
+      return naCaixa(this._caixaMarca(it));
+    });
+  }
+
+  // passada da borracha num ponto: corta os traços de caneta e tira as outras marcas tocadas. Devolve se mudou algo.
+  _apagarEm(i, p, r) {
+    const tocados = this._tocados(i, p, r);
+    if (!tocados.length) return false;
+    const novos = [];
+    for (const it of tocados) {
+      if (it.tipo !== 'caneta') continue;
+      for (const pedaco of cortarTraco(it.pontos, p, r + (it.largura || LARG_CANETA) / 2)) {
+        novos.push({ ...it, id: novoId(), pontos: simplificar(pedaco, 0.35) });
+      }
+    }
+    this.itens = this.itens.filter((x) => !tocados.includes(x)).concat(novos);
+    return true;
   }
 
   // ------------------------------------------------------------ texto escrito em cima
@@ -839,6 +929,48 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
       if (this._notaNova === it.id || !it.texto) area.focus();
     });
   }
+}
+
+// distância do ponto p ao segmento ab
+function distSegmento(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
+}
+
+// o traço sem o que fica dentro do círculo (centro c, raio r): os pedaços que sobram (cada um com 2 pontos ou mais)
+function cortarTraco(pts, c, r) {
+  const denso = [pts[0]];                    // pontos a cada ~0,6 pt, para o corte cair no lugar certo do segmento
+  for (let k = 1; k < pts.length; k++) {
+    const [a, b] = [pts[k - 1], pts[k]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6));
+    for (let j = 1; j <= n; j++) denso.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
+  }
+  const pedacos = [];
+  let atual = [];
+  for (const q of denso) {
+    if (Math.hypot(q[0] - c[0], q[1] - c[1]) <= r) { if (atual.length > 1) pedacos.push(atual); atual = []; }
+    else atual.push([Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100]);
+  }
+  if (atual.length > 1) pedacos.push(atual);
+  return pedacos.filter((pd) => Math.hypot(pd.at(-1)[0] - pd[0][0], pd.at(-1)[1] - pd[0][1]) > 0.8 || pd.length > 3);
+}
+
+// cursor de borracha (rosa na ponta, azul-clara no corpo, contorno escuro e borda branca para aparecer no PDF escuro)
+function cursorBorracha() {
+  if (document.documentElement.style.getPropertyValue('--cursor-borracha')) return;
+  const t = 32, cv = document.createElement('canvas');
+  cv.width = cv.height = t;
+  const g = cv.getContext('2d');
+  g.translate(17, 15);
+  g.rotate(-Math.PI / 4);
+  const corpo = (cor, x0, x1) => { g.fillStyle = cor; g.fillRect(x0, -5.5, x1 - x0, 11); };
+  g.lineJoin = 'round';
+  g.strokeStyle = '#fff'; g.lineWidth = 4; g.strokeRect(-12, -5.5, 24, 11);
+  corpo('#f4a3b4', -12, -4); corpo('#dbe4ff', -4, 12);
+  g.strokeStyle = '#1f2328'; g.lineWidth = 1.5; g.strokeRect(-12, -5.5, 24, 11);
+  g.beginPath(); g.moveTo(-4, -5.5); g.lineTo(-4, 5.5); g.stroke();
+  // a ponta da borracha (canto de baixo à esquerda) é o ponto que apaga
+  document.documentElement.style.setProperty('--cursor-borracha', `url(${cv.toDataURL('image/png')}) 7 25, crosshair`);
 }
 
 // Ramer–Douglas–Peucker: tira pontos quase alinhados do traço da caneta

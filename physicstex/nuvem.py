@@ -16,7 +16,9 @@ dispara ao fechar, num processo à parte que termina mesmo depois de a janela su
 import json
 import os
 import re
+import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -81,17 +83,51 @@ def programa(nome):
     return shutil.which(nome)
 
 
+# Os quatro serviços da tela da nuvem. Os três do rclone entram pelo navegador (OAuth), sem terminal: o PhysicsTEX
+# responde às perguntas do `rclone config create --non-interactive` e roda o `rclone authorize` que ele pede.
+SERVICOS = {
+    'github': {'rotulo': 'GitHub'},
+    'drive': {'rotulo': 'Google Drive', 'remoto': 'physicstex-drive', 'args': ['scope=drive.file']},
+    'onedrive': {'rotulo': 'OneDrive', 'remoto': 'physicstex-onedrive', 'args': []},
+    'dropbox': {'rotulo': 'Dropbox', 'remoto': 'physicstex-dropbox', 'args': []},
+}
+OAUTH = ('drive', 'onedrive', 'dropbox')
+# nesses, o que é apagado aqui vai para a lixeira do serviço e as versões antigas ficam guardadas: a pasta lá é um espelho
+ESPELHO = ('drive', 'onedrive', 'dropbox')
+
+
+def _config_rclone():
+    """A configuração do rclone (só para saber quais serviços têm login: nada disto sai do processo)."""
+    rc, out, _ = _rodar(['rclone', 'config', 'dump'], timeout=20)
+    try:
+        return json.loads(out) if rc == 0 else {}
+    except ValueError:
+        return {}
+
+
 def servicos_rclone():
-    """Os serviços configurados no rclone: [{'nome', 'tipo', 'rotulo'}] (só lê a configuração local)."""
+    """Os serviços configurados no rclone: [{'nome', 'tipo', 'rotulo'}]. Um serviço de login pelo navegador que ficou
+    pela metade (sem token, de uma conexão cancelada) não conta."""
     if not programa('rclone'):
         return []
     r = []
-    rc, out, _ = _rodar(['rclone', 'listremotes', '--long'], timeout=20)
-    for linha in out.splitlines():
-        m = re.match(r'^(.+?):\s+(\S+)', linha.strip())
-        if m:
-            r.append({'nome': m.group(1), 'tipo': m.group(2), 'rotulo': rotulo_servico(m.group(2))})
+    for nome, c in _config_rclone().items():
+        tipo = c.get('type', '')
+        if tipo in OAUTH and not c.get('token'):
+            continue
+        r.append({'nome': nome, 'tipo': tipo, 'rotulo': rotulo_servico(tipo), 'nosso': nome.startswith('physicstex-'),
+                  'id_proprio': bool(c.get('client_id'))})
     return r
+
+
+def desconectar(remoto):
+    """Tira do rclone um serviço que o PhysicsTEX conectou (os do usuário, ele mesmo cuida)."""
+    if not str(remoto).startswith('physicstex-'):
+        raise PermissionError('Esse serviço foi configurado fora do PhysicsTEX: tire-o pelo rclone.')
+    rc, out, err = _rodar(['rclone', 'config', 'delete', remoto], timeout=30)
+    if rc != 0:
+        raise RuntimeError('O rclone respondeu: ' + (err or out).strip()[:300])
+    return True
 
 
 def conta_github():
@@ -344,7 +380,7 @@ def _rclone_log(err):
 
 
 def rclone_enviar(pasta, dest, simular=False):
-    apaga = (dest.get('tipo_servico') or tipo_servico(dest['remoto'])) == 'drive'   # no Drive, o apagado vai para a lixeira
+    apaga = (dest.get('tipo_servico') or tipo_servico(dest['remoto'])) in ESPELHO   # o apagado vai para a lixeira de lá
     args = ['rclone', 'sync' if apaga else 'copy', str(pasta), _alvo(dest), '--use-json-log', '-v', '--stats', '0',
             '--create-empty-src-dirs'] + ['--exclude=' + p for p in EXCLUIR] + (['--dry-run'] if simular else [])
     rc, out, err = _rodar(args, None, 1800)
@@ -423,6 +459,185 @@ def baixar(origem, pasta_mae):
     return str(alvo), dest
 
 
+# ---------------------------------------------------------------- conectar uma conta (sem terminal)
+class Conexao:
+    """Entrar numa conta pelo navegador. GitHub: o `gh auth login --web` dá um código de uso único, que a página mostra
+    (a pessoa cola no site). Google Drive, OneDrive e Dropbox: o rclone abre um servidor local, o navegador vai à página
+    de autorização do serviço e volta com o token. Uma conexão de cada vez; os passos chegam como eventos 'nuvem'
+    {estado: 'conexao', servico, passo: codigo|navegador|terminando|ok|erro|cancelado}."""
+    ESPERA = 600            # s para a pessoa autorizar no navegador
+
+    def __init__(self, emitir, abrir_url, ao_conectar=None):
+        self.emitir, self.abrir_url, self.ao_conectar = emitir, abrir_url, ao_conectar
+        self.qual, self.proc, self.cancelado, self.ultimo = None, None, False, None
+        self._lock = threading.Lock()
+
+    def situacao(self):
+        return dict(self.ultimo or {}, ativa=bool(self.qual)) if self.qual else {'ativa': False}
+
+    def _passo(self, passo, **d):
+        self.ultimo = dict(d, passo=passo, servico=self.qual)
+        self.emitir('nuvem', dict(self.ultimo, estado='conexao'))
+
+    def iniciar(self, qual, client_id='', client_secret=''):
+        if qual not in SERVICOS:
+            raise ValueError('Serviço desconhecido.')
+        with self._lock:
+            if self.qual:
+                raise RuntimeError('Já há uma conexão em andamento (%s): termine-a ou cancele.' % SERVICOS[self.qual]['rotulo'])
+            if not programa('gh' if qual == 'github' else 'rclone'):
+                raise FileNotFoundError('Falta o %s (Configurações → Dependências).' % ('GitHub CLI (gh)' if qual == 'github' else 'rclone'))
+            self.qual, self.cancelado, self.ultimo = qual, False, None
+        alvo = self._github if qual == 'github' else self._rclone
+        threading.Thread(target=self._rodar, args=(alvo, client_id.strip(), client_secret.strip()), daemon=True, name='ptex-conexao').start()
+        return True
+
+    def cancelar(self):
+        self.cancelado = True
+        proc = self.proc
+        if proc and proc.poll() is None:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except OSError:
+                proc.terminate()
+        return True
+
+    def _rodar(self, alvo, *args):
+        qual = self.qual
+        try:
+            alvo(*args)
+            if self.cancelado:
+                raise InterruptedError
+            if self.ao_conectar:
+                self.ao_conectar(qual)
+            self._passo('ok', texto='%s conectado.' % SERVICOS[qual]['rotulo'])
+        except InterruptedError:
+            self._passo('cancelado')
+        except Exception as erro:  # noqa: BLE001 — qualquer falha vira uma mensagem para a página
+            self._passo('erro', texto=str(erro)[:500] or 'Não deu certo.')
+        finally:
+            self.proc, self.qual = None, None
+
+    def _popen(self, args, env=None):
+        self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                     errors='replace', env=env or _env(), start_new_session=True)
+        return self.proc
+
+    def _esperar(self, proc, ler_linha=None, ler='stderr'):
+        """Lê as linhas do programa enquanto ele roda (até ESPERA s). Devolve (código, saída, erro)."""
+        saida, erro = [], []
+        fios = []
+        for nome, fluxo, destino in (('stdout', proc.stdout, saida), ('stderr', proc.stderr, erro)):
+            def ler_fluxo(fluxo=fluxo, destino=destino, nome=nome):
+                for linha in fluxo:
+                    destino.append(linha)
+                    if ler_linha and nome == ler:
+                        ler_linha(linha)
+            t = threading.Thread(target=ler_fluxo, daemon=True)
+            t.start()
+            fios.append(t)
+        try:
+            proc.wait(self.ESPERA)
+        except subprocess.TimeoutExpired:
+            self.cancelar()
+            proc.wait(5)
+            raise RuntimeError('O tempo para autorizar acabou (10 minutos). Tente de novo.')
+        for t in fios:
+            t.join(2)
+        for f in (proc.stdout, proc.stderr):
+            try:
+                f.close()
+            except OSError:
+                pass
+        if self.cancelado:
+            raise InterruptedError
+        return proc.returncode, ''.join(saida), ''.join(erro)
+
+    # ---- GitHub
+    def _github(self, *_):
+        env = dict(_env(), BROWSER='true', GH_BROWSER='true')      # quem abre a página é o PhysicsTEX, depois do código copiado
+        proc = self._popen(['gh', 'auth', 'login', '--hostname', 'github.com', '--web', '--git-protocol', 'https', '--skip-ssh-key'], env)
+        visto = {}
+
+        def linha(l):
+            m = re.search(r'\b([A-Z0-9]{4}-[A-Z0-9]{4})\b', l)
+            if m:
+                visto['codigo'] = m.group(1)
+            u = re.search(r'(https://github\.com/login/device\S*)', l)
+            if u:
+                visto['url'] = u.group(1)
+            if visto.get('codigo') and visto.get('url') and not visto.get('mostrado'):
+                visto['mostrado'] = True
+                self._passo('codigo', codigo=visto['codigo'], url=visto['url'])
+        rc, out, err = self._esperar(proc, linha)
+        if rc != 0:
+            ultima = ((err or out).strip().splitlines() or [''])[-1]
+            raise RuntimeError('O GitHub não confirmou a entrada.' + (' (%s)' % ultima[:300] if ultima else ''))
+        self._passo('terminando')
+        _rodar(['gh', 'auth', 'setup-git'], timeout=60)
+
+    # ---- Google Drive, OneDrive e Dropbox (rclone)
+    def _rclone(self, client_id='', client_secret=''):
+        tipo = self.qual
+        nome = SERVICOS[tipo]['remoto']
+        _rodar(['rclone', 'config', 'delete', nome], timeout=30)           # sobra de uma conexão anterior que não terminou
+        extra = list(SERVICOS[tipo]['args']) + (['client_id=' + client_id, 'client_secret=' + client_secret] if client_id else [])
+        try:
+            r = self._config(['config', 'create', nome, tipo] + extra)
+            for _ in range(20):                                             # as perguntas do rclone, uma por vez
+                estado, op = r.get('State') or '', r.get('Option') or {}
+                if r.get('Error'):
+                    raise RuntimeError('O rclone respondeu: ' + r['Error'][:300])
+                if not estado:
+                    return
+                nome_op = op.get('Name')
+                if nome_op == 'config_shared_client_id':
+                    resposta = 'true'            # o ID compartilhado do rclone (o aviso de que ele vai acabar aparece na tela)
+                elif nome_op == 'config_is_local':
+                    resposta = 'false'           # o PhysicsTEX roda o "rclone authorize" ele mesmo
+                elif nome_op == 'config_token':
+                    resposta = self._autorizar(op.get('Help') or '', tipo)
+                else:                            # o resto (unidade do OneDrive, Shared Drive…) fica no padrão
+                    exemplos = op.get('Examples') or []
+                    resposta = op.get('DefaultStr') or (exemplos[0].get('Value') if exemplos else '') or ''
+                if self.cancelado:
+                    raise InterruptedError
+                r = self._config(['config', 'update', nome, '--continue', '--state', estado, '--result', resposta])
+            raise RuntimeError('O rclone fez perguntas demais.')
+        except BaseException:
+            _rodar(['rclone', 'config', 'delete', nome], timeout=30)       # nada pela metade fica configurado
+            raise
+
+    def _config(self, args):
+        rc, out, err = _rodar(['rclone'] + args + ['--non-interactive'], timeout=120)
+        try:
+            return json.loads(out)
+        except ValueError:
+            raise RuntimeError('O rclone respondeu: ' + (err or out).strip()[:300])
+
+    def _autorizar(self, ajuda, tipo):
+        m = re.search(r'rclone authorize ((?:"[^"]*"\s*)+)', ajuda)
+        args = shlex.split(m.group(1)) if m else [tipo]
+        proc = self._popen(['rclone', 'authorize'] + args + ['--auth-no-open-browser'])
+        aberto = {}
+
+        def linha(l):
+            u = re.search(r'(http://127\.0\.0\.1:\d+/auth\?state=[\w-]+)', l)
+            if u and not aberto:
+                aberto['url'] = u.group(1)
+                self._passo('navegador', url=aberto['url'])
+                try:
+                    self.abrir_url(aberto['url'])
+                except Exception:  # noqa: BLE001 — a página mostra o link para abrir à mão
+                    pass
+        rc, out, err = self._esperar(proc, linha)
+        token = re.search(r'--->\s*(.+?)\s*<---End paste', out, re.S)
+        if rc != 0 or not token:
+            raise RuntimeError('A autorização não terminou: ' + (err.strip().splitlines() or [''])[-1][:300])
+        self._passo('terminando')
+        return token.group(1).strip()
+
+
 # ---------------------------------------------------------------- envio por projeto
 def destino_limpo(d):
     if not isinstance(d, dict):
@@ -440,7 +655,11 @@ def nome_destino(d):
     if d['tipo'] == 'git':
         m = re.search(r'github\.com[/:]([^/]+/[^/.]+)', d.get('url', ''))
         return 'GitHub · ' + (m.group(1) if m else d.get('url', ''))
-    return '%s · %s' % (d['remoto'], d['pasta'])
+    # um serviço conectado pelo PhysicsTEX aparece pelo nome do serviço ("Dropbox"), não pelo nome no rclone
+    remoto = d['remoto']
+    if remoto.startswith('physicstex-') and remoto[len('physicstex-'):] in SERVICOS:
+        remoto = SERVICOS[remoto[len('physicstex-'):]]['rotulo']
+    return '%s · %s' % (remoto, d['pasta'])
 
 
 def enviar_destino(pasta, d):

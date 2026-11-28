@@ -1,5 +1,14 @@
 # Mudanças
 
+## 3.5 — 2026-11-27
+
+- **A tela da nuvem.** O botão da nuvem abre uma tela com as contas (**GitHub**, **Google Drive**, **OneDrive** e **Dropbox**) e três passos explicados no topo: conectar uma conta, marcar "Guardar este projeto aqui", e pronto, o envio é automático. O primeiro envio mostra a lista de arquivos na própria tela. Com o projeto já guardado num serviço, o mesmo botão abre o painel lateral, agora curto (situação, destinos, Enviar agora, Trazer, envio automático e histórico, com "Contas e destinos…" para voltar à tela).
+- **OneDrive e Dropbox**, além do GitHub e do Google Drive. Como no Drive, uma cópia da pasta com o PDF em `PhysicsTEX/<projeto>`, e o que é apagado aqui vai para a lixeira de lá.
+- **Entrar sem terminal.** Conectar abre a página do serviço no navegador; você autoriza e o PhysicsTEX percebe sozinho. No GitHub, o código de uso único aparece na tela, com "Copiar o código e abrir o GitHub". Cancelar ou recusar não deixa nada configurado pela metade. Serviços criados pelo app podem ser desconectados; os que você configurou no rclone continuam aparecendo e podem receber projetos.
+- **Google Drive com ID próprio.** O rclone avisa que o acesso compartilhado dele ao Google Drive está sendo desativado em 2026. A tela da nuvem mostra o aviso e um passo a passo para conectar o Drive com um ID próprio do Google.
+- **Borracha.** O Apagar da revisão e da leitura virou uma borracha (com cursor de borracha): um toque apaga a marca inteira; passando por cima, apaga o que ela tocar, e num traço de caneta só o pedaço por onde passou. Uma passada inteira é um Ctrl+Z só.
+- **Um clique basta.** Na janela de verdade, um clique em que a mão mexia 2 ou 3 pixels virava um "arrastar" e não clicava: abrir e fechar pastas da árvore e blocos da Estrutura, trocar de aba e usar um comando da barra pediam dois cliques (no primeiro, a linha só ficava cinza). Agora um arrastar curto vale como clique.
+
 ## 3.4 — 2026-11-27
 
 - **Ler um PDF (modo leitura).** O PhysicsTEX também é um leitor de PDF. Na tela inicial, **Ler um PDF** (ou arrastar um PDF para ela, ou `physicstex arquivo.pdf`) abre qualquer PDF numa tela só com ele e as ferramentas da revisão: caneta, marca-texto, texto e nota. Sem árvore, abas, editor nem compilação.

@@ -568,6 +568,95 @@ class TesteNuvem(unittest.TestCase):
         self.assertEqual(dados['nuvem']['historico'][-1]['texto'], '1 arquivo enviado')
 
 
+@unittest.skipUnless(shutil.which('rclone'), 'precisa do rclone')
+class TesteConexao(unittest.TestCase):
+    """Entrar nas contas sem terminal (3.5), com gh e rclone falsos: nada vai para o GitHub, o Google, a Microsoft ou o
+    Dropbox, e a configuração do rclone é um arquivo temporário."""
+
+    VARS = ('PATH', 'RCLONE_REAL', 'RCLONE_CONFIG', 'GH_FALSO', 'FALSO_ESPERA', 'FALSO_LOG', 'FALSO_RECUSAR')
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(dir=TMP))
+        bin_ = self.tmp / 'bin'
+        bin_.mkdir()
+        real = shutil.which('rclone')
+        for nome, arq in (('gh', 'gh_falso.py'), ('rclone', 'rclone_falso.py')):
+            shutil.copy(AQUI / 'tests' / arq, bin_ / nome)
+            (bin_ / nome).chmod(0o755)
+        self.antes = {k: os.environ.get(k) for k in self.VARS}
+        os.environ.update(PATH=str(bin_) + os.pathsep + os.environ['PATH'], RCLONE_REAL=real, RCLONE_CONFIG=str(self.tmp / 'rclone.conf'),
+                          GH_FALSO=str(self.tmp / 'gh'), FALSO_ESPERA='0.3', FALSO_LOG=str(self.tmp / 'log'))
+        os.environ.pop('FALSO_RECUSAR', None)
+
+    def tearDown(self):
+        for k, v in self.antes.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def _conectar(self, qual, cancelar_em=None, **kw):
+        eventos, fim, abertos = [], threading.Event(), []
+        c = nuvem.Conexao(lambda _n, d: (eventos.append(d), d.get('passo') in ('ok', 'erro', 'cancelado') and fim.set()), abertos.append)
+        c.iniciar(qual, **kw)
+        if cancelar_em:
+            for _ in range(200):
+                if any(e.get('passo') == cancelar_em for e in eventos):
+                    break
+                time.sleep(0.05)
+            c.cancelar()
+        self.assertTrue(fim.wait(40), eventos)
+        return [{k: v for k, v in e.items() if k != 'estado'} for e in eventos], abertos
+
+    def _remotos(self):
+        r = subprocess.run([os.environ['RCLONE_REAL'], 'config', 'dump'], capture_output=True, text=True)
+        return json.loads(r.stdout or '{}')
+
+    def test_dropbox(self):
+        ev, abertos = self._conectar('dropbox')
+        self.assertEqual([e['passo'] for e in ev], ['navegador', 'terminando', 'ok'])
+        self.assertEqual(abertos, ['http://127.0.0.1:53682/auth?state=teste-falso'])
+        self.assertEqual([(s['nome'], s['tipo'], s['nosso']) for s in nuvem.servicos_rclone()], [('physicstex-dropbox', 'dropbox', True)])
+        nuvem.desconectar('physicstex-dropbox')
+        self.assertEqual(nuvem.servicos_rclone(), [])
+        with self.assertRaises(PermissionError):
+            nuvem.desconectar('gdrive')                               # um serviço do usuário, configurado fora do app
+
+    def test_drive_com_escopo_e_id_proprio(self):
+        ev, _ = self._conectar('drive')                               # o aviso do ID compartilhado é respondido sozinho
+        self.assertEqual(ev[-1]['passo'], 'ok', ev)
+        c = self._remotos()['physicstex-drive']
+        self.assertEqual((c['scope'], bool(c.get('token')), c.get('client_id')), ('drive.file', True, None))
+        ev, _ = self._conectar('drive', client_id='123456789-abc.apps.googleusercontent.com', client_secret='segredo-123')
+        self.assertEqual(ev[-1]['passo'], 'ok', ev)
+        self.assertEqual(self._remotos()['physicstex-drive']['client_id'], '123456789-abc.apps.googleusercontent.com')
+        self.assertTrue(nuvem.servicos_rclone()[0]['id_proprio'])
+
+    def test_cancelar_ou_recusar_nao_deixa_sobra(self):
+        os.environ['FALSO_ESPERA'] = '8'
+        ev, _ = self._conectar('onedrive', cancelar_em='navegador')
+        self.assertEqual(ev[-1]['passo'], 'cancelado')
+        self.assertNotIn('physicstex-onedrive', self._remotos())
+        os.environ.update(FALSO_ESPERA='0.2', FALSO_RECUSAR='1')
+        ev, _ = self._conectar('dropbox')
+        self.assertEqual(ev[-1]['passo'], 'erro')
+        self.assertIn('access_denied', ev[-1]['texto'])
+        self.assertNotIn('physicstex-dropbox', self._remotos())
+
+    def test_servico_pela_metade_nao_conta(self):
+        subprocess.run(['rclone', 'config', 'create', 'metade', 'dropbox', '--non-interactive'], capture_output=True, text=True)
+        self.assertIn('metade', self._remotos())
+        self.assertEqual(nuvem.servicos_rclone(), [])
+
+    def test_github(self):
+        ev, abertos = self._conectar('github')
+        self.assertEqual(ev[0], {'passo': 'codigo', 'codigo': 'ABCD-1234', 'url': 'https://github.com/login/device', 'servico': 'github'})
+        self.assertEqual(ev[-1]['passo'], 'ok')
+        self.assertEqual(abertos, [])                                # a página abre o GitHub depois de copiar o código
+        self.assertEqual(nuvem.conta_github(), 'ana-souza')
+        self.assertIn('["gh", "auth", "setup-git"]', (self.tmp / 'log').read_text())
+
+
 class TesteEstrutura(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix='ptex-estrutura-'))

@@ -171,6 +171,7 @@ class Nucleo:
         self.assistente = assistente.Assistente(self.emitir)
         self.leitura = None            # modo leitura: {'chave', 'nome', 'caminho', 'pasta'} do PDF aberto
         self.nuvem = nuvem.Nuvem(self.emitir, self._dados_projeto, self._gravar_projeto)
+        self.conexao = nuvem.Conexao(self.emitir, self.rpc_abrir_url, ao_conectar=lambda _q: self.nuvem.contas(novamente=True, esperar=0))
         threading.Timer(2, lambda: self.nuvem.contas(esperar=0)).start()     # conta do GitHub já verificada ao abrir o painel
         self.ui = None                 # janela GTK: escolher_pasta(), acao_janela()
         self.abrir_inicial = self._alvo(abrir) if abrir else None
@@ -910,7 +911,8 @@ class Nucleo:
         return self.projeto
 
     def rpc_nuvem_estado(self, contas=False):
-        r = {'contas': self.nuvem.contas(novamente=bool(contas)), 'pasta_nuvem': nuvem.PASTA_NUVEM, 'espera': nuvem.ESPERA_AUTO}
+        r = {'contas': self.nuvem.contas(novamente=bool(contas)), 'pasta_nuvem': nuvem.PASTA_NUVEM, 'espera': nuvem.ESPERA_AUTO,
+             'conexao': self.conexao.situacao()}
         if self.projeto and self.projeto != self._pasta_tutorial():
             r.update(self.nuvem.estado(self.projeto), projeto=str(self.projeto), nome=self.projeto.name,
                      nome_repo=nuvem.nome_repositorio(self.projeto.name), principal=self._principal())
@@ -992,18 +994,18 @@ class Nucleo:
             return self.nuvem.ao_fechar(self.projeto)
         return False
 
-    def rpc_nuvem_conectar(self, qual):
-        exe_rclone = shutil.which('rclone') or 'rclone'
-        comandos = {
-            'github': 'echo "Entrando no GitHub (o navegador vai abrir)…"; gh auth login --hostname github.com --web --git-protocol https && gh auth setup-git',
-            'drive': 'echo "Conectando o Google Drive (o navegador vai abrir para você autorizar)…"; %s config create physicstex-drive drive scope=drive.file' % exe_rclone,
-            'outro': 'echo "Assistente do rclone: escolha n (novo), dê um nome e o tipo do serviço."; %s config' % exe_rclone,
-        }
-        if qual not in comandos:
-            raise ValueError('Serviço desconhecido.')
-        if not assistente._terminal(comandos[qual]):
-            raise RuntimeError('Não achei um terminal para abrir.')
-        return True
+    def rpc_nuvem_conectar(self, qual, client_id='', client_secret=''):
+        """Entrar numa conta pelo navegador, sem terminal (os passos chegam pelos eventos 'nuvem')."""
+        if client_id and not (re.fullmatch(r'[\w.-]{10,200}', client_id) and re.fullmatch(r'[\w.-]{6,200}', client_secret or '')):
+            raise ValueError('O ID ou o segredo do cliente não parecem certos: copie de novo do Google Cloud.')
+        return self.conexao.iniciar(qual, client_id or '', client_secret or '')
+
+    def rpc_nuvem_conectar_cancelar(self):
+        return self.conexao.cancelar()
+
+    def rpc_nuvem_desconectar(self, remoto):
+        nuvem.desconectar(remoto)
+        return self.rpc_nuvem_estado(contas=True)
 
     def rpc_nuvem_listar(self, origem):
         """Para "Baixar da nuvem": os repositórios do GitHub ou as pastas de projeto de um serviço do rclone."""

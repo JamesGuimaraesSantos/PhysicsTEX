@@ -936,11 +936,16 @@ img.logo { display: block; }
 .rev-marca.rev-previa { opacity: .35; }
 #lado-pdf.pdf-escuro .rev-marca { mix-blend-mode: screen; opacity: .35; }
 .rev-alvo { stroke: transparent; }
-#pdf-paginas[data-ferramenta=apagar] .rev-marca, #pdf-paginas[data-ferramenta=apagar] .rev-alvo { pointer-events: all; cursor: pointer; }
+#pdf-paginas[data-ferramenta=apagar] .rev-marca, #pdf-paginas[data-ferramenta=apagar] .rev-alvo { pointer-events: all; cursor: inherit; }
+/* borracha: a página inteira recebe o arrastar; o cursor é uma borracha (desenhada em revisao.js) */
+#pdf-paginas[data-ferramenta=apagar] .rev-camada { pointer-events: auto; cursor: var(--cursor-borracha, crosshair); }
+#pdf-paginas[data-ferramenta=apagar] .rev-nota { cursor: inherit; }
+.rev-borracha-area { fill: rgba(229, 72, 77, .1); stroke: rgba(229, 72, 77, .65); stroke-width: 1.2px; vector-effect: non-scaling-stroke; pointer-events: none; }
 #pdf-paginas[data-ferramenta=apagar] .rev-item:hover { opacity: .25; }
 .rev-texto { position: absolute; white-space: pre; line-height: 1.25; font-family: Helvetica, Arial, 'Liberation Sans', sans-serif; padding: 0 1px;
   min-width: 1em; outline: none; pointer-events: none; }
-#pdf-paginas[data-ferramenta=texto] .rev-texto, #pdf-paginas[data-ferramenta=apagar] .rev-texto { pointer-events: auto; cursor: pointer; }
+#pdf-paginas[data-ferramenta=texto] .rev-texto { pointer-events: auto; cursor: pointer; }
+#pdf-paginas[data-ferramenta=apagar] .rev-texto { pointer-events: auto; cursor: inherit; }
 .rev-texto[contenteditable=plaintext-only] { pointer-events: auto; cursor: text; box-shadow: 0 0 0 1px currentColor; background: rgba(255, 255, 255, .7); user-select: text; }
 .rev-nota { position: absolute; width: calc(var(--esc) * 20px); height: calc(var(--esc) * 20px); pointer-events: auto; cursor: pointer; }
 .rev-postit { position: absolute; inset: 0; border-radius: 2px; background: linear-gradient(135deg, #ffe066 0 62%, #f5b82e 62% 100%);
@@ -1493,3 +1498,58 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 
 /* janela "Perguntar ao …": o recorte um pouco maior (é a fórmula que importa) */
 .rl .rc-cartao { grid-template-columns: auto minmax(0, 340px) 1fr; }
+
+
+/* ---------------------------------------------------------------- tela da nuvem (3.5) */
+.modal.nt-modal { width: min(880px, 94vw); }
+.nt { display: flex; flex-direction: column; gap: 16px; }
+.nt-como { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.nt-como > div { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: start; align-content: start; padding: 10px 12px; border-radius: 11px;
+  background: var(--fundo-campo); border: 1px solid var(--borda); font-size: 12.5px; color: var(--texto-3); line-height: 1.4; }
+.nt-como span { grid-row: span 2; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--destaque-suave);
+  color: var(--destaque); font-weight: 700; font-size: 12.5px; }
+.nt-como b { color: var(--texto); font-size: 13px; }
+.nt-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.nt-cartao { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; border: 1px solid var(--borda-2); background: var(--fundo);
+  transition: border-color .15s, box-shadow .15s; }
+.nt-cartao.conectado { border-color: color-mix(in srgb, var(--ok) 35%, var(--borda-2)); }
+.nt-cartao.usado { border-color: color-mix(in srgb, var(--destaque) 60%, var(--borda-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--destaque) 30%, transparent); }
+.nt-cab { display: flex; align-items: center; gap: 10px; }
+.nt-cab b { font-size: 15px; color: var(--texto); }
+.nt-cab .esp { flex: 1; }
+.nt-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--fundo-3); color: var(--texto); flex: none; }
+.nt-ic .ic { width: 20px; height: 20px; }
+.nt-estado { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--texto-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-cartao.conectado .nt-estado { color: var(--ok); }
+.nt-estado .ic { width: 14px; height: 14px; flex: none; }
+.nt-frase { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--texto-3); }
+.nt-acao { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: auto; }
+.nt-marcar { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--texto); cursor: pointer; padding: 7px 10px; border-radius: 9px;
+  background: var(--fundo-campo); border: 1px solid var(--borda-2); flex: 1; min-width: 0; transition: background .12s; }
+.nt-marcar:hover { background: var(--hover); }
+.nt-marcar input { width: 16px; height: 16px; accent-color: var(--destaque); margin: 0; flex: none; cursor: pointer; }
+.nt-marcar i { font-style: normal; color: var(--texto-3); }
+.nt-cartao .nt-mais { margin-left: auto; width: 30px; height: 30px; }       /* o modal fica fora do #app (sem --ic-tam) */
+.nt-cartao .nt-mais .ic { width: 18px; height: 18px; }
+.nt-id { font-size: 12px; color: var(--texto-3) !important; }
+.nt-id:hover { color: var(--destaque) !important; }
+.nt-aviso { display: flex; gap: 8px; margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--aviso); }
+.nt-aviso .ic { width: 15px; height: 15px; flex: none; margin-top: 1px; }
+.nt-passos { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.nt-passos p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--texto-2); display: flex; gap: 8px; align-items: center; }
+.nt-codigo { font: 700 26px/1.2 'JetBrains Mono', monospace; letter-spacing: .12em; text-align: center; padding: 10px; border-radius: 10px;
+  background: var(--fundo-campo); border: 1px dashed var(--destaque); color: var(--texto); user-select: all; -webkit-user-select: all; }
+.nt-botoes { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.nt-vista { display: flex; flex-direction: column; gap: 10px; }
+.nt-vista h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; color: var(--texto); }
+.nt-vista h3 .ic { width: 20px; height: 20px; }
+.nt-vista p, .nt-vista ol { margin: 0; line-height: 1.55; }
+.nt-vista ol { padding-left: 20px; }
+.nt-vista .link .ic { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+.nt-outros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: var(--texto-3); }
+.nt-outros .nt-marcar { flex: none; }
+.nt-falta { margin: 0; font-size: 12.5px; color: var(--aviso); }
+.nt-falta-ic { font-size: 12px; color: var(--texto-3); }
+@media (max-width: 760px) { .nt-grade, .nt-como { grid-template-columns: 1fr; } }
+/* painel lateral, mais curto */
+.nv-destino { align-items: center; }

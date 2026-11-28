@@ -454,10 +454,10 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('lerPdf', 'Ler um PDF', 'Na tela inicial, <b>Ler um PDF</b> (ou arraste o PDF para ela) abre qualquer PDF numa tela só com ele e as ferramentas da revisão. As leituras ficam na lista junto com os projetos; reabrir traz as marcas e o ponto onde você parou.')}
-    ${item('pergunta', 'Perguntar ao agente sobre o que você marcou', 'Leia marcando: <b>marca-texto</b> quer dizer “explique este trecho”; uma <b>nota</b> leva a sua pergunta. <b>Perguntar ao …</b> mostra as marcas, você escolhe as que vão, e o agente responde no painel ao lado do PDF. Ele lê o PDF inteiro (e vê o recorte de cada marca, com as fórmulas), mas não muda nada.')}
-    ${item('ok', 'A resposta fica na marca', 'Cada marca ganha um selo na margem (M1, M2…): clique nele para reler a resposta, com as fórmulas desenhadas. Um M3 citado numa resposta leva à marca.')}
-    ${item('salvar', 'PDF anotado', '<b>Salvar PDF</b> (ou Ctrl+S) grava “nome — anotado.pdf” ao lado do original, com as marcas e, no fim, as perguntas e as respostas. O original não muda.')}
+    ${item('nuvem', 'A tela da nuvem', 'O botão da nuvem (barra de ícones) abre uma tela com as contas: <b>GitHub</b>, <b>Google Drive</b>, <b>OneDrive</b> e <b>Dropbox</b>. Conecte uma vez e marque “Guardar este projeto aqui”. Depois disso, o mesmo botão abre o painel lateral, mais curto.')}
+    ${item('externo', 'Entrar sem terminal', 'Conectar uma conta abre a página do serviço no navegador; você autoriza e o PhysicsTEX percebe sozinho. No GitHub, o código de uso único aparece na tela, com um botão que copia e abre a página.')}
+    ${item('borracha', 'Borracha', 'Na revisão e na leitura, <b>Apagar</b> virou uma borracha: um toque apaga a marca inteira; passando por cima, apaga o que ela tocar (na caneta, só o pedaço). Ctrl+Z desfaz a passada inteira.')}
+    ${item('estrutura', 'Um clique basta', 'Abrir e fechar pastas da árvore e blocos da Estrutura, trocar de aba e usar um comando pedia dois cliques quando a mão mexia um pouco durante o clique. Agora é um só.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

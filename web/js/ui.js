@@ -143,3 +143,32 @@ export function haQuanto(segundos) {
 
 export const nomeDe = (c) => c.split('/').pop();
 export const pastaDe = (c) => c.includes('/') ? c.slice(0, c.lastIndexOf('/')) : '';
+
+// WebKitGTK (a janela de verdade) começa a arrastar um elemento arrastável com 1 px de movimento: o clique de uma mão
+// de verdade, que mexe um pouco, virava um "arrastar" que não ia a lugar nenhum e não clicava (a pasta da árvore, o
+// bloco da Estrutura, a aba e o botão de comando pediam dois cliques; no primeiro, a linha só ficava cinza). Aqui, um
+// arrastar que termina a até `limiar` px de onde começou vira o clique que era: o soltar é engolido (nada se move) e o
+// clique é disparado no mesmo ponto (no elemento que estiver lá, se a lista se redesenhou no fim do arrastar).
+export function cliqueSemArrasto(limiar = 6) {
+  let ini = null, pos = null;
+  const perto = () => ini && pos && Math.hypot(pos.x - ini.x, pos.y - ini.y) <= limiar;
+  document.addEventListener('mousedown', (e) => {
+    ini = e.button === 0 && e.target.closest?.('[draggable="true"]') ? { x: e.clientX, y: e.clientY, alvo: e.target } : null;
+    pos = null;
+  }, true);
+  document.addEventListener('dragover', (e) => { if (ini) pos = { x: e.clientX, y: e.clientY }; }, true);
+  document.addEventListener('drop', (e) => {
+    if (!ini) return;
+    pos = { x: e.clientX, y: e.clientY };
+    if (perto()) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener('dragend', () => {
+    const i = ini, curto = perto();
+    ini = null;
+    if (!i || !curto) return;
+    setTimeout(() => {
+      const alvo = i.alvo.isConnected ? i.alvo : document.elementFromPoint(i.x, i.y);
+      alvo?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, detail: 1, clientX: i.x, clientY: i.y, button: 0 }));
+    }, 0);
+  }, true);
+}

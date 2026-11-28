@@ -1,7 +1,7 @@
 // PhysicsTEX — orquestra a interface: projeto, abas, editor, PDF, compilação e painéis.
 import { rpc, ouvir, escutar } from './ponte.js';
 import { icone, LOGO } from './icones.js';
-import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, menuDe, fecharMenu, nomeDe, modalAberto, fecharModal, cancelarModal, perguntar } from './ui.js';
+import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, menuDe, fecharMenu, nomeDe, modalAberto, fecharModal, cancelarModal, perguntar, cliqueSemArrasto } from './ui.js';
 import { Editor } from './editor.js';
 import { Arvore } from './arvore.js';
 import { Visor } from './visor.js';
@@ -46,6 +46,7 @@ class App {
 
   // ------------------------------------------------------------------ início
   async iniciar() {
+    cliqueSemArrasto();           // WebKitGTK: o clique que mexe 2 px virava um arrastar (dois cliques para abrir uma pasta)
     this._icones();
     this.corretor = new Corretor(this);
     this.editor = new Editor(this);
@@ -1125,6 +1126,7 @@ class App {
   // ------------------------------------------------------------------ eventos da interface
   _eventosInterface() {
     $$('[data-painel]').forEach((b) => { b.onclick = () => this.alternarPainel(b.dataset.painel); });
+    $('[data-painel=nuvem]').onclick = () => this.nuvem.botao();     // sem destino: a tela da nuvem; com destino: o painel
     $('#bt-lado').onclick = () => this.alternarLado();
     $('#bt-assistente').onclick = (e) => { e.stopPropagation(); if (!menuDe('agentes')) this.assistente.menu($('#bt-assistente')); };   // menu: Claude, Antigravity ou Codex
     $('#bt-pdf-revisao').onclick = () => this.revisar();
