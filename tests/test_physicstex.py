@@ -26,6 +26,10 @@ from physicstex import assistente, comandos, compilacao, estrutura, modelos, nuv
 from physicstex.nucleo import limitar  # noqa: E402
 from physicstex.eventos import Eventos  # noqa: E402
 from physicstex.nucleo import Nucleo  # noqa: E402
+from physicstex.dependencias import bibliotecas_faltando  # noqa: E402
+
+# qpdf instalado e funcionando (numa atualização do sistema pela metade, ele existe mas não acha as bibliotecas)
+QPDF_OK = bool(shutil.which('qpdf')) and not bibliotecas_faltando('qpdf')
 
 TEM_TEX = all(shutil.which(p) for p in ('latexmk', 'pdflatex', 'synctex'))
 
@@ -971,7 +975,7 @@ class TesteLeitura(unittest.TestCase):
         finally:
             os.environ['PATH'] = caminho
 
-    @unittest.skipUnless(shutil.which('qpdf') and shutil.which('pdflatex') and shutil.which('pdftotext'), 'precisa de qpdf, pdflatex e pdftotext')
+    @unittest.skipUnless(QPDF_OK and shutil.which('pdflatex') and shutil.which('pdftotext'), 'precisa de qpdf funcionando, pdflatex e pdftotext')
     def test_pdf_anotado_com_formulas(self):
         doc = self.tmp / 'b.tex'
         doc.write_text('\\documentclass{article}\\begin{document}A equa\\c{c}\\~ao de Schr\\"odinger.\\end{document}\n', encoding='utf-8')
@@ -1013,7 +1017,7 @@ class TesteRevisao(unittest.TestCase):
         self.assertEqual(itens[0]['cor'], '#ff0000')
         self.assertEqual(itens[1]['cor'], '#ffd43b')               # cor inválida vira a padrão
 
-    @unittest.skipUnless(shutil.which('qpdf') and shutil.which('pdflatex'), 'precisa de qpdf e pdflatex')
+    @unittest.skipUnless(QPDF_OK and shutil.which('pdflatex'), 'precisa de qpdf funcionando e pdflatex')
     def test_criar_e_exportar(self):
         from physicstex import revisao
         doc = self.tmp / 'a.tex'
