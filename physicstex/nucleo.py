@@ -23,6 +23,7 @@ PADRAO = {
     'tamanho_fonte': 14,
     'altura_linha': 1.6,
     'quebra_linha': True,
+    'inicio_aba': 'projetos',            # 3.9: a aba da tela inicial (projetos ou leituras)
     'previa_formulas': True,             # 3.9: balão com a fórmula desenhada (KaTeX) sob o cursor
     'numeros_linha': True,
     'recuo': 4,
@@ -403,6 +404,8 @@ class Nucleo:
                         v = 'claude'
                     if k.startswith('assistente_modelo') and not re.match(r'^[\w.-]{0,80}$', str(v or '')):
                         v = ''
+                    if k == 'inicio_aba' and v not in ('projetos', 'leituras'):
+                        v = 'projetos'
                     if k == 'comandos_grupos':
                         v = [g for g in ('comuns', 'tipo', 'projeto') if g in (v if isinstance(v, list) else [])]
                     self.cfg[k] = (_tema_limpo(v) if k == 'tema_personalizado' else

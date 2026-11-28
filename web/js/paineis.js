@@ -134,8 +134,10 @@ export function desenharInicio(app) {
       <div class="info"><span class="rotulo">${destaqueLeitura.chave === lendo ? 'Aberto agora' : 'Última leitura'}</span><span class="nome">${esc(destaqueLeitura.nome)}</span>
       <span class="quando">Aberto ${haQuanto(destaqueLeitura.aberto_em)}; ${situacaoLeitura(destaqueLeitura)}</span>
       <span class="botao primario">${icone('lerPdf')}${destaqueLeitura.chave === lendo ? 'Voltar a ler' : 'Continuar lendo'}</span></div></button>` : ''}
-    <div class="ini-secao"><h3>${!leituras.length ? `Projetos${projetos.length ? ` (${projetos.length})` : ''}` : !projetos.length ? `Leituras (${leituras.length})` : `Projetos (${projetos.length}) e leituras (${leituras.length})`}</h3><span class="linha"></span>
-      ${projetos.length + leituras.length > 4 ? '<input class="ini-busca" placeholder="Buscar…" spellcheck="false">' : ''}</div>
+    <div class="ini-secao ini-abas"><div class="ini-aba-botoes" role="tablist">
+        <button role="tab" data-aba="projetos">${icone('projetos')}Projetos <i>${projetos.length}</i></button>
+        <button role="tab" data-aba="leituras">${icone('lerPdf')}Leituras <i>${leituras.length}</i></button></div><span class="linha"></span>
+      <input class="ini-busca" placeholder="Buscar…" spellcheck="false"></div>
     <div class="grade-projetos"></div>
     <div class="ini-secao"><h3>Atalhos</h3><span class="linha"></span></div>
     <div class="ini-atalhos">
@@ -152,29 +154,43 @@ export function desenharInicio(app) {
   if ((app.cfg.tutorial_ate || 0) > Date.now() / 1000) {
     app._tTutorial = setTimeout(() => { if (app.inicioVisivel) desenharInicio(app); }, (app.cfg.tutorial_ate - Date.now() / 1000) * 1000 + 500);
   }
+  // projetos e leituras em abas separadas (3.9); a escolhida fica lembrada
+  let aba = app.cfg.inicio_aba === 'leituras' ? 'leituras' : 'projetos';
   const desenharGrade = (filtro = '') => {
     grade.innerHTML = '';
     const f = filtro.toLowerCase();
+    $$('.ini-aba-botoes button', ini).forEach((b) => b.classList.toggle('ativo', b.dataset.aba === aba));
+    const busca = $('.ini-busca', ini);
+    busca.placeholder = aba === 'leituras' ? 'Buscar nas leituras…' : 'Buscar nos projetos…';
+    busca.classList.toggle('oculto', (aba === 'leituras' ? leituras.length : projetos.length) <= 4);
+    if (aba === 'leituras') {
+      const lista = leituras.filter((x) => !f || x.nome.toLowerCase().includes(f) || (x.caminho || '').toLowerCase().includes(f));
+      for (const l of lista) {
+        const c = el(`<button class="cartao-projeto cartao-leitura" title="${esc(l.caminho || l.nome)}">${l.chave === lendo ? '<span class="selo-atual">aberto</span>' : ''}
+          <div class="capa">${capaLeitura(l)}</div><div class="info"><div class="nome">${esc(l.nome)}</div><div class="quando">${haQuanto(l.aberto_em)} · ${situacaoLeitura(l)}</div></div></button>`);
+        c.onclick = () => (l.chave === lendo ? app.mostrarInicio(false) : app.abrirLeitura({ chave: l.chave }));
+        c.oncontextmenu = (e) => menuLeitura(app, l, e);
+        grade.append(c);
+      }
+      if (!lista.length) {
+        const v = el(`<button class="cartao-projeto cartao-vazio"><div class="capa">${icone('lerPdf')}</div><div class="info"><div class="nome">${f ? 'Nenhuma leitura com esse nome' : 'Ler um PDF'}</div>
+          <div class="quando">${f ? 'Tente outra palavra' : 'Um livro ou artigo para estudar (ou arraste o PDF para esta tela)'}</div></div></button>`);
+        if (!f) v.onclick = () => app.lerPdf();
+        grade.append(v);
+      }
+      return;
+    }
     if (app.tutorialVisivel() && !f) {
       const t = el(`<button class="cartao-projeto cartao-tutorial" title="O gato de Schrödinger abre cada tela e mostra como ela funciona"><span class="selo-atual">comece aqui</span>
         <div class="capa">${gatoFrente()}</div><div class="info"><div class="nome">Tutorial</div><div class="quando">O gato mostra cada tela · 4 min</div></div></button>`);
       t.onclick = () => app.iniciarTutorial();
       grade.append(t);
     }
-    // projetos e leituras juntos, do aberto mais recentemente para o mais antigo
-    const itens = [
-      ...projetos.filter((x) => !f || x.nome.toLowerCase().includes(f) || x.caminho.toLowerCase().includes(f)).map((p) => ({ p, quando: p.aberto_em || 0 })),
-      ...leituras.filter((x) => !f || x.nome.toLowerCase().includes(f) || (x.caminho || '').toLowerCase().includes(f)).map((l) => ({ l, quando: l.aberto_em || 0 })),
-    ].sort((a, b) => b.quando - a.quando);
-    for (const { p, l } of itens) {
-      if (l) {
-        const c = el(`<button class="cartao-projeto cartao-leitura" title="${esc(l.caminho || l.nome)}">${l.chave === lendo ? '<span class="selo-atual">aberto</span>' : ''}
-          <div class="capa">${capaLeitura(l)}</div><div class="info"><div class="nome">${esc(l.nome)}</div><div class="quando">${haQuanto(l.aberto_em)} · ${situacaoLeitura(l)}</div></div></button>`);
-        c.onclick = () => (l.chave === lendo ? app.mostrarInicio(false) : app.abrirLeitura({ chave: l.chave }));
-        c.oncontextmenu = (e) => menuLeitura(app, l, e);
-        grade.append(c);
-        continue;
-      }
+    // do aberto mais recentemente para o mais antigo
+    const lista = projetos.filter((x) => !f || x.nome.toLowerCase().includes(f) || x.caminho.toLowerCase().includes(f))
+      .sort((a, b) => (b.aberto_em || 0) - (a.aberto_em || 0));
+    if (!lista.length && f) grade.append(el('<div class="cartao-projeto cartao-vazio"><div class="capa"></div><div class="info"><div class="nome">Nenhum projeto com esse nome</div><div class="quando">Tente outra palavra</div></div></div>'));
+    for (const p of lista) {
       const c = el(`<button class="cartao-projeto" title="${esc(p.caminho)}">${p.caminho === atual ? '<span class="selo-atual">aberto</span>' : ''}
         <div class="capa">${capa(p)}</div><div class="info"><div class="nome">${esc(p.nome)}</div><div class="quando">${haQuanto(p.aberto_em)}</div></div></button>`);
       c.onclick = () => app.abrirProjeto(p.caminho);
@@ -183,7 +199,16 @@ export function desenharInicio(app) {
     }
   };
   desenharGrade();
-  $('.ini-busca', ini)?.addEventListener('input', (e) => desenharGrade(e.target.value));
+  $('.ini-busca', ini).addEventListener('input', (e) => desenharGrade(e.target.value));
+  $$('.ini-aba-botoes button', ini).forEach((b) => {
+    b.onclick = () => {
+      if (aba === b.dataset.aba) return;
+      aba = b.dataset.aba;
+      $('.ini-busca', ini).value = '';
+      desenharGrade();
+      app.mudarConfig({ inicio_aba: aba });
+    };
+  });
   $('[data-a=abrir]', ini).onclick = () => app.abrirPasta();
   $('[data-a=nuvem]', ini).onclick = () => app.baixarDaNuvem();
   $('[data-a=novo]', ini).onclick = () => app.novoProjeto();

@@ -51,7 +51,7 @@ function passos(app) {
     { alvo: '#inicio [data-a=ler]', antes: casa,
       texto: 'Ler um PDF abre qualquer PDF, um livro ou um artigo, para estudar: você marca trechos e pergunta a um agente de IA, que responde ali do lado. Dá também para arrastar o PDF para esta tela.' },
     { alvo: '#inicio .continuar, #inicio .grade-projetos', antes: casa,
-      texto: 'Aqui ficam os seus projetos e leituras, do mais recente para o mais antigo, com a capa do PDF. O último aberto aparece grande, em Continuar. Botão direito num cartão mostra mais opções.' },
+      texto: 'Aqui ficam os seus projetos e, na outra aba, as leituras (os PDFs que você estuda), do mais recente para o mais antigo, com a capa do PDF. O último aberto aparece grande, em Continuar. Botão direito num cartão mostra mais opções.' },
     { alvo: '#inicio .ini-atalhos', antes: casa,
       texto: 'E estes são os atalhos que mais valem a pena: com eles você quase não precisa do mouse.' },
     // ---------------------------------------------------------------- o projeto de exemplo
