@@ -237,6 +237,15 @@ export class Editor {
         this.comp.recuo.of(this._recuo()),
         this.comp.leitura.of(EditorState.readOnly.of(!!somenteLeitura || !!this.travado)),
         CM.search({ top: true }),
+        // o painel de buscar e substituir (Ctrl+F / Ctrl+H) em português
+        EditorState.phrases.of({
+          'Find': 'Buscar', 'Replace': 'Substituir', 'next': 'próximo', 'previous': 'anterior', 'all': 'todos',
+          'match case': 'maiúsculas', 'regexp': 'expressão regular', 'by word': 'palavra inteira', 'replace': 'substituir',
+          'replace all': 'substituir todos', 'close': 'fechar', 'current match': 'ocorrência atual', 'on line': 'na linha',
+          'Go to line': 'Ir para a linha', 'go': 'ir', 'replaced $ matches': '$ ocorrências substituídas',
+          'replaced match on line $': 'ocorrência substituída na linha $', 'Folded lines': 'Linhas dobradas', 'Unfolded lines': 'Linhas desdobradas',
+          'to': 'até', 'folded code': 'código dobrado', 'unfold': 'desdobrar', 'Fold line': 'Dobrar a linha', 'Unfold line': 'Desdobrar a linha',
+        }),
         CM.lintGutter(), campoPiscar, campoClaude, extensaoOrtografia(this), dicaFiguras(this.app),
         keymap.of([...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap, ...CM.foldKeymap, ...CM.lintKeymap]),
         EditorView.updateListener.of((u) => this._atualizou(u)),

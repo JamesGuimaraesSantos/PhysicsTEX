@@ -616,7 +616,7 @@ export class Visor {
       if (link) { if (tipo === 'click') { e.preventDefault(); this._seguir(link._ptex); } return; }
       if (tipo === 'click' && (ini?.tinhaSelecao || this.selecionado?.())) return;   // o clique só desfez (ou fez) uma seleção de texto
       const sincronizar = () => {
-        // na revisão o clique só leva ao código depois de "Clicável" (e sem ferramenta escolhida)
+        // na revisão o clique só leva ao código depois de "Corrigir manualmente" (e sem ferramenta escolhida)
         if (this.raiz === '::revisao' && !this.app.revisao?.podeClicar()) return;
         const modo = this.cfg.clique_pdf || 'simples';
         if (modo === 'simples' && tipo !== 'click') return;

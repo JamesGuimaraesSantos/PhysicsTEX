@@ -1,6 +1,6 @@
 // Revisão: uma cópia fixa do PDF (não muda ao compilar) para ler de uma vez e marcar tudo o que precisa mudar,
 // sem parar para editar. Ferramentas: caneta, marca-texto, texto, nota (post-it) e apagar. Depois de revisar,
-// "Clicável" liga o clique na revisão ao código LaTeX (SyncTeX da própria cópia). "Salvar PDF" grava um PDF com
+// "Corrigir manualmente" liga o clique na revisão ao código LaTeX (SyncTeX da própria cópia). "Salvar PDF" grava um PDF com
 // anotações de verdade (e, se ligado nas configurações, uma página final listando as notas).
 // Coordenadas guardadas em pontos do PDF (origem embaixo à esquerda); a página começa em 0.
 import { $, $$, el, esc, avisar, confirmar, menu, debounce, modal } from './ui.js';
@@ -107,7 +107,7 @@ export class Revisao {
       <span class="esp"></span>
       <button class="rev-ferr" id="bt-rev-claude"></button>
       <button class="rev-ferr" id="bt-rev-perguntar"></button>
-      <button class="rev-ferr" id="bt-rev-clicavel">${icone('clicavel')}<span>Clicável</span></button>
+      <button class="rev-ferr" id="bt-rev-clicavel">${icone('clicavel')}<span>Corrigir manualmente</span></button>
       <button class="botao primario" id="bt-rev-salvar">${icone('salvar')}Salvar PDF</button>
       <button class="bt-mini" id="bt-rev-mais" title="Mais opções da revisão">${icone('maisOpcoes')}</button>`;
     $$('.rev-ferr[data-f]', b).forEach((bt) => { bt.onclick = () => this.escolher(this.ferramenta === bt.dataset.f ? null : bt.dataset.f); });
@@ -167,8 +167,8 @@ export class Revisao {
     $('#bt-rev-desfazer').disabled = !this.historico.length;
     const cl = $('#bt-rev-clicavel');
     cl.classList.toggle('ligado', this.clicavel);
-    cl.title = this.clicavel ? 'Clicável: um clique na revisão leva ao código LaTeX (clique para desligar)'
-      : 'Tornar clicável: depois de revisar tudo, um clique na revisão leva ao trecho no código LaTeX';
+    cl.title = this.clicavel ? 'Corrigir manualmente: um clique na revisão leva ao trecho do código LaTeX (clique para desligar)'
+      : 'Corrigir manualmente: depois de revisar tudo, um clique em cada marca leva ao trecho no código LaTeX';
     const quando = this.info.criada ? new Date(this.info.criada * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
     const l = this.app.leitura;
     $('.rev-selo', b).innerHTML = l ? `${icone('lerPdf')}<span>Leitura</span>` : `${icone('revisao')}<span>Revisão</span>`;

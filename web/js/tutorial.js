@@ -64,7 +64,7 @@ function passos(app) {
       marcar: [['zoom', '#bt-zoom-menos, #bt-zoom-mais, #bt-zoom-largura, #bt-zoom-pagina'], ['a página', '.pagina-campo'], ['duas páginas', '#bt-pdf-duas'], ['PDF escuro', '#bt-pdf-escuro']],
       texto: 'Na barra do PDF: zoom, a página (digite o número, ou Ctrl+G), duas páginas lado a lado e o PDF escuro para ler à noite.' },
     app.cfg.revisao_ativa === false ? null : { alvo: '#bt-pdf-revisao', antes: projeto({ pdf: true }),
-      texto: 'Revisar cria uma cópia fixa do PDF. Leia tudo de uma vez marcando com caneta, marca-texto, texto e notas, sem parar para editar. Depois ligue "Clicável" e vá de cada marca ao código.' },
+      texto: 'Revisar cria uma cópia fixa do PDF. Leia tudo de uma vez marcando com caneta, marca-texto, texto e notas, sem parar para editar. Depois, "Corrigir manualmente" leva de cada marca ao código.' },
     { alvo: '#area', antes: projeto({ lado: true }), marcar: [['divisor', '#divisor-pdf']],
       texto: 'Código e PDF lado a lado (Ctrl+2). Arraste o divisor do meio para mudar a proporção; Ctrl+1 volta a mostrar só o código.' },
     { alvo: '#assistente', antes: projeto({ agentes: true }), marcar: [['Claude', '#as-agente']],
