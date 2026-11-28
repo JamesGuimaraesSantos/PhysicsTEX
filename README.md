@@ -77,7 +77,7 @@ Sem git: na página do repositório, clique em **Code → Download ZIP**, extrai
 ./instalar.sh
 ```
 
-Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senha é pedida pelo próprio sistema. Depois cria o atalho "PhysicsTEX" no menu de aplicativos e o comando `physicstex` no terminal. Deixe a pasta do PhysicsTEX onde está: o atalho aponta para ela.
+Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: **tudo** (~2,7 GB no Arch, com as fontes dos modelos, XeLaTeX, corretor e o que a nuvem usa) ou **só o necessário para compilar** (~670 MB; o resto o app instala depois, quando você quiser). A senha é pedida pelo próprio sistema. Depois cria o atalho "PhysicsTEX" no menu de aplicativos e o comando `physicstex` no terminal. Deixe a pasta do PhysicsTEX onde está: o atalho aponta para ela.
 
 | Para | Pacotes |
 |---|---|

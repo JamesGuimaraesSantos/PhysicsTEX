@@ -342,3 +342,24 @@ def _instalar(ids, ev):
         ev('ok', 'Instalação concluída.')
         return True
     return False
+
+
+def texto_tamanho(b):
+    """'~670 MB' / '~2,7 GB' (vazio quando não se sabe)."""
+    if not b:
+        return ''
+    if b >= 1024 ** 3:
+        return '~%s GB' % ('%.1f' % (b / 1024 ** 3)).replace('.', ',')
+    return '~%d MB' % max(1, round(b / 1024 ** 2 / 10) * 10)
+
+
+if __name__ == '__main__':
+    # Para o ferramentas/dependencias-sistema.sh (o instalar.sh do README): as mesmas listas que o app usa, como
+    # variáveis de shell. Assim o terminal e o aviso do app oferecem exatamente os mesmos pacotes.
+    import shlex
+    v = verificar()
+    necessarios = [i['id'] for i in v['itens'] if not i['ok'] and i['obrigatorio']]
+    todos = [i['id'] for i in v['itens'] if not i['ok']]
+    for nome, ids in (('NECESSARIO', necessarios), ('TUDO', todos)):
+        print('%s=%s' % (nome, shlex.quote(' '.join(pacotes_para(ids)[1]))))
+        print('TAM_%s=%s' % (nome, shlex.quote(texto_tamanho(tamanho(ids)) if ids else '')))
