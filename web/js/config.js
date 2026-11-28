@@ -498,14 +498,25 @@ export async function editarComando(app, c, gid) {
 // ---------------------------------------------------------------- dependências
 export function listaDependencias(app, d, comBotao) {
   const caixa = el('<div></div>');
-  const faltam = d.itens.filter((i) => !i.ok);
+  const faltam = d.itens.filter((i) => !i.ok && !i.quebrado?.length);       // os quebrados têm o seu próprio conserto
   caixa.append(el(`<p style="margin:0 0 6px">${esc(d.distribuicao)}${d.gerenciador ? ` · gerenciador de pacotes: <b>${esc(d.gerenciador)}</b>` : ''}</p>`));
   const l = el('<div class="lista-dep"></div>');
   for (const i of d.itens) {
-    l.append(el(`<div class="dep ${i.ok ? 'ok' : 'falta'}${i.obrigatorio ? '' : ' opcional'}">${icone(i.ok ? 'ok' : i.obrigatorio ? 'erro' : 'aviso')}
-      <span class="rotulo">${esc(i.descricao)}</span><span class="tag">${i.ok ? 'instalado' : i.obrigatorio ? 'falta (necessário)' : 'falta (opcional)'}</span></div>`));
+    const q = i.quebrado?.length;
+    l.append(el(`<div class="dep ${i.ok ? 'ok' : 'falta'}${i.obrigatorio || q ? '' : ' opcional'}"${q ? ` title="Falta a biblioteca ${esc(i.quebrado.join(', '))}"` : ''}>${icone(i.ok ? 'ok' : i.obrigatorio || q ? 'erro' : 'aviso')}
+      <span class="rotulo">${esc(i.descricao)}</span><span class="tag">${i.ok ? 'instalado' : q ? 'instalado, mas não funciona' : i.obrigatorio ? 'falta (necessário)' : 'falta (opcional)'}</span></div>`));
   }
   caixa.append(l);
+  // instalado mas sem as bibliotecas (atualização do sistema pela metade): reinstalar não adianta; atualizar o sistema sim
+  if (d.quebrados?.length && comBotao) {
+    const nomes = d.itens.filter((i) => i.quebrado?.length).map((i) => `${i.id} (falta ${i.quebrado.join(', ')})`).join('; ');
+    const qb = el(`<div class="dep-quebrado">${icone('aviso')}<div><b>Instalado, mas não funciona: ${esc(nomes)}</b>
+      <span>O sistema ficou atualizado pela metade: um programa veio numa versão nova, mas as bibliotecas dele não. Reinstalar não resolve; ${d.comando_sistema ? 'o conserto é atualizar o sistema inteiro e depois reiniciar o computador.' : 'atualize o sistema pelo gerenciador da sua distribuição.'}</span>
+      ${d.comando_sistema ? `<div class="comando">${esc(d.comando_sistema.join(' '))}</div><button class="botao primario">${icone('baixar')}Atualizar o sistema</button>` : ''}</div></div>`);
+    const b = $('button', qb);
+    if (b) b.onclick = () => instalar(app, ['sistema'], d);
+    caixa.append(qb);
+  }
   if (faltam.length && comBotao) {
     if (d.comando) {
       caixa.append(el(`<p>Comando que será executado (o sistema vai pedir sua senha):</p>`));
@@ -578,7 +589,7 @@ export async function perguntarNome(app) {
 
 export async function avisoDependencias(app, d) {
   const necessarios = d.itens.filter((i) => !i.ok && i.obrigatorio).map((i) => i.id);
-  const todos = d.itens.filter((i) => !i.ok).map((i) => i.id);
+  const todos = d.itens.filter((i) => !i.ok && !i.quebrado?.length).map((i) => i.id);
   const haOpcionais = todos.length > necessarios.length;
   // primeiro a escolha (com o tamanho de cada uma), depois só o que falta: o que já está instalado não interessa aqui
   const corpo = el(`<div class="dep-aviso"><p>Para compilar, o PhysicsTEX precisa de programas que não estão instalados neste computador.

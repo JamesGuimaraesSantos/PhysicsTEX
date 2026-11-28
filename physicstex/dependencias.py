@@ -60,6 +60,14 @@ PACOTES = {
     },
 }
 
+# atualizar o sistema inteiro (o conserto de um programa que ficou sem as bibliotecas numa atualização pela metade)
+ATUALIZAR_SISTEMA = {
+    'pacman': ['pacman', '-Syu', '--noconfirm'],
+    'apt': ['sh', '-c', 'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade'],
+    'dnf': ['dnf', 'upgrade', '-y'],
+    'zypper': ['zypper', '--non-interactive', 'update'],
+}
+
 COMANDOS = {
     'pacman': ['pacman', '-S', '--needed', '--noconfirm'],
     'apt': ['sh', '-c', 'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"', 'apt'],
@@ -147,19 +155,40 @@ def _tem_dicionarios(nomes):
         return False
 
 
+def bibliotecas_faltando(programa):
+    """As bibliotecas que um programa instalado não acha (ex.: libcrypto.so.4 depois de uma atualização pela metade
+    no Arch). Programas que são scripts (latexmk, em Perl) não têm: lista vazia."""
+    caminho = shutil.which(programa)
+    if not caminho or not shutil.which('ldd'):
+        return []
+    try:
+        r = subprocess.run(['ldd', caminho], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [l.split('=>')[0].strip() for l in r.stdout.splitlines() if 'not found' in l]
+
+
 def verificar():
     pm = gerenciador()
     itens = []
     for ident, descricao, obrigatorio, (tipo, alvo) in ITENS:
+        quebrado = []
         if os.environ.get('PHYSICSTEX_SIMULAR_FALTA') and ident in os.environ['PHYSICSTEX_SIMULAR_FALTA'].split(','):
             ok = False
         else:
             ok = _tem(tipo, alvo)
-        itens.append({'id': ident, 'descricao': descricao, 'obrigatorio': obrigatorio, 'ok': ok,
+            if ok and tipo == 'prog':
+                quebrado = bibliotecas_faltando(alvo)
+                ok = not quebrado
+        itens.append({'id': ident, 'descricao': descricao, 'obrigatorio': obrigatorio, 'ok': ok, 'quebrado': quebrado,
                       'pacotes': PACOTES.get(pm, {}).get(ident, []),
                       'arquivos': [n.strip() for n in alvo.split(',')] if tipo == 'tex' else []})
-    faltando = [i for i in itens if not i['ok']]
+    quebrados = [i for i in itens if i['quebrado']]
+    # instalado mas sem as bibliotecas: reinstalar não adianta; no Arch, é o sistema que ficou atualizado pela metade
+    faltando = [i for i in itens if not i['ok'] and not i['quebrado']]
     return {
+        'quebrados': [i['id'] for i in quebrados],
+        'comando_sistema': (['pkexec'] + ATUALIZAR_SISTEMA[pm]) if quebrados and pm in ATUALIZAR_SISTEMA else None,
         'itens': itens, 'gerenciador': pm, 'distribuicao': distribuicao(),
         'falta_obrigatorio': any(i['obrigatorio'] for i in faltando),
         'comando': comando([i['id'] for i in faltando]) if faltando else None,
@@ -204,6 +233,9 @@ def tamanho(ids):
 
 
 def comando(ids):
+    if list(ids) == ['sistema']:
+        pm = gerenciador()
+        return ['pkexec'] + ATUALIZAR_SISTEMA[pm] if pm in ATUALIZAR_SISTEMA else None
     pm, lista = pacotes_para(ids)
     if not pm or not lista:
         return None

@@ -1659,3 +1659,8 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .cmp-bin b { display: block; color: var(--texto); }
 .cmp-bin p { flex-basis: 100%; margin: 4px 0 0; color: var(--texto-3); }
 .rc-agentes-topo { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--borda); }
+.dep-quebrado { display: flex; gap: 10px; margin: 10px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--erro) 45%, var(--borda-2)); background: color-mix(in srgb, var(--erro) 8%, transparent); font-size: 12.5px; line-height: 1.5; }
+.dep-quebrado > .ic { width: 18px; height: 18px; color: var(--erro); flex: none; margin-top: 1px; }
+.dep-quebrado b { display: block; color: var(--texto); margin-bottom: 2px; }
+.dep-quebrado span { color: var(--texto-2); }
+.dep-quebrado .comando { margin: 8px 0; }
