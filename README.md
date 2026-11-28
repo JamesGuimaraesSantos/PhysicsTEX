@@ -87,7 +87,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: **tudo
 | Capas dos projetos e prévias dos modelos (opcional) | `pdftoppm` (poppler) |
 | Salvar a revisão com as marcas (opcional) | `qpdf` |
 | Agentes de IA no editor (opcionais) | Claude Code instalado e logado (`curl -fsSL https://claude.ai/install.sh \| bash`; o painel abre um terminal para instalar e entrar) |
-| | Antigravity (`agy`, do Google) e/ou Codex (`codex`, da OpenAI) instalados e logados; o painel abre um terminal para entrar |
+| | Antigravity (`agy`, do Google) e/ou Codex (`codex`, da OpenAI): o painel abre um terminal que instala com o instalador oficial de cada um e depois pede para entrar na conta |
 | Projetos na nuvem (opcional) | `git` e GitHub CLI (`gh`) para o GitHub; `rclone` para o Google Drive e outros serviços |
 | Corretor ortográfico (opcional) | dicionários de português e inglês: `aspell-pt` e `aspell-en` (Arch) ou `hunspell-pt-br` e `hunspell-en-us` (Debian/Ubuntu) |
 

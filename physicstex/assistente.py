@@ -302,6 +302,8 @@ class Claude(Agente):
 class Antigravity(Agente):
     id, nome, empresa, programa_nome = 'agy', 'Antigravity', 'Google', 'agy'
     pagina = 'https://antigravity.google/'
+    # instalador oficial (põe o agy em ~/.local/bin); depois o agy abre e pede para entrar com a conta do Google
+    instalar_cmd = 'curl -fsSL https://antigravity.google/cli/install.sh | bash && ~/.local/bin/agy'
     _cache_modelos = (0, [])
 
     def estado(self):
@@ -417,6 +419,9 @@ class Antigravity(Agente):
 class Codex(Agente):
     id, nome, empresa, programa_nome = 'codex', 'Codex', 'OpenAI', 'codex'
     pagina = 'https://developers.openai.com/codex/cli'
+    # instalador oficial (põe o codex em ~/.local/bin), sem as perguntas dele (a variável vale para o sh, não para o
+    # curl); depois, o login pelo navegador
+    instalar_cmd = 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh && ~/.local/bin/codex login'
 
     def estado(self):
         exe = self.programa()

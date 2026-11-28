@@ -7,10 +7,11 @@ import { $, el, esc, avisar, nomeDe, menu, menuDe } from './ui.js';
 import { icone } from './icones.js';
 
 export const ORDEM = ['claude', 'agy', 'codex'];
+// `instalar`: o instalador oficial que o botão roda num terminal (depois, o mesmo terminal pede para entrar na conta)
 export const AGENTES = {
-  claude: { nome: 'Claude', empresa: 'Anthropic', icone: 'agClaude', programa: 'Claude Code' },
-  agy: { nome: 'Antigravity', empresa: 'Google · Gemini', icone: 'agAgy', programa: 'Antigravity (agy)' },
-  codex: { nome: 'Codex', empresa: 'OpenAI', icone: 'agCodex', programa: 'Codex' },
+  claude: { nome: 'Claude', empresa: 'Anthropic', icone: 'agClaude', programa: 'Claude Code', instalar: 'curl -fsSL https://claude.ai/install.sh | bash' },
+  agy: { nome: 'Antigravity', empresa: 'Google · Gemini', icone: 'agAgy', programa: 'Antigravity (agy)', instalar: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
+  codex: { nome: 'Codex', empresa: 'OpenAI', icone: 'agCodex', programa: 'Codex', instalar: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' },
 };
 const MODELOS_CLAUDE = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
 
@@ -263,11 +264,11 @@ export class Assistente {
         entrar: ['Entre na sua conta do Claude', 'O PhysicsTEX usa o Claude Code deste computador. O botão abre um terminal com <code>claude auth login</code>, que abre a página de autorização da Anthropic no navegador. Depois de autorizar, volte aqui: o painel percebe sozinho.'],
       },
       agy: {
-        instalar: ['O Antigravity não está instalado neste computador.', 'É o agente do Google (comando <code>agy</code>), que usa os modelos Gemini com a sua conta do Google. O botão abre a página oficial; depois de instalar, volte aqui.', 'Abrir a página do Antigravity'],
+        instalar: ['O Antigravity não está instalado neste computador.', 'É o agente do Google (comando <code>agy</code>), que usa os modelos Gemini com a sua conta do Google. O botão abre um terminal que instala (<code>curl -fsSL https://antigravity.google/cli/install.sh | bash</code>) e depois abre o <code>agy</code>, que pede para entrar com a conta do Google no navegador.', 'Instalar e entrar'],
         entrar: ['Entre na sua conta do Google no Antigravity', 'O botão abre um terminal com o <code>agy</code>, que pede para entrar com a conta do Google (pelo navegador). Depois de entrar, pode fechar o terminal: o painel percebe sozinho.'],
       },
       codex: {
-        instalar: ['O Codex não está instalado neste computador.', 'É o agente da OpenAI (comando <code>codex</code>), que usa a sua conta do ChatGPT ou uma chave da API. O botão abre a página oficial; depois de instalar, volte aqui.', 'Abrir a página do Codex'],
+        instalar: ['O Codex não está instalado neste computador.', 'É o agente da OpenAI (comando <code>codex</code>), que usa a sua conta do ChatGPT ou uma chave da API. O botão abre um terminal que instala (<code>curl -fsSL https://chatgpt.com/codex/install.sh | sh</code>) e depois roda <code>codex login</code>, que abre a autorização no navegador.', 'Instalar e entrar'],
         entrar: ['Entre na sua conta da OpenAI no Codex', 'O botão abre um terminal com <code>codex login</code>, que abre a autorização no navegador (conta do ChatGPT). Depois de autorizar, volte aqui: o painel percebe sozinho.'],
       },
     }[id];

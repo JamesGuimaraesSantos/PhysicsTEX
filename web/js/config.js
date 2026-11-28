@@ -101,10 +101,8 @@ function secaoAgentes(app, corpo, { h, p, chave, escolha, salvar }) {
       const a = AGENTES[id], txt = $('.txt span', conta), bts = $('.as-botoes', conta);
       const bt = (rotulo, ic) => { const b = el(`<button class="botao">${icone(ic)}${rotulo}</button>`); b.onclick = () => app.assistente.entrar(id); bts.append(b); };
       if (!e.instalado) {
-        txt.textContent = id === 'claude'
-          ? 'O Claude Code não está instalado. O botão abre um terminal que instala (curl -fsSL https://claude.ai/install.sh | bash) e depois pede para entrar na conta.'
-          : `O ${a.programa} não está instalado neste computador. O botão abre a página oficial para instalar.`;
-        bt(id === 'claude' ? 'Instalar e entrar' : 'Abrir a página', id === 'claude' ? 'baixar' : 'externo');
+        txt.textContent = `O ${a.programa} não está instalado. O botão abre um terminal que instala com o instalador oficial (${a.instalar}) e depois pede para entrar na conta.`;
+        bt('Instalar e entrar', 'baixar');
       } else if (!e.logado) {
         txt.textContent = { claude: 'Instalado, mas sem conta conectada. O botão abre um terminal com "claude auth login", que abre a autorização da Anthropic no navegador.',
           agy: 'Instalado, mas sem conta conectada. O botão abre um terminal com o agy, que pede para entrar com a conta do Google no navegador.',

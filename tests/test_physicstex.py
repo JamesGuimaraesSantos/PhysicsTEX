@@ -1085,6 +1085,29 @@ class TesteCompilacao(unittest.TestCase):
         self.assertEqual((base / 'main.pdf').stat().st_mtime_ns, antes)
 
 
+class TesteInstalarAgentes(unittest.TestCase):
+    """Sem o programa, o botão do agente abre um terminal com o instalador oficial e o login (nada é instalado aqui)."""
+
+    def test_instalador_de_cada_agente(self):
+        abertos = []
+        orig = (assistente._terminal, assistente._procurar)
+        assistente._terminal = lambda cmd: abertos.append(cmd) or True
+        assistente._procurar = lambda nome, extras=(): None
+        try:
+            for ident in assistente.ORDEM:
+                self.assertTrue(assistente.agente(ident).entrar())
+        finally:
+            assistente._terminal, assistente._procurar = orig
+        self.assertEqual(len(abertos), 3)
+        self.assertIn('https://claude.ai/install.sh | bash', abertos[0])
+        self.assertIn('https://antigravity.google/cli/install.sh | bash', abertos[1])
+        self.assertTrue(abertos[1].endswith('~/.local/bin/agy'))
+        self.assertIn('https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh', abertos[2])
+        self.assertTrue(abertos[2].endswith('codex login'))
+        for cmd in abertos:              # o terminal roda isso com bash -c: tem de ser um comando válido
+            self.assertEqual(subprocess.run(['bash', '-n', '-c', cmd]).returncode, 0)
+
+
 class TesteInstalacao(unittest.TestCase):
     """Fila das instalações e espera pelo gerenciador de pacotes (com comandos e trava falsos: nada é instalado)."""
 
