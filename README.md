@@ -172,11 +172,11 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: **tudo
 
 ![A aba do PDF em duas páginas, com a barra de zoom e página no topo](docs/captura-pdf.png)
 
-![O tutorial: o gato aponta para o botão que está explicando](docs/captura-tutorial.png)
+![O tutorial: o gato começa pela tela inicial e aponta para o que está explicando](docs/captura-tutorial.png)
 
 ![Revisão: cópia fixa do PDF com caneta, marca-texto, texto e nota](docs/captura-revisao.png)
 
-![Modo leitura: o PDF com as marcas M1 e M2, a resposta da M1 num balão e o painel do agente ao lado](docs/captura-leitura.png)
+![Modo leitura: uma nota respondida pelo agente, com as fórmulas desenhadas no balão, e o painel do agente ao lado](docs/captura-leitura.png)
 
 ![A tela da nuvem: GitHub, Google Drive, OneDrive e Dropbox, cada um com a conta e "Guardar este projeto aqui"](docs/captura-nuvem.png)
 
@@ -184,7 +184,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: **tudo
 
 ![Tela inicial com os projetos](docs/captura-inicio.png)
 
-![Novo projeto: 12 modelos, 20 fontes e pré-visualização](docs/captura-novo-projeto.png)
+![Novo projeto: 12 modelos, 20 fontes com um parágrafo de amostra e a pré-visualização](docs/captura-novo-projeto.png)
 
 ![Tema personalizado: a cor de cada tipo de código num seletor de cores](docs/captura-tema.png)
 
