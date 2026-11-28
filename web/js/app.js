@@ -104,7 +104,7 @@ class App {
       '[data-painel=projetos]': 'projetos', '[data-painel=nuvem]': 'nuvem', '[data-painel=estrutura]': 'estrutura', '#bt-compilar': 'compilar', '#bt-config': 'config',
       '#bt-novo-arquivo': 'novoArquivo', '#bt-nova-pasta': 'novaPasta', '#bt-recolher': 'recolher',
       '#busca-maiusculas': 'maiusculas', '#busca-regex': 'regex',
-      '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-buscar-cmd': 'busca', '#bt-pdf-duas': 'duasPaginas',
+      '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-pdf-pacote': 'enviar', '#bt-buscar-cmd': 'busca', '#bt-pdf-duas': 'duasPaginas',
       '#bt-comandos-ant': 'setaEsq', '#bt-comandos-prox': 'setaDir', '#bt-comandos-quebra': 'quebra', '#bt-comandos-gerenciar': 'config',
       '#bt-zoom-menos': 'menos', '#bt-zoom-mais': 'mais', '#bt-zoom-largura': 'largura', '#bt-zoom-pagina': 'pagina',
       '#bt-pdf-escuro': 'lua', '#bt-pdf-revisao': 'revisao', '#pdf-voltar': 'setaEsq', '#bt-assistente': 'assistente',
@@ -419,6 +419,45 @@ class App {
       avisar(`${nomeDe(p)} agora é o arquivo principal.`, 'ok');
       await this.definirRaiz(await this._raizDe(this.abas.ativa));
     } catch (e) { avisar(e.message, 'erro'); }
+  }
+
+  // Citar por DOI ou arXiv (3.9): o núcleo busca a referência no doi.org e grava no .bib; aqui entra o \cite no cursor
+  async citarPorIdentificador(texto = null) {
+    if (!this.projeto || this.projeto.somenteLeitura) return;
+    const c = this.editor.atual, v = this.editor.view;
+    const pos = c && /\.tex$/i.test(c) ? v.state.selection.main.head : null;
+    if (!texto) {
+      texto = await perguntar('Citar por DOI ou arXiv', 'Cole o DOI (ex.: 10.1103/PhysRev.47.777), o número do arXiv (ex.: 1706.03762) ou o link do artigo', '');
+      if (!texto || !texto.trim()) return;
+    }
+    const sair = avisar('Buscando a referência na internet…', 'info', { tempo: 0 });
+    let r;
+    try { r = await rpc('referencia', { texto: texto.trim(), raiz: this.raizAtiva }); } catch (e) { sair(); avisar(e.message, 'erro', { tempo: 8000 }); return; }
+    sair();
+    // dentro de um \cite{…} já aberto, só a chave; senão o \cite inteiro
+    if (pos != null && this.editor.atual === c) {
+      const antes = v.state.sliceDoc(Math.max(0, pos - 200), pos);
+      const aberto = /\\[a-zA-Z]*cite[a-zA-Z]*\*?(\[[^\]]*\])*\{([^}]*)$/.exec(antes);
+      const ins = aberto ? (aberto[2] && !/,\s*$/.test(aberto[2]) ? ',' : '') + r.chave : `\\cite{${r.chave}}`;
+      v.dispatch({ changes: { from: pos, insert: ins }, selection: { anchor: pos + ins.length }, userEvent: 'input' });
+      v.focus();
+    }
+    const quem = [r.autor, r.ano].filter(Boolean).join(', ');
+    avisar(r.nova ? `${r.chave} entrou em ${r.bib}${r.titulo ? `: ${r.titulo}` : ''}${quem ? ` (${quem})` : ''}.${r.aviso ? ' ' + r.aviso : ''}`
+      : `Esse artigo já estava em ${r.bib}, como ${r.chave}.`, r.aviso ? 'aviso' : 'ok', { tempo: r.aviso ? 14000 : 7000 });
+    if (r.nova) { this.arvore.definir(await rpc('arvore')); this.atualizarDadosCompletar(); }
+  }
+
+  // Pacote para enviar (3.9): .zip com só o que o documento usa, na pasta do projeto
+  async prepararEnvio() {
+    if (!this.projeto || this.projeto.somenteLeitura) return;
+    if (this.editor.sujos().length) await this.salvar({ compilar: false });
+    let r;
+    try { r = await rpc('pacote_envio', { raiz: this.raizAtiva }); } catch (e) { avisar(e.message, 'erro', { tempo: 8000 }); return; }
+    const kb = Math.max(1, Math.round(r.tamanho / 1024));
+    this.arvore.definir(await rpc('arvore'));
+    avisar(`${r.zip} pronto: ${r.arquivos.length} arquivos, ${kb} KB (só o que o documento usa, com a bibliografia já pronta). Clique para ver na pasta.`, 'ok',
+      { tempo: 10000, clique: () => rpc('mostrar_na_pasta', { c: r.zip }) });
   }
 
   async atualizarDadosCompletar() {
@@ -1330,6 +1369,7 @@ class App {
       } },
       '-',
       { texto: 'Ir para o PDF', icone: 'sincronizar', atalho: 'Ctrl+Alt+J', acao: () => this.sincronizarParaPdf() },
+      this.projeto && !this.projeto.somenteLeitura ? { texto: 'Citar por DOI ou arXiv…', icone: 'registro', acao: () => this.citarPorIdentificador() } : null,
       { texto: 'Comentar / descomentar', atalho: 'Ctrl+/', acao: () => cm.toggleComment(v) },
       { texto: 'Buscar e substituir', icone: 'busca', atalho: 'Ctrl+F', acao: () => cm.openSearchPanel(v) },
       temSel ? { texto: 'Buscar no projeto', icone: 'busca', atalho: 'Ctrl+Shift+F', acao: () => { this.mostrarPainel('busca'); this.busca.focar(v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to)); } } : null,
@@ -1344,6 +1384,7 @@ class App {
     $('#bt-lado').onclick = () => this.alternarLado();
     $('#bt-assistente').onclick = (e) => { e.stopPropagation(); if (!menuDe('agentes')) this.assistente.menu($('#bt-assistente')); };   // menu: Claude, Antigravity ou Codex
     $('#bt-pdf-revisao').onclick = () => this.revisar();
+    $('#bt-pdf-pacote').onclick = () => this.prepararEnvio();
     $('#bt-tipo-barra').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); this.menuTipos(r.left, r.bottom + 4); };
     $('.comandos-lista').addEventListener('contextmenu', (e) => {
       if (e.target.closest('.comando')) return;

@@ -1758,3 +1758,4 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .previa-formula.com-erro .pf-desenho:empty { display: none; }
 .previa-formula.com-erro .pf-desenho { opacity: .45; }
 .rasc-lista { margin: 8px 0; padding-left: 18px; } .rasc-lista li { margin: 4px 0; } .rasc-lista span { color: var(--texto-3); font-size: 12px; margin-left: 6px; } .rasc-nota { color: var(--texto-3); font-size: 12.5px; }
+#app.modo-leitura #bt-pdf-pacote, #lado-pdf.modo-revisao #bt-pdf-pacote { display: none !important; }

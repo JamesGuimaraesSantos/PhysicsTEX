@@ -2,9 +2,12 @@
 
 ## 3.9 — 2026-11-28
 
-Prévia das fórmulas e nada perdido sem salvar.
+Prévia das fórmulas, nada perdido sem salvar, citar por DOI ou arXiv e o pacote para enviar.
 
 - **Prévia da fórmula enquanto você digita.** Com o cursor dentro de uma fórmula (`$…$`, `\(…\)`, `\[ … \]`, `$$…$$` ou um ambiente como `equation`, `align`, `gather`, `multline`), um balão acima dela mostra a fórmula desenhada. Ele já entende os seus `\newcommand` e `\DeclareMathOperator` e os comandos mais usados do pacote `physics` (`\dv`, `\pdv`, `\ket`, `\expval`…). Um erro aparece na hora, em português ("Um argumento ficou sem fechar a chave"), sem precisar compilar. Dá para desligar em Configurações → Editor → Prévia das fórmulas.
+- **Citar por DOI ou arXiv.** Cole o DOI (`10.1103/PhysRev.47.777`), o número do arXiv (`1706.03762`) ou o link do artigo na **lupa** (Ctrl+Shift+P) e escolha "Citar este artigo"; ou botão direito no código → **Citar por DOI ou arXiv**. O PhysicsTEX busca a referência completa no doi.org, grava no `.bib` que o documento usa (com uma chave legível, como `einstein1935`) e põe o `\cite{…}` no cursor; dentro de um `\cite{` já aberto, só acrescenta a chave. Um artigo que já está no `.bib` não é repetido. Precisa de internet, e só o identificador do artigo é enviado.
+- **Pacote para enviar.** Um botão discreto na barra do PDF (ou "Preparar para enviar" na lupa) monta `<documento>-para-envio.zip` na pasta do projeto, só com o que o documento usa: os `.tex` incluídos, as figuras, os `.sty`/`.cls` do projeto, os `.bib` e o `.bbl` (a bibliografia já pronta, que o arXiv pede). Figuras que sobraram, rascunhos e arquivos temporários ficam de fora. A lista vem da própria compilação, então ela precisa ter rodado antes.
+- **Tutorial** com os passos novos: a prévia das fórmulas e a recuperação, o botão do pacote e a lupa (com a citação por DOI).
 - **Nada se perde se o app ou o computador cair.** O texto ainda não salvo é guardado sozinho numa cópia à parte, poucos segundos depois de cada mudança (o seu arquivo só muda quando você salva). Ao abrir o projeto de novo depois de uma queda, o PhysicsTEX mostra o que ficou sem salvar e oferece **Recuperar**: os arquivos abrem com as alterações, para conferir e salvar com Ctrl+S. Salvar ou descartar apaga a cópia.
 
 ## 3.8 — 2026-11-28

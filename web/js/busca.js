@@ -90,6 +90,8 @@ function acoes(app) {
     a('Nuvem: enviar agora', 'nuvem enviar sincronizar github drive', '', () => app.nuvem.enviar(), () => app.projeto),
     a('Nuvem: contas e destinos', 'nuvem contas github drive onedrive dropbox conectar', '', () => app.nuvem.abrirTela(), () => app.projeto),
     a('Revisar o PDF', 'revisar revisao marcar caneta', '', () => app.revisar(), () => app.projeto),
+    a('Preparar para enviar (.zip para arXiv ou revista)', 'enviar zip pacote arxiv revista submeter submissao orientador compactar', '', () => app.prepararEnvio(), () => app.projeto && !app.projeto.somenteLeitura),
+    a('Citar por DOI ou arXiv', 'citar referencia doi arxiv bibtex bib artigo bibliografia cite', '', () => app.citarPorIdentificador(), () => app.projeto && !app.projeto.somenteLeitura),
     a('Novo comando deste projeto', 'novo comando criar projeto macro', '', () => app.novoComandoProjeto(), () => app.projeto && !app.projeto.somenteLeitura),
     a('Configurações', 'configuracoes preferencias opcoes temas', 'Ctrl+,', () => import('./config.js').then((c) => c.abrirConfiguracoes(app))),
     a('Ver o tutorial', 'tutorial ajuda gato', '', () => app.iniciarTutorial()),
@@ -138,6 +140,11 @@ export function abrir(app) {
     const q = norm(inp.value.trim()), termos = q.split(/\s+/).filter(Boolean);
     if (!termos.length) itens = todos.filter((it) => it.tipo === 'comando' && it.ordem === 0).slice(0, 40);
     else itens = todos.map((it) => ({ it, p: pontos(it, termos, q) })).filter((x) => x.p != null).sort((a, b) => b.p - a.p).map((x) => x.it).slice(0, 80);
+    // colou um DOI ou um número do arXiv: a primeira opção é citar o artigo
+    const bruto = inp.value.trim();
+    if (app.projeto && !app.projeto.somenteLeitura && (/10\.\d{4,9}\/\S+/.test(bruto) || /^(arxiv:\s*)?\d{4}\.\d{4,5}(v\d+)?$/i.test(bruto) || /arxiv\.org\/(abs|pdf)\//i.test(bruto) || /^[a-z-]+(\.[A-Z]{2})?\/\d{7}$/.test(bruto))) {
+      itens = [{ tipo: 'acao', rotulo: 'Citar este artigo: buscar a referência, pôr no .bib e inserir o \\cite aqui', chaves: '', atalho: '', fazer: () => app.citarPorIdentificador(bruto) }, ...itens];
+    }
     foco = Math.min(foco, Math.max(0, itens.length - 1));
     lista.innerHTML = itens.length ? '' : '<div class="busca-vazio">Nada encontrado. Tente outra palavra (em português ou inglês), parte do código LaTeX ou o nome do símbolo.</div>';
     itens.forEach((it, k) => {

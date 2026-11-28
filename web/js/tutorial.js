@@ -56,7 +56,7 @@ function passos(app) {
       texto: 'E estes são os atalhos que mais valem a pena: com eles você quase não precisa do mouse.' },
     // ---------------------------------------------------------------- o projeto de exemplo
     { alvo: '#editor-area', antes: projeto(),
-      texto: 'Agora abri um projeto de exemplo, só para olhar. Aqui você escreve o .tex. Ctrl+S salva e já compila o PDF, e o recuo das equações e dos ambientes é arrumado sozinho.' },
+      texto: 'Agora abri um projeto de exemplo, só para olhar. Aqui você escreve o .tex. Ctrl+S salva e já compila o PDF, e o recuo das equações e dos ambientes é arrumado sozinho. Com o cursor dentro de uma fórmula, um balão mostra ela desenhada. E o que ainda não foi salvo fica guardado: se o app ou o computador cair, nada se perde.' },
     { alvo: '.aba-pdf', antes: projeto(), texto: 'O PDF fica nesta aba, sempre a primeira. Ctrl+3 alterna entre o código e o PDF.' },
     { alvo: '#pdf-rolagem', antes: projeto({ pdf: true }),
       texto: 'Clique num trecho do PDF e o cursor vai direto para a linha certa do código. Ctrl+Alt+J faz o caminho de volta.' },
@@ -65,6 +65,8 @@ function passos(app) {
       texto: 'Na barra do PDF: zoom, a página (digite o número, ou Ctrl+G), duas páginas lado a lado e o PDF escuro para ler à noite.' },
     app.cfg.revisao_ativa === false ? null : { alvo: '#bt-pdf-revisao', antes: projeto({ pdf: true }),
       texto: 'Revisar cria uma cópia fixa do PDF. Leia tudo de uma vez marcando com caneta, marca-texto, texto e notas, sem parar para editar. Depois, "Corrigir manualmente" leva de cada marca ao código.' },
+    { alvo: '#bt-pdf-pacote', antes: projeto({ pdf: true }),
+      texto: 'Na hora de enviar ao arXiv, a uma revista ou ao orientador, este botão monta um .zip só com o que o documento usa: os .tex, as figuras e a bibliografia já pronta. O que sobrou na pasta fica de fora.' },
     { alvo: '#area', antes: projeto({ lado: true }), marcar: [['divisor', '#divisor-pdf']],
       texto: 'Código e PDF lado a lado (Ctrl+2). Arraste o divisor do meio para mudar a proporção; Ctrl+1 volta a mostrar só o código.' },
     { alvo: '#assistente', antes: projeto({ agentes: true }), marcar: [['Claude', '#as-agente']],
@@ -85,9 +87,11 @@ function passos(app) {
       texto: 'Comandos prontos de física: um clique insere no cursor. Com o botão direito numa parte vazia, você cria os seus.' },
     nativa
       ? { fora: { left: 8 / z, top: -30 / z, width: 250 / z, height: 26 / z }, antes: projeto({ aberto: false, comandos: true }),
-          marcar: [['tipo de física', 'gtk:tipo'], ['∑ Comandos', 'gtk:comandos']],
-          texto: 'Lá em cima, o tipo de física do projeto escolhe quais comandos aparecem, e o ∑ Comandos mostra e esconde esta barra.' }
+          marcar: [['Assuntos', 'gtk:tipo'], ['∑ Comandos', 'gtk:comandos']],
+          texto: 'Lá em cima, o botão Assuntos escolhe quais comandos aparecem: marque os assuntos do projeto (quantos quiser) e quais grupos ficam na barra. O ∑ Comandos mostra e esconde esta barra.' }
       : { alvo: '#bt-tipo-barra', antes: projeto({ aberto: false, comandos: true }), texto: 'Assuntos: marque os assuntos do projeto (Mecânica Quântica, Relatividade…, quantos quiser) e escolha quais grupos aparecem nesta barra.' },
+    { alvo: '#bt-buscar-cmd', antes: projeto({ aberto: true, comandos: true }),
+      texto: 'A lupa (ou Ctrl+Shift+P) busca comandos, símbolos matemáticos e ações, mesmo sem lembrar o nome: "integral dupla", "seta", "alfa". Cole ali o DOI ou o número do arXiv de um artigo e ele vai para o seu .bib, já com o \\cite no cursor.' },
     nativa ? { fora: { left: innerWidth - 150 / z, top: -30 / z, width: 26 / z, height: 26 / z }, antes: projeto({ aberto: false }), marcar: [['setinha', 'gtk:trilho']],
       texto: 'E a setinha redonda, antes do minimizar, mostra e esconde a barra de ícones.' } : null,
     // ---------------------------------------------------------------- a nuvem

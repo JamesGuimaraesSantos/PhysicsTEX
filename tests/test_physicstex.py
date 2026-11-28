@@ -13,6 +13,8 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
+import zipfile
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent.parent
@@ -1087,6 +1089,70 @@ class TesteCompilacao(unittest.TestCase):
         self.assertEqual(fim['estado'], 'erro')
         self.assertEqual(fim['problemas'][0]['linha'], 3)
         self.assertEqual((base / 'main.pdf').stat().st_mtime_ns, antes)
+
+
+class TesteReferencias(unittest.TestCase):
+    """3.9: citar por DOI/arXiv (sem rede: a resposta do doi.org vem de um arquivo) e o pacote para enviar."""
+
+    def test_identificar(self):
+        from physicstex import referencias as R
+        self.assertEqual(R.identificar('https://doi.org/10.1103/PhysRev.47.777'), ('doi', '10.1103/PhysRev.47.777'))
+        self.assertEqual(R.identificar('doi:10.1103/PhysRev.47.777.'), ('doi', '10.1103/PhysRev.47.777'))
+        self.assertEqual(R.identificar('arXiv:1706.03762v7'), ('arxiv', '1706.03762'))
+        self.assertEqual(R.identificar('https://arxiv.org/pdf/2401.12345v2.pdf'), ('arxiv', '2401.12345'))
+        self.assertEqual(R.identificar('hep-th/9901001'), ('arxiv', 'hep-th/9901001'))
+        self.assertEqual(R.identificar('10.48550/arXiv.1706.03762'), ('arxiv', '1706.03762'))
+        self.assertIsNone(R.identificar('integral dupla'))
+
+    def test_citar_grava_no_bib_do_documento(self):
+        pasta = Path(tempfile.mkdtemp(dir=TMP)) / 'Artigo'
+        (pasta / 'cfg').mkdir(parents=True)
+        (pasta / 'main.tex').write_text('\\documentclass{article}\n\\usepackage{biblatex}\n\\addbibresource{cfg/refs.bib}\n'
+                                        '% \\addbibresource{velho.bib}\n\\begin{document}x\\end{document}\n', encoding='utf-8')
+        (pasta / 'cfg' / 'refs.bib').write_text('@book{einstein1935, title={Outro}}\n', encoding='utf-8')
+        falsa = pasta.parent / 'resposta.bib'
+        falsa.write_text(' @article{Einstein_1935, title={Can Quantum-Mechanical Description of Physical Reality Be Considered Complete?}, '
+                         'volume={47}, ISSN={0031-899X}, url={http://dx.doi.org/10.1103/PhysRev.47.777}, DOI={10.1103/physrev.47.777}, '
+                         'number={10}, journal={Physical Review}, author={Einstein, A. and Podolsky, B. and Rosen, N.}, year={1935}, '
+                         'month=May, pages={777–780} }', encoding='utf-8')
+        with mock.patch.dict(os.environ, {'PHYSICSTEX_REFERENCIA_FALSA': str(falsa)}):
+            n = Nucleo()
+            n.cfg['compilar_ao_abrir'] = False
+            n.rpc_abrir_projeto(str(pasta))
+            r = n.rpc_referencia('https://doi.org/10.1103/PhysRev.47.777', 'main.tex')
+            self.assertEqual((r['chave'], r['bib'], r['nova'], r['aviso']), ('einstein1935a', 'cfg/refs.bib', True, None))
+            bib = (pasta / 'cfg' / 'refs.bib').read_text(encoding='utf-8')
+            self.assertRegex(bib, r'pages +\= \{777--780\}')
+            self.assertRegex(bib, r'doi +\= \{10\.1103/PhysRev\.47\.777\}')
+            self.assertRegex(bib, r'month +\= may,')
+            self.assertNotIn('ISSN', bib)
+            self.assertNotIn('dx.doi.org', bib)
+            again = n.rpc_referencia('10.1103/PhysRev.47.777', 'main.tex')       # repetido: não duplica
+            self.assertEqual((again['chave'], again['nova']), ('einstein1935a', False))
+            self.assertEqual((pasta / 'cfg' / 'refs.bib').read_text(encoding='utf-8'), bib)
+            with self.assertRaises(ValueError):
+                n.rpc_referencia('banana')
+
+    def test_pacote_so_com_o_que_o_documento_usa(self):
+        from physicstex import compilacao, pacote
+        pasta = Path(tempfile.mkdtemp(dir=TMP)) / 'Artigo'
+        (pasta / 'cap').mkdir(parents=True)
+        (pasta / 'img').mkdir()
+        raiz = pasta / 'main.tex'
+        raiz.write_text('\\documentclass{article}\\bibliography{refs}\n', encoding='utf-8')
+        for nome in ('cap/a.tex', 'img/usada.png', 'img/sobra.png', 'refs.bib', 'rascunho.tex', 'meu.sty'):
+            (pasta / nome).write_text('x', encoding='utf-8')
+        saida = compilacao.pasta_de(raiz)
+        (saida / 'main.fls').write_text('PWD %s\nINPUT /usr/share/texmf/article.cls\nINPUT main.tex\nINPUT ./cap/a.tex\n'
+                                        'INPUT img/usada.png\nINPUT meu.sty\nINPUT %s/main.aux\nOUTPUT main.pdf\n' % (pasta, saida), encoding='utf-8')
+        (saida / 'main.bbl').write_text('bbl', encoding='utf-8')
+        r = pacote.montar(pasta, raiz, pasta / 'envio.zip')
+        self.assertEqual(sorted(r['arquivos']), ['cap/a.tex', 'img/usada.png', 'main.bbl', 'main.tex', 'meu.sty', 'refs.bib'])
+        with zipfile.ZipFile(pasta / 'envio.zip') as z:
+            self.assertEqual(z.read('main.bbl'), b'bbl')
+        (saida / 'main.fls').unlink()
+        with self.assertRaises(LookupError):
+            pacote.arquivos(pasta, raiz)
 
 
 class TesteRascunhos(unittest.TestCase):

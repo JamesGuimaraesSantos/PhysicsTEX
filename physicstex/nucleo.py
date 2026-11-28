@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, compilacao, dependencias, estrutura, leitura, locais, modelos, nuvem, ortografia, revisao, sincronia
+from . import VERSAO, assistente, comandos, compilacao, dependencias, estrutura, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, sincronia
 from .eventos import Eventos
 
 PADRAO = {
@@ -702,6 +702,64 @@ class Nucleo:
         os.replace(tmp, p)
         self.mtimes[c] = p.stat().st_mtime_ns
         return self.mtimes[c]
+
+    # ------------------------------------------------------------------ citar por DOI ou arXiv (3.9)
+    def _bib_para(self, raiz):
+        """O .bib onde entra a referência nova: o primeiro que o documento usa; senão algum do projeto; senão um
+        referencias.bib novo (com o aviso de ligá-lo ao documento). Devolve (Path, aviso)."""
+        raiz_p = self._p(raiz) if raiz else (self.projeto / self._principal() if self._principal() else None)
+        texto = raiz_p.read_text(encoding='utf-8', errors='replace') if raiz_p and raiz_p.is_file() else ''
+        nomes = referencias.bibs_da_raiz(texto)
+        for nome in nomes:
+            for base in (raiz_p.parent if raiz_p else self.projeto, self.projeto):
+                alvo = (base / nome).resolve()
+                if alvo.is_file() and self.projeto in alvo.parents:
+                    return alvo, None
+        if nomes:                                           # o documento cita um .bib que ainda não existe: cria ele
+            alvo = ((raiz_p.parent if raiz_p else self.projeto) / nomes[0]).resolve()
+            if self.projeto in alvo.parents:
+                return alvo, None
+        achados = sorted(self.projeto.rglob('*.bib'), key=lambda x: (len(x.parts), str(x)))
+        achados = [b for b in achados if not any(parte.startswith('.') for parte in b.relative_to(self.projeto).parts)]
+        if achados:
+            return achados[0], 'O documento ainda não usa %s: acrescente \\addbibresource{%s} (biblatex) ou \\bibliography{%s} para a bibliografia aparecer.' % (
+                achados[0].name, self._rel(achados[0]), self._rel(achados[0])[:-4])
+        return self.projeto / 'referencias.bib', 'Criei o referencias.bib. Acrescente \\addbibresource{referencias.bib} (biblatex) ou \\bibliography{referencias} ao documento para a bibliografia aparecer.'
+
+    def rpc_referencia(self, texto, raiz=None):
+        """Busca o artigo pelo DOI ou arXiv e grava no .bib. {chave, bib, titulo, autor, ano, nova, aviso}."""
+        self._gravavel()
+        ident = referencias.identificar(texto)
+        if not ident:
+            raise ValueError('Isso não parece um DOI (10.xxxx/…) nem um número do arXiv (2401.12345).')
+        bib, aviso = self._bib_para(raiz)
+        atual = bib.read_text(encoding='utf-8', errors='replace') if bib.is_file() else ''
+        doi = ('10.48550/arXiv.' + ident[1]) if ident[0] == 'arxiv' else ident[1]
+        ja = referencias.doi_no_bib(atual, doi)
+        if ja:
+            return {'chave': ja, 'bib': self._rel(bib), 'nova': False, 'aviso': aviso, 'titulo': '', 'autor': '', 'ano': ''}
+        tipo, campos = referencias.ler_bibtex(referencias.buscar(ident))
+        chave = referencias.chave_para(campos, referencias.chaves_do_bib(atual))
+        entrada = referencias.montar(tipo, campos, chave, ident)
+        bib.parent.mkdir(parents=True, exist_ok=True)
+        novo = atual.rstrip('\n') + ('\n\n' if atual.strip() else '') + entrada
+        self._gravar(self._rel(bib), novo)
+        self._assinatura = None
+        autor = re.sub(r'[{}]', '', (campos.get('author') or '').split(' and ')[0])
+        return {'chave': chave, 'bib': self._rel(bib), 'nova': True, 'aviso': aviso,
+                'titulo': re.sub(r'[{}]', '', campos.get('title', ''))[:200], 'autor': autor[:80], 'ano': campos.get('year', '')}
+
+    # ------------------------------------------------------------------ pacote para enviar (3.9)
+    def rpc_pacote_envio(self, raiz=None):
+        """Monta <nome>-para-envio.zip na pasta do projeto, com só o que o documento usa (veja pacote.py)."""
+        raiz = raiz or self._principal()
+        if not raiz:
+            raise LookupError('Este projeto não tem um documento principal (.tex com \\documentclass).')
+        p = self._p(raiz, existir=True)
+        destino = self.projeto / (p.stem + '-para-envio.zip')
+        r = pacote.montar(self.projeto, p, destino)
+        self._assinatura = None
+        return dict(r, zip=self._rel(destino))
 
     # ------------------------------------------------------------------ rascunhos (3.9)
     # O texto ainda não salvo de cada arquivo vai, a cada poucos segundos, para uma cópia fora do projeto

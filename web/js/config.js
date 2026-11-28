@@ -477,6 +477,8 @@ export async function novidades(app) {
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
     ${item('sigma', 'Prévia das fórmulas', 'Com o cursor dentro de uma fórmula (<b>$…$</b>, <b>\\[ … \\]</b>, <b>equation</b>, <b>align</b>…), um balão mostra ela desenhada, com os seus <b>\\newcommand</b>. Um erro de chave ou de comando aparece na hora. Desliga em Configurações → Editor.')}
+    ${item('registro', 'Citar por DOI ou arXiv', 'Cole o DOI ou o número do arXiv de um artigo na <b>lupa</b> (Ctrl+Shift+P), ou botão direito no código → <b>Citar por DOI ou arXiv</b>: a referência vai para o seu .bib e o <b>\\cite</b> entra no cursor.')}
+    ${item('enviar', 'Pacote para enviar', 'Na barra do PDF, o botão com a seta para cima monta um .zip só com o que o documento usa (com a bibliografia pronta), para o arXiv, a revista ou o orientador.')}
     ${item('salvar', 'Nada se perde sem salvar', 'O que você digita e ainda não salvou fica guardado numa cópia à parte. Se o app ou o computador cair, ao abrir o projeto de novo ele oferece <b>Recuperar</b>.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
