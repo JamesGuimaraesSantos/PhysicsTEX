@@ -896,7 +896,7 @@ class App {
     const mat = /[\u0370-\u03FF\u2070-\u209F\u2100-\u22FF\u27E8\u27E9\u1D00-\u1DBF]/.test(c.rotulo);
     const detectado = !!c.detectado, movel = !detectado && (gid !== 'projeto' || i < this.comandosProjeto.comandos.length);
     const b = el(`<button class="comando${mat ? ' mat' : ''}${detectado ? ' detectado' : ''}${gid === 'projeto' ? ' do-projeto' : ''}" draggable="${movel}" data-id="${esc(c.id)}" data-grupo="${esc(gid)}"
-      title="${esc(c.nome || c.rotulo)}${c.atalho ? `\nAtalho: ${esc(c.atalho)}` : ''}\n${esc(config.limparModelo(c.modelo))}">${esc(c.rotulo)}${c.atalho ? `<span class="cmd-atalho">${esc(c.atalho.replace(/\+/g, ' '))}</span>` : ''}</button>`);
+      title="${esc(c.nome || c.rotulo)}${c.atalho ? `\nAtalho: ${esc(c.atalho)}` : ''}\n${esc(config.limparModelo(c.modelo))}">${esc(c.rotulo)}${c.atalho ? `<span class="cmd-atalho">${esc(c.atalho)}</span>` : ''}</button>`);
     b.onmousedown = (e) => { if (e.button === 0) e.preventDefault(); };   // não tira o foco do editor
     b.onclick = () => this.usarComando(c);
     b.oncontextmenu = (e) => {
@@ -1326,10 +1326,12 @@ class App {
       return;
     }
     const pare = () => { e.preventDefault(); e.stopPropagation(); };
-    // atalho de um comando, com o cursor no editor: insere o comando ali (3.8)
-    if ((ctrl || e.altKey) && this.projeto && this.editor.view.contentDOM.contains(document.activeElement)) {
-      const cmd = this._comandoDoAtalho(atalhos.combo(e));
-      if (cmd) { pare(); this.usarComando(cmd); return; }
+    // atalho de um comando, com o cursor no editor: insere o comando ali (3.8); pode ser uma sequência (Ctrl+E e depois L)
+    if (this.projeto && this.editor.view.contentDOM.contains(document.activeElement)) {
+      this._sequencia ||= new atalhos.Sequencia();
+      const r = this._sequencia.tecla(e, this._todosComandos());
+      if (r === 'espera') { pare(); return; }
+      if (r) { pare(); this.usarComando(r); return; }
     }
     if (e.key === 'F11') { pare(); rpc('janela', { acao: 'tela_cheia' }).catch(() => {}); return; }
     if (!ctrl) return;

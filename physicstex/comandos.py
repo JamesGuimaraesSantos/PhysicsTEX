@@ -215,7 +215,9 @@ def padrao():
 RETIRADOS = {'p:mq:ket-puro', 'p:comum:parcial', 'p:comum:integral', 'p:comum:soma'}
 
 
-ATALHO = re.compile(r'^(Ctrl\+)?(Alt\+)?(Shift\+)?[A-Z0-9]$|^(Ctrl\+)?(Alt\+)?(Shift\+)?(F\d{1,2}|[\[\];\',./\\`=-])$')
+# um passo: modificadores + tecla; um atalho: até 3 passos separados por espaço ("Ctrl+E L": Ctrl+E e depois L)
+_PASSO = r'(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|F\d{1,2}|[\[\];\',./\\`=-])'
+ATALHO = re.compile(r'^%s( %s){0,2}$' % (_PASSO, _PASSO))
 
 
 def _limpar_cmd(c):

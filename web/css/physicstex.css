@@ -1685,3 +1685,4 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .busca-detalhe { color: var(--texto-3); font: 11.5px 'JetBrains Mono', monospace; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .busca-item kbd { font-size: 11px; }
 .busca-vazio { padding: 14px; color: var(--texto-3); font-size: 13px; }
+.at-limpar { font-size: 12px; }

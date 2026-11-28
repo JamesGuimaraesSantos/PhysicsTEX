@@ -54,23 +54,67 @@ function atalhosDoEditor() {
   return doEditor;
 }
 
+// Um atalho pode ter até 3 passos ("Ctrl+E L": Ctrl+E e depois L, segurando o Ctrl ou não). Nos passos seguintes, os
+// mesmos modificadores do primeiro não contam (Ctrl+E Ctrl+L é o mesmo que Ctrl+E L).
+export function passoSeguinte(e, primeiro) {
+  const c = combo(e);
+  if (!c) return null;
+  const mods = (primeiro.match(/^((?:Ctrl\+|Alt\+|Shift\+)*)/) || ['', ''])[1];
+  return mods && c.startsWith(mods) && c.length > mods.length ? c.slice(mods.length) : c;
+}
+
 // por que não dá (ou null): `comandos` = todos os comandos com atalho, `id` = o que está sendo editado
-export function conflito(c, comandos, id) {
-  if (!c) return 'Essa tecla não serve para atalho.';
-  if (!/^(Ctrl|Alt)\+/.test(c) && !/^F\d/.test(c) && !/\+F\d/.test(c)) return 'Use Ctrl ou Alt na combinação (sozinhas, as teclas escrevem no texto).';
+export function conflito(seq, comandos, id) {
+  if (!seq) return 'Essa tecla não serve para atalho.';
+  const c = seq.split(' ')[0];
+  if (!/^(Ctrl|Alt)\+/.test(c) && !/^F\d/.test(c) && !/\+F\d/.test(c)) return 'Comece com Ctrl ou Alt (sozinhas, as teclas escrevem no texto).';
   if (DO_SISTEMA[c]) return `${c} já é do sistema: ${DO_SISTEMA[c]}.`;
   if (DO_APP[c]) return `${c} já é do PhysicsTEX: ${DO_APP[c]}.`;
   if (atalhosDoEditor()[c]) return `${c} já é ${atalhosDoEditor()[c]}.`;
-  const outro = comandos.find((x) => x.atalho === c && x.id !== id);
-  if (outro) return `${c} já está no comando "${outro.rotulo}".`;
+  for (const x of comandos) {
+    if (!x.atalho || x.id === id) continue;
+    if (x.atalho === seq) return `${seq} já está no comando "${x.rotulo}".`;
+    // um é o começo do outro: depois do primeiro, o app não saberia se espera a próxima tecla ou já insere
+    if (x.atalho.startsWith(seq + ' ')) return `${seq} é o começo do atalho de "${x.rotulo}" (${x.atalho}).`;
+    if (seq.startsWith(x.atalho + ' ')) return `${x.atalho} já é o atalho de "${x.rotulo}": não pode ser o começo de outro.`;
+  }
   return null;
+}
+
+// No editor: acompanha a sequência em andamento. Devolve o comando a inserir, 'espera' (a tecla começou ou continuou
+// um atalho: não escrever nada) ou null (não é atalho).
+export class Sequencia {
+  constructor() { this.passos = []; this.ate = 0; }
+  tecla(e, comandos) {
+    if (['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(e.key)) return null;
+    const comAtalho = comandos.filter((x) => x.atalho);
+    if (this.passos.length && Date.now() < this.ate) {
+      const p = passoSeguinte(e, this.passos[0]);
+      const seq = [...this.passos, p].join(' ');
+      const exato = comAtalho.find((x) => x.atalho === seq);
+      if (exato) { this.passos = []; return exato; }
+      if (comAtalho.some((x) => x.atalho.startsWith(seq + ' '))) { this.passos.push(p); this.ate = Date.now() + 1500; return 'espera'; }
+      this.passos = [];
+      return 'espera';                        // a sequência não existe: a tecla é engolida (não escreve no meio do atalho)
+    }
+    this.passos = [];
+    if (!(e.ctrlKey || e.metaKey || e.altKey) && !/^F\d/.test(e.key)) return null;
+    const c = combo(e);
+    if (!c) return null;
+    const exato = comAtalho.find((x) => x.atalho === c);
+    if (exato) return exato;
+    if (comAtalho.some((x) => x.atalho.startsWith(c + ' '))) { this.passos = [c]; this.ate = Date.now() + 1500; return 'espera'; }
+    return null;
+  }
 }
 
 // a janelinha "aperte as teclas": devolve a combinação, '' (tirar o atalho) ou null (cancelou)
 export async function capturar(cmd, comandos) {
   let atual = cmd.atalho || null, valido = !!atual;
   const corpo = el(`<div class="at-cap"><p>Com o cursor num arquivo .tex, o atalho insere <b>${esc(cmd.rotulo)}</b> onde o cursor estiver.
-    Aperte a combinação (com Ctrl ou Alt):</p><div class="at-teclas" tabindex="0">${atual ? esc(atual) : '…'}</div><p class="at-msg"></p></div>`);
+    Aperte a combinação, começando com Ctrl ou Alt. Pode ser uma sequência de até 3 teclas: <b>Ctrl+E</b> e depois <b>L</b>
+    (segurando o Ctrl ou não).</p><div class="at-teclas" tabindex="0">${atual ? esc(atual) : '…'}</div><p class="at-msg"></p>
+    <button class="link at-limpar">Começar de novo</button></div>`);
   const caixa = $('.at-teclas', corpo), msg = $('.at-msg', corpo);
   const r = await modal({
     titulo: cmd.atalho ? 'Trocar o atalho' : 'Definir atalho', corpo, classe: 'at-modal',
@@ -80,17 +124,28 @@ export async function capturar(cmd, comandos) {
       const salvar = $('.modal-pe .primario', m);
       salvar.disabled = !valido;
       setTimeout(() => caixa.focus(), 30);
+      let passos = [], ultimo = 0;
+      const mostrar = () => {
+        atual = passos.join(' ');
+        const erro = conflito(atual, comandos, cmd.id);
+        valido = !erro;
+        caixa.textContent = atual || '…';
+        caixa.classList.toggle('erro', !!erro);
+        msg.textContent = erro || (passos.length < 3 ? 'Livre: pode salvar (ou aperte mais uma tecla para uma sequência).' : 'Livre: pode salvar.');
+        msg.classList.toggle('ok', !erro);
+        salvar.disabled = !valido;
+      };
+      $('.at-limpar', corpo).onclick = () => { passos = []; atual = null; valido = false; caixa.textContent = '…'; msg.textContent = ''; salvar.disabled = true; caixa.focus(); };
       caixa.addEventListener('keydown', (e) => {
         if (['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(e.key)) return;
         if (e.key === 'Escape' && !e.ctrlKey && !e.altKey) return;              // o Esc fecha a janela
         e.preventDefault(); e.stopPropagation();
-        const c = combo(e), erro = conflito(c, comandos, cmd.id);
-        atual = c; valido = !erro;
-        caixa.textContent = c || '?';
-        caixa.classList.toggle('erro', !!erro);
-        msg.textContent = erro || 'Livre: pode salvar.';
-        msg.classList.toggle('ok', !erro);
-        salvar.disabled = !valido;
+        // tecla nova depois de 2 s (ou já 3 passos): começa outra combinação
+        if (!passos.length || passos.length >= 3 || Date.now() - ultimo > 2000) passos = [combo(e)].filter(Boolean);
+        else { const p = passoSeguinte(e, passos[0]); if (p) passos.push(p); }
+        ultimo = Date.now();
+        if (!passos.length) { caixa.textContent = '?'; msg.textContent = 'Essa tecla não serve para atalho.'; salvar.disabled = true; return; }
+        mostrar();
       });
     },
   });
