@@ -545,7 +545,7 @@ class TesteNuvem(unittest.TestCase):
         self.assertEqual([x['nome'] for x in nuvem.rclone_listar('nuvemfalsa')], ['Meu Projeto'])
         (self.tmp / 'baixados').mkdir()
         caminho, d = nuvem.baixar({'tipo': 'rclone', 'remoto': 'nuvemfalsa', 'nome': 'Meu Projeto'}, self.tmp / 'baixados')
-        self.assertEqual(sorted(os.listdir(caminho)), ['main.pdf', 'main.tex'])
+        self.assertEqual(sorted(x for x in os.listdir(caminho) if not x.startswith('.')), ['main.pdf', 'main.tex'])   # + .physicstex (a ligação)
         self.assertTrue(d['confirmado'])
 
     def test_envio_automatico_agendado(self):
@@ -1177,6 +1177,21 @@ class TesteSincronizacaoSegura(unittest.TestCase):
         N.rclone_sincronizar(self.note, self.d)
         self.assertFalse((self.note / 'cap.tex').exists())
         self.assertTrue(list((self.tmp / 'dados' / 'physicstex' / 'recuperacao' / 'Proj').rglob('cap.tex')))
+
+    def test_pasta_movida_continua_ligada(self):
+        N = nuvem
+        self.escrever(self.pc, 'main.tex', 'A1\n')
+        dados = {}
+        n = N.Nuvem(lambda *a: None, lambda p: dados.get(str(p), {}), lambda p, mud: dados.setdefault(str(p), {}).update(mud))
+        n.gravar(self.pc, destinos=[self.d])
+        N.rclone_sincronizar(self.pc, self.d)
+        nova = self.tmp / 'outro lugar' / 'Projeto renomeado'
+        nova.parent.mkdir()
+        shutil.move(str(self.pc), str(nova))
+        self.assertEqual([N.nome_destino(d) for d in n.config(nova)['destinos']], [N.nome_destino(self.d)])   # veio da pasta
+        self.assertEqual(N.rclone_sincronizar(nova, self.d)['texto'], 'Tudo igual à nuvem.')                  # e a base também
+        n.gravar(nova, destinos=[])                    # tirar a nuvem é respeitado (não volta da pasta)
+        self.assertEqual(n.config(nova)['destinos'], [])
 
     def test_primeiro_envio_nao_apaga_o_que_ja_esta_la(self):
         N = nuvem

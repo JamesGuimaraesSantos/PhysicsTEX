@@ -231,6 +231,7 @@ def _mensagem(arquivos):
 def git_enviar(pasta):
     """add + commit + push. Devolve {'arquivos': n, 'texto': …} ou levanta RuntimeError com a explicação."""
     pasta = str(pasta)
+    git_excluir_local(pasta)
     arquivos = git_lista(pasta)
     if arquivos:
         _rodar(['git', 'add', '-A'], pasta, 120)
@@ -296,8 +297,22 @@ def git_trazer(pasta):
         len(mudados), '' if len(mudados) == 1 else 's', '' if len(mudados) == 1 else 's')}
 
 
+def git_excluir_local(pasta):
+    """.physicstex (revisão, leitura e a ligação com a nuvem, deste computador) nunca vai para o GitHub, mesmo num projeto
+    com .gitignore próprio: entra no exclude local do git (que não é enviado)."""
+    arq = Path(pasta) / '.git' / 'info' / 'exclude'
+    try:
+        texto = arq.read_text(encoding='utf-8') if arq.exists() else ''
+        if '.physicstex/' not in texto.split():
+            arq.parent.mkdir(parents=True, exist_ok=True)
+            arq.write_text(texto + ('' if texto.endswith('\n') or not texto else '\n') + '.physicstex/\n', encoding='utf-8')
+    except OSError:
+        pass
+
+
 def _git_guardar_daqui(pasta):
     """As mudanças ainda não registradas daqui viram uma versão (o histórico do git guarda tudo: nada se perde)."""
+    git_excluir_local(pasta)
     if git_lista(pasta):
         _rodar(['git', 'add', '-A'], pasta, 120)
         _rodar(['git', 'commit', '-q', '-m', 'Mudanças deste computador (PhysicsTEX)'], pasta, 120)
@@ -466,29 +481,53 @@ def _iguais(pasta, dest, candidatos):
     return {l[2:] for l in out.splitlines() if l.startswith('= ')}
 
 
-def _arq_base(pasta):
+# A ligação com a nuvem também fica DENTRO da pasta do projeto (.physicstex/nuvem.json: os destinos e a base de cada
+# um): mover ou renomear a pasta não desliga a nuvem. A .physicstex nunca vai para a nuvem (é deste computador).
+def _arq_ligacao(pasta):
+    return Path(pasta) / '.physicstex' / 'nuvem.json'
+
+
+def ler_ligacao(pasta):
+    try:
+        d = json.loads(_arq_ligacao(pasta).read_text(encoding='utf-8'))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def gravar_ligacao(pasta, **mud):
+    arq = _arq_ligacao(pasta)
+    d = ler_ligacao(pasta)
+    d.update(mud)
+    try:
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        tmp = arq.with_suffix('.tmp')
+        tmp.write_text(json.dumps(d), encoding='utf-8')
+        os.replace(tmp, arq)
+    except OSError:
+        pass
+
+
+def _arq_base_antigo(pasta):
     from . import locais
     return locais.pasta_config() / 'nuvem-base' / (locais.chave(str(pasta)) + '.json')
 
 
 def ler_base(pasta, dest):
-    try:
-        return json.loads(_arq_base(pasta).read_text(encoding='utf-8')).get(nome_destino(dest))
+    nome = nome_destino(dest)
+    bases = ler_ligacao(pasta).get('bases') or {}
+    if nome in bases:
+        return bases[nome]
+    try:                                    # da versão de antes, guardada fora da pasta
+        return json.loads(_arq_base_antigo(pasta).read_text(encoding='utf-8')).get(nome)
     except (OSError, ValueError):
         return None
 
 
 def gravar_base(pasta, dest, base):
-    arq = _arq_base(pasta)
-    try:
-        todas = json.loads(arq.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        todas = {}
-    todas[nome_destino(dest)] = base
-    arq.parent.mkdir(parents=True, exist_ok=True)
-    tmp = arq.with_suffix('.tmp')
-    tmp.write_text(json.dumps(todas), encoding='utf-8')
-    os.replace(tmp, arq)
+    bases = dict(ler_ligacao(pasta).get('bases') or {})
+    bases[nome_destino(dest)] = base
+    gravar_ligacao(pasta, bases=bases)
 
 
 def _carimbo():
@@ -1215,6 +1254,9 @@ class Nuvem:
     def config(self, projeto):
         c = self.ler(projeto)
         destinos = [x for x in (destino_limpo(d) for d in c.get('destinos') or []) if x]
+        if not destinos and not c.get('destinos_vistos'):
+            # a pasta foi movida ou renomeada (as configurações do app são por caminho): a ligação vem de dentro dela
+            destinos = [x for x in (destino_limpo(d) for d in ler_ligacao(projeto).get('destinos') or []) if x]
         return {'destinos': destinos, 'auto': c.get('auto', True) is not False, 'historico': (c.get('historico') or [])[-HISTORICO:],
                 'ultimo': c.get('ultimo') or {}, 'conflitos': c.get('conflitos') or {}}
 
@@ -1239,7 +1281,10 @@ class Nuvem:
     def gravar(self, projeto, **mud):
         c = self.config(projeto)
         c.update(mud)
+        c['destinos_vistos'] = True        # a partir daqui, "nenhum destino" é escolha da pessoa (não volta da pasta)
         self._gravar(projeto, {'nuvem': c})
+        if 'destinos' in mud and (mud['destinos'] or _arq_ligacao(projeto).exists()):
+            gravar_ligacao(projeto, destinos=mud['destinos'])
         return c
 
     def _registrar(self, projeto, entrada):
