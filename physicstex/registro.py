@@ -33,6 +33,7 @@ DICAS = [
     (r'Undefined control sequence', 'Comando não definido: confira a grafia ou se falta carregar o pacote dele.'),
     (r'Missing \$ inserted', 'Faltou um $: há um comando de matemática fora do modo matemático (ou um $ sobrando).'),
     (r'LaTeX Error: Environment (\S+) undefined', 'O ambiente {0} não existe: confira o nome ou o pacote que o define.'),
+    (r'File `([^\']+\.(?:sty|cls))\' not found', 'O pacote {0} não está instalado neste computador (ou o nome está errado).'),
     (r'LaTeX Error: File `([^\']+)\' not found', 'Arquivo {0} não encontrado: confira o nome e a pasta.'),
     (r'File `([^\']+)\' not found', 'Arquivo {0} não encontrado: confira o nome e a pasta.'),
     (r"I can't find file `([^']+)'", 'Arquivo {0} não encontrado: confira o caminho do \\input/\\include.'),

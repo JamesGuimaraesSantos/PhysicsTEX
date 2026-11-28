@@ -82,7 +82,8 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: a senh
 | Para | Pacotes |
 |---|---|
 | A janela | Python 3, PyGObject, GTK 4, WebKitGTK 6.0 |
-| Compilar | TeX Live com `latexmk` e `synctex` |
+| Compilar | TeX Live com `latexmk`, `synctex` e `biblatex` (no Arch: `texlive-basic`, `texlive-latex`, `texlive-latexextra`, `texlive-bibtexextra`…; o instalador escolhe os pacotes da sua distribuição) |
+| Fontes extras dos modelos (opcional, download de ~1,8 GB) | `texlive-fontsextra` (Arch) ou `texlive-fonts-extra` (Debian/Ubuntu): Times, Palatino, Garamond, Libertinus, Fira… Só a fonte padrão (Latin Modern) vem com o TeX básico; ao escolher outra na janela de novo projeto, o app oferece instalar |
 | Capas dos projetos e prévias dos modelos (opcional) | `pdftoppm` (poppler) |
 | Salvar a revisão com as marcas (opcional) | `qpdf` |
 | Agentes de IA no editor (opcionais) | Claude Code instalado e logado (`curl -fsSL https://claude.ai/install.sh \| bash`; o painel abre um terminal para instalar e entrar) |

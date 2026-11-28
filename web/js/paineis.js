@@ -262,6 +262,27 @@ export function desenharProblemas(app) {
   saida.onclick = () => app.abrirRegistro();
   chips.append(saida);
   corpo.append(chips);
+  // falta um pacote do TeX que o app sabe instalar (ex.: libertinus.sty → fontes extras): instala ali mesmo e compila
+  const faltas = [...new Map(todos.filter((p) => p.instalar).map((p) => [p.instalar.id, p.instalar])).values()];
+  if (faltas.length && app.projeto && !app.projeto.somenteLeitura) {
+    const caixa = el(`<div class="prob-instalar"><p>A compilação precisa de um pacote do TeX que não está instalado:</p>
+      ${faltas.map((f) => `<p class="np-item">${esc(f.descricao)} <span class="np-pacotes">(${esc(f.pacotes.join(', '))})</span></p>`).join('')}
+      <button class="botao primario">${icone('baixar')}Instalar e compilar de novo</button><div class="terminal oculto"></div></div>`);
+    const bt = $('button', caixa), term = $('.terminal', caixa);
+    bt.title = 'O sistema pede a senha';
+    bt.onclick = async () => {
+      bt.disabled = true;
+      term.classList.remove('oculto');
+      app._ouvinteInstalacao = (ev) => {
+        term.textContent += ev.texto + (ev.texto.endsWith('\n') ? '' : '\n');
+        term.scrollTop = term.scrollHeight;
+        if (ev.estado === 'ok') { app._ouvinteInstalacao = null; avisar('Instalado. Compilando de novo…', 'ok', { tempo: 3000 }); app.compilar(); }
+        if (ev.estado === 'erro') { app._ouvinteInstalacao = null; bt.disabled = false; }
+      };
+      await rpc('instalar', { ids: faltas.map((f) => f.id) });
+    };
+    corpo.append(caixa);
+  }
   // os erros (ou, sem erros, os avisos) vão para o agente de IA, com o arquivo, a linha, o trecho e a dica de cada um;
   // embaixo, a troca de agente
   const qual = n.erro ? 'erro' : n.aviso ? 'aviso' : null;

@@ -12,24 +12,24 @@ from pathlib import Path
 # id: (nome, estilo, pacotes, dependência opcional que precisa estar instalada)
 FONTES = [
     ('latin-modern', 'Latin Modern (padrão do LaTeX)', 'serifa', r'\usepackage{lmodern}', None),
-    ('libertinus', 'Libertinus', 'serifa', '\\usepackage{libertinus}\n\\usepackage{libertinust1math}', None),
+    ('libertinus', 'Libertinus', 'serifa', '\\usepackage{libertinus}\n\\usepackage{libertinust1math}', 'fontes'),
     ('times', 'Times (newtx)', 'serifa', '\\usepackage{newtxtext}\n\\usepackage{newtxmath}', 'fontes'),
     ('palatino', 'Palatino (newpx)', 'serifa', '\\usepackage{newpxtext}\n\\usepackage{newpxmath}', 'fontes'),
     ('charter', 'Charter', 'serifa', '\\usepackage{XCharter}\n\\usepackage[xcharter]{newtxmath}', 'fontes'),
-    ('utopia', 'Utopia (Fourier)', 'serifa', r'\usepackage{fourier}', None),
-    ('kpfonts', 'Kp Fonts', 'serifa', r'\usepackage{kpfonts}', None),
-    ('stix', 'STIX Two', 'serifa', r'\usepackage{stix2}', None),
+    ('utopia', 'Utopia (Fourier)', 'serifa', r'\usepackage{fourier}', 'fontes'),
+    ('kpfonts', 'Kp Fonts', 'serifa', r'\usepackage{kpfonts}', 'fontes'),
+    ('stix', 'STIX Two', 'serifa', r'\usepackage{stix2}', 'fontes'),
     ('garamond', 'EB Garamond', 'serifa', '\\usepackage{ebgaramond}\n\\usepackage[ebgaramond,vvarbb]{newtxmath}', 'fontes'),
     ('cochineal', 'Cochineal', 'serifa', '\\usepackage{cochineal}\n\\usepackage[cochineal,vvarbb]{newtxmath}', 'fontes'),
     ('libertine', 'Linux Libertine', 'serifa', '\\usepackage{libertine}\n\\usepackage[libertine]{newtxmath}', 'fontes'),
     ('noto', 'Noto Serif', 'serifa', r'\usepackage{notomath}', 'fontes'),
     ('erewhon', 'Erewhon', 'serifa', '\\usepackage{erewhon}\n\\usepackage[utopia,vvarbb]{newtxmath}', 'fontes'),
     ('baskerville', 'Baskervaldx', 'serifa', '\\usepackage{Baskervaldx}\n\\usepackage[baskervaldx,vvarbb]{newtxmath}', 'fontes'),
-    ('schoolbook', 'New Century Schoolbook', 'serifa', r'\usepackage{fouriernc}', None),
+    ('schoolbook', 'New Century Schoolbook', 'serifa', r'\usepackage{fouriernc}', 'fontes'),
     ('sourceserif', 'Source Serif', 'serifa', '\\usepackage{sourceserifpro}\n\\usepackage{newtxmath}', 'fontes'),
-    ('iwona', 'Iwona', 'sem serifa', r'\usepackage[math]{iwona}', None),
-    ('kurier', 'Kurier', 'sem serifa', r'\usepackage[math]{kurier}', None),
-    ('cmbright', 'Computer Modern Bright', 'sem serifa', r'\usepackage{cmbright}', None),
+    ('iwona', 'Iwona', 'sem serifa', r'\usepackage[math]{iwona}', 'fontes'),
+    ('kurier', 'Kurier', 'sem serifa', r'\usepackage[math]{kurier}', 'fontes'),
+    ('cmbright', 'Computer Modern Bright', 'sem serifa', r'\usepackage{cmbright}', 'fontes'),
     ('fira', 'Fira Sans', 'sem serifa', '\\usepackage[sfdefault]{FiraSans}\n\\usepackage{newtxsf}', 'fontes'),
 ]
 FONTE = {f[0]: f for f in FONTES}
@@ -103,7 +103,7 @@ TEOREMAS = r"""\theoremstyle{definition}
 \newtheorem*{observacao}{Observação}
 """
 
-# --------------------------------------------------------------------------- notas de estudo (como os projetos dele)
+# --------------------------------------------------------------------------- notas de estudo
 NOTAS = {
     'main.tex': r"""\documentclass[12pt, a4paper]{report}
 
@@ -589,7 +589,7 @@ VAZIO = {
 
 # id: (nome, descrição, arquivos)
 MODELOS = {
-    'notas': ('Notas de estudo', 'Capítulos, bibliografia e pastas organizadas (como seus projetos atuais).', NOTAS),
+    'notas': ('Notas de estudo', 'Capítulos, bibliografia e pastas organizadas.', NOTAS),
     'artigo': ('Artigo', 'Article com seções em arquivos separados e BibTeX.', ARTIGO),
     'duas-colunas': ('Artigo em duas colunas', 'Formato de revista, com resumo em uma coluna e afiliações.', DUAS_COLUNAS),
     'dissertacao': ('Dissertação ou tese', 'Capa, resumo, abstract, agradecimentos, capítulos, apêndices e referências.', DISSERTACAO),

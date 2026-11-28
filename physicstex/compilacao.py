@@ -206,6 +206,14 @@ class Compilador:
             problemas += registro.ler_blg(blg.read_text(encoding='utf-8', errors='replace'), raiz.parent,
                                           lambda k: achar(projeto, r'\\\w*cite\w*\*?(?:\[[^\]]*\])*\{[^}]*\b' + re.escape(k) + r'\b', ('.tex',)),
                                           lambda k: achar(projeto, r'@\w+\s*\{\s*' + re.escape(k) + r'\s*,', ('.bib',)))
+        # arquivo do TeX que falta e que um item das dependências traz (ex.: libertinus.sty): o painel oferece instalar
+        from . import dependencias
+        for p in problemas:
+            m = re.search(r"File `([^']+)' not found", p.get('mensagem') or '')
+            sugestao = m and dependencias.instalar_sugerido(m.group(1))
+            if sugestao:
+                p['instalar'] = sugestao
+                p['dica'] = 'O arquivo %s vem de um pacote do TeX que não está instalado: use o botão Instalar no topo.' % m.group(1)
         erros = [p for p in problemas if p['tipo'] == 'erro']
         if erros:
             # Com erro, o latexmk para na primeira passagem: referências e citações

@@ -15,12 +15,16 @@ ITENS = [
     ('latexmk', 'latexmk — organiza as passagens da compilação', True, ('prog', 'latexmk')),
     ('pdflatex', 'pdfLaTeX e os pacotes LaTeX mais usados', True, ('prog', 'pdflatex')),
     ('synctex', 'SyncTeX — liga o PDF ao código', True, ('prog', 'synctex')),
+    ('biblatex', 'biblatex — a bibliografia dos modelos (Notas de estudo, Dissertação)', True, ('tex', 'biblatex.sty')),
     ('portugues', 'Hifenização e babel em português', False, ('tex', 'portuges.ldf')),
-    ('xelatex', 'XeLaTeX (fontes do sistema)', False, ('prog', 'xelatex')),
-    ('lualatex', 'LuaLaTeX', False, ('prog', 'lualatex')),
+    # o programa xelatex vem com o TeX básico; o que faz ele compilar é o formato (no Arch, o texlive-xetex)
+    ('xelatex', 'XeLaTeX (fontes do sistema)', False, ('fmt', 'xetex:xelatex')),
+    ('lualatex', 'LuaLaTeX', False, ('fmt', 'luahbtex:lualatex')),
     ('biber', 'Biber (biblatex com backend=biber)', False, ('prog', 'biber')),
     ('pdftoppm', 'Miniaturas dos projetos e prévias dos modelos (poppler)', False, ('prog', 'pdftoppm')),
-    ('fontes', 'Fontes científicas extras (Times, Palatino, Garamond… via newtx)', False, ('tex', 'binhex.tex')),
+    # todas as fontes da janela de novo projeto, menos a Latin Modern (no Arch, o texlive-fontsextra: ~1,8 GB)
+    ('fontes', 'Fontes extras do TeX: Libertinus, Times, Palatino, Garamond, Fira… (download grande, ~1,8 GB)', False,
+     ('tex', 'newtxtext.sty,libertinus.sty,binhex.tex')),
     ('qpdf', 'qpdf — salvar a revisão do PDF com as anotações', False, ('prog', 'qpdf')),
     ('corretor', 'Corretor ortográfico (dicionários de português e inglês)', False, ('dic', 'pt_BR,en_US')),
     ('git', 'git — guardar os projetos no GitHub', False, ('prog', 'git')),
@@ -33,24 +37,24 @@ PACOTES = {
     'pacman': {
         'latexmk': ['texlive-binextra'], 'pdflatex': ['texlive-basic', 'texlive-latex', 'texlive-latexrecommended',
                                                       'texlive-latexextra', 'texlive-fontsrecommended', 'texlive-mathscience'],
-        'synctex': ['texlive-bin'], 'portugues': ['texlive-langportuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler'], 'fontes': ['texlive-plaingeneric'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['github-cli'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['aspell', 'aspell-pt', 'aspell-en', 'enchant'],
+        'synctex': ['texlive-bin'], 'biblatex': ['texlive-bibtexextra'], 'portugues': ['texlive-langportuguese'], 'xelatex': ['texlive-xetex'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler'], 'fontes': ['texlive-fontsextra', 'texlive-plaingeneric'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['github-cli'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['aspell', 'aspell-pt', 'aspell-en', 'enchant'],
     },
     'apt': {
         'latexmk': ['latexmk'], 'pdflatex': ['texlive-latex-base', 'texlive-latex-recommended', 'texlive-latex-extra',
                                              'texlive-fonts-recommended', 'texlive-science'],
-        'synctex': ['texlive-binaries'], 'portugues': ['texlive-lang-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-plain-generic'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['hunspell-pt-br', 'hunspell-en-us', 'libenchant-2-2'],
+        'synctex': ['texlive-binaries'], 'biblatex': ['texlive-bibtex-extra'], 'portugues': ['texlive-lang-portuguese'], 'xelatex': ['texlive-xetex'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-fonts-extra', 'texlive-plain-generic'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['hunspell-pt-br', 'hunspell-en-us', 'libenchant-2-2'],
     },
     'dnf': {
-        'latexmk': ['latexmk'], 'pdflatex': ['texlive-scheme-medium'], 'synctex': ['texlive-synctex'],
+        'latexmk': ['latexmk'], 'pdflatex': ['texlive-scheme-medium'], 'synctex': ['texlive-synctex'], 'biblatex': ['texlive-biblatex'],
         'portugues': ['texlive-babel-portuges', 'texlive-hyphen-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['hunspell-pt', 'hunspell-en-US', 'enchant2'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-utils'], 'fontes': ['texlive-collection-fontsextra', 'texlive-binhex'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['hunspell-pt', 'hunspell-en-US', 'enchant2'],
     },
     'zypper': {
-        'latexmk': ['texlive-latexmk'], 'pdflatex': ['texlive-scheme-medium'], 'synctex': ['texlive-synctex'],
+        'latexmk': ['texlive-latexmk'], 'pdflatex': ['texlive-scheme-medium'], 'synctex': ['texlive-synctex'], 'biblatex': ['texlive-biblatex'],
         'portugues': ['texlive-babel-portuges', 'texlive-hyphen-portuguese'], 'xelatex': ['texlive-xetex'],
-        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-tools'], 'fontes': ['texlive-binhex'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['myspell-pt_BR', 'myspell-en_US', 'libenchant-2-2'],
+        'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-tools'], 'fontes': ['texlive-collection-fontsextra', 'texlive-binhex'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['myspell-pt_BR', 'myspell-en_US', 'libenchant-2-2'],
     },
 }
 
@@ -60,6 +64,34 @@ COMANDOS = {
     'dnf': ['dnf', 'install', '-y'],
     'zypper': ['zypper', '--non-interactive', 'install'],
 }
+
+
+def item_do_arquivo(nome):
+    """O item que traz um arquivo do TeX que faltou na compilação (ex.: libertinus.sty → 'fontes'), ou None.
+    Conhece os arquivos que cada item confere e os pacotes de todas as fontes da janela de novo projeto."""
+    import re
+    from . import modelos
+    nome = str(nome or '').strip()
+    for ident, _d, _o, (tipo, alvo) in ITENS:
+        if tipo == 'tex' and nome in [n.strip() for n in alvo.split(',')]:
+            return ident
+    for f in modelos.FONTES:
+        if f[4]:
+            for grupo in re.findall(r'\\usepackage(?:\[[^\]]*\])?\{([^}]*)\}', f[3]):
+                if nome in [p.strip() + '.sty' for p in grupo.split(',')]:
+                    return f[4]
+    return None
+
+
+def instalar_sugerido(nome):
+    """{'id', 'descricao', 'pacotes'} do item que traz `nome`, se ele ainda não estiver instalado."""
+    ident = item_do_arquivo(nome)
+    if not ident:
+        return None
+    _i, descricao, _o, (tipo, alvo) = next(x for x in ITENS if x[0] == ident)
+    if _tem(tipo, alvo):
+        return None
+    return {'id': ident, 'descricao': descricao, 'pacotes': PACOTES.get(gerenciador(), {}).get(ident, [])}
 
 
 def gerenciador():
@@ -87,9 +119,17 @@ def _tem(tipo, alvo):
         return _tem_dicionarios(alvo.split(','))
     if not shutil.which('kpsewhich'):
         return False
+    if tipo == 'fmt':                       # formato de um motor: 'xetex:xelatex' → xelatex.fmt do xetex
+        motor, nome = alvo.split(':')
+        try:
+            r = subprocess.run(['kpsewhich', '-engine=' + motor, nome + '.fmt'], capture_output=True, text=True, timeout=10)
+            return bool(r.stdout.strip())
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+    nomes = [n.strip() for n in alvo.split(',') if n.strip()]          # vários arquivos: todos precisam existir
     try:
-        r = subprocess.run(['kpsewhich', alvo], capture_output=True, text=True, timeout=10)
-        return bool(r.stdout.strip())
+        r = subprocess.run(['kpsewhich'] + nomes, capture_output=True, text=True, timeout=10)
+        return len([l for l in r.stdout.splitlines() if l.strip()]) == len(nomes)
     except (OSError, subprocess.TimeoutExpired):
         return False
 
@@ -114,7 +154,8 @@ def verificar():
         else:
             ok = _tem(tipo, alvo)
         itens.append({'id': ident, 'descricao': descricao, 'obrigatorio': obrigatorio, 'ok': ok,
-                      'pacotes': PACOTES.get(pm, {}).get(ident, [])})
+                      'pacotes': PACOTES.get(pm, {}).get(ident, []),
+                      'arquivos': [n.strip() for n in alvo.split(',')] if tipo == 'tex' else []})
     faltando = [i for i in itens if not i['ok']]
     return {
         'itens': itens, 'gerenciador': pm, 'distribuicao': distribuicao(),

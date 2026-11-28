@@ -1552,3 +1552,10 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .nv-destino { align-items: center; }
 .nt-erro { display: flex; gap: 8px; margin: 0; font-size: 12px; line-height: 1.45; color: var(--erro); user-select: text; -webkit-user-select: text; }
 .nt-erro .ic { width: 15px; height: 15px; flex: none; margin-top: 1px; }
+.np-item { color: var(--texto); font-weight: 600; }
+.np-pacotes { font: 400 11.5px 'JetBrains Mono', monospace; color: var(--texto-3); }
+.np-paginas .vazio-vista code { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+.prob-instalar { margin: 0 10px 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--aviso) 45%, var(--borda-2)); background: color-mix(in srgb, var(--aviso) 8%, transparent); font-size: 12.5px; line-height: 1.5; }
+.prob-instalar p { margin: 0 0 6px; }
+.prob-instalar .botao { margin-top: 4px; height: 32px; }
+.prob-instalar .terminal { margin-top: 8px; max-height: 160px; }

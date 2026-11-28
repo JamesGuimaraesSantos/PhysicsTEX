@@ -285,12 +285,43 @@ def _json_qpdf(*args):
     return json.loads(r.stdout)
 
 
+# Letras gregas e símbolos de matemática digitados no texto (ψ, ℏ, ∂, →, ≤…) viram fórmulas: as fontes de matemática
+# vêm com qualquer TeX, e o grego em texto precisaria do texlive-langgreek (sem ele, a página final inteira falhava).
+# (φ U+03C6 é a forma curvada, \varphi; ϕ U+03D5 é \phi. O mesmo com ε/\varepsilon e ϵ/\epsilon.)
+_GREGO = 'alpha beta gamma delta varepsilon zeta eta theta iota kappa lambda mu nu xi o pi rho varsigma sigma tau upsilon varphi chi psi omega'.split()
+UNICODE_MAT = {chr(0x3B1 + i): '\\' + n for i, n in enumerate(_GREGO) if n != 'o'}
+UNICODE_MAT.update({'ο': 'o', 'ϑ': r'\vartheta', 'ϕ': r'\phi', 'ϵ': r'\epsilon', 'ϖ': r'\varpi', 'ϱ': r'\varrho'})
+UNICODE_MAT.update({'Γ': r'\Gamma', 'Δ': r'\Delta', 'Θ': r'\Theta', 'Λ': r'\Lambda', 'Ξ': r'\Xi', 'Π': r'\Pi', 'Σ': r'\Sigma',
+                    'Υ': r'\Upsilon', 'Φ': r'\Phi', 'Ψ': r'\Psi', 'Ω': r'\Omega', 'Α': 'A', 'Β': 'B', 'Ε': 'E', 'Ζ': 'Z',
+                    'Η': 'H', 'Ι': 'I', 'Κ': 'K', 'Μ': 'M', 'Ν': 'N', 'Ο': 'O', 'Ρ': 'P', 'Τ': 'T', 'Χ': 'X'})
+UNICODE_MAT.update({'ℏ': r'\hbar', '∂': r'\partial', '∇': r'\nabla', '→': r'\to', '←': r'\leftarrow', '↔': r'\leftrightarrow',
+                    '⇒': r'\Rightarrow', '⇔': r'\Leftrightarrow', '≤': r'\le', '≥': r'\ge', '≠': r'\neq', '≈': r'\approx',
+                    '≡': r'\equiv', '∝': r'\propto', '∼': r'\sim', '∞': r'\infty', '±': r'\pm', '∓': r'\mp', '×': r'\times',
+                    '÷': r'\div', '·': r'\cdot', '√': r'\surd', '∫': r'\int', '∮': r'\oint', '∑': r'\sum', '∏': r'\prod',
+                    '⟨': r'\langle', '⟩': r'\rangle', '∈': r'\in', '∉': r'\notin', '⊂': r'\subset', '⊆': r'\subseteq',
+                    '∪': r'\cup', '∩': r'\cap', '∀': r'\forall', '∃': r'\exists', '∅': r'\emptyset', '†': r'\dagger',
+                    '⊗': r'\otimes', '⊕': r'\oplus', '∘': r'\circ', '′': "'", '″': "''", '⊥': r'\perp', '∥': r'\parallel',
+                    '¬': r'\neg', '∧': r'\wedge', '∨': r'\vee', '∠': r'\angle', '½': r'\tfrac12', '²': '^2', '³': '^3', '¹': '^1',
+                    'ℓ': r'\ell', 'ℝ': r'\mathbb{R}', 'ℂ': r'\mathbb{C}', 'ℕ': r'\mathbb{N}', 'ℤ': r'\mathbb{Z}', '∆': r'\Delta'})
+# o que o utf8 + T1 do LaTeX já sabe escrever em texto: latim (com acentos), aspas, travessões, reticências…
+_TEXTO_OK = set(chr(c) for c in range(0x20, 0x17F)) | set('–—‘’‚“”„†‡•…‰‹›€™\n\t\x01')    # \x01: o marcador das fórmulas das respostas
+
+
 def _latex_esc(t):
     t = t.replace('\\', '\x00')
     for a, b in (('{', r'\{'), ('}', r'\}'), ('$', r'\$'), ('&', r'\&'), ('#', r'\#'), ('%', r'\%'), ('_', r'\_'),
                  ('^', r'\^{}'), ('~', r'\~{}')):
         t = t.replace(a, b)
-    return t.replace('\x00', r'\textbackslash{}')
+    t = t.replace('\x00', r'\textbackslash{}')
+    saida = []
+    for ch in t:
+        if ch in UNICODE_MAT:
+            saida.append(r'\ensuremath{%s}' % UNICODE_MAT[ch])
+        elif ch in _TEXTO_OK:
+            saida.append(ch)
+        else:
+            saida.append('?')                 # um caractere que o LaTeX não sabe escrever não derruba a página
+    return ''.join(saida)
 
 
 # Respostas dos agentes (modo leitura) na página final: as fórmulas $…$ entram como fórmulas de verdade e o markdown
@@ -415,7 +446,7 @@ def _tex_resumo(corpo, grego, matematica, largura, altura, margem, nome_pdf, lei
     else:
         intro = ('Lista de tudo o que foi marcado em \\emph{%s}, página por página. As notas também estão no PDF como '
                  'post-its (clique para ler); esta página repete o conteúdo delas para quem lê só o texto.') % _latex_esc(nome_pdf)
-    pacotes = '\\usepackage{amsmath,amssymb}\n\\IfFileExists{physics.sty}{\\usepackage{physics}}{}\n' if matematica else ''
+    pacotes = '\\usepackage{amsmath,amssymb}\n' + ('\\IfFileExists{physics.sty}{\\usepackage{physics}}{}\n' if matematica else '')
     return r'''\documentclass{article}
 \input{glyphtounicode}\pdfgentounicode=1
 \usepackage[%(enc)s]{fontenc}

@@ -598,28 +598,38 @@ export async function novoProjeto(app) {
   </div>`);
   const paginas = $('.np-paginas', corpo);
   const fonteSel = $('#np-fonte', corpo);
-  // fonte que precisa de um pacote ainda não instalado: instala ali mesmo, no painel da prévia (sem fechar o formulário)
-  const garantirFonte = async () => {
-    const f = fontes.find((x) => x.id === fonteSel.value);
-    if (!f || f.disponivel) return true;
-    const d = await rpc('dependencias', { novamente: true });
-    if (d.itens.find((i) => i.id === f.requer)?.ok) { f.disponivel = true; return true; }
+  // falta um pacote do TeX: instala ali mesmo, no painel da prévia (sem fechar o formulário), e refaz a prévia
+  const oferecerInstalacao = (item, explicacao, depois) => {
     chavePrevia = null;
-    const caixa = el(`<div class="vazio-vista"><p>A fonte <b>${esc(f.nome)}</b> precisa de um pacote do TeX que não está instalado.</p>
+    const pacotes = item.pacotes?.length ? ` <span class="np-pacotes">(${esc(item.pacotes.join(', '))})</span>` : '';
+    const caixa = el(`<div class="vazio-vista"><p>${explicacao}</p><p class="np-item">${esc(item.descricao)}${pacotes}</p>
       <button class="botao primario">${icone('baixar')}Instalar (o sistema pede a senha)</button><div class="terminal oculto"></div></div>`);
     paginas.innerHTML = '';
     paginas.append(caixa);
     const term = $('.terminal', caixa);
     $('button', caixa).onclick = async () => {
       term.classList.remove('oculto');
+      $('button', caixa).disabled = true;
       app._ouvinteInstalacao = (ev) => {
         term.textContent += ev.texto + (ev.texto.endsWith('\n') ? '' : '\n');
         term.scrollTop = term.scrollHeight;
-        if (ev.estado === 'ok') { f.disponivel = true; app._ouvinteInstalacao = null; verPrevia(); }
-        if (ev.estado === 'erro') app._ouvinteInstalacao = null;
+        if (ev.estado === 'ok') { app._ouvinteInstalacao = null; depois(); }
+        if (ev.estado === 'erro') { app._ouvinteInstalacao = null; $('button', caixa).disabled = false; }
       };
-      await rpc('instalar', { ids: [f.requer] });
+      await rpc('instalar', { ids: [item.id] });
     };
+  };
+  // fonte que precisa de um pacote ainda não instalado
+  const garantirFonte = async () => {
+    const f = fontes.find((x) => x.id === fonteSel.value);
+    if (!f || f.disponivel) return true;
+    const d = await rpc('dependencias', { novamente: true });
+    const item = d.itens.find((i) => i.id === f.requer);
+    if (!item || item.ok) { f.disponivel = true; return true; }
+    oferecerInstalacao(item, `A fonte <b>${esc(f.nome)}</b> precisa de um pacote do TeX que não está instalado.`, () => {
+      for (const x of fontes) if (x.requer === f.requer) x.disponivel = true;
+      verPrevia();
+    });
     return false;
   };
   const verPrevia = async () => {
@@ -632,7 +642,18 @@ export async function novoProjeto(app) {
       paginas.innerHTML = '';
       for (let i = 1; i <= r.paginas; i++) paginas.append(el(`<img alt="Página ${i}" src="previa?k=${encodeURIComponent(r.chave)}&p=${i}">`));
     } catch (e) {
-      if (n === pedidoPrevia) paginas.innerHTML = `<div class="vazio-vista">${esc(e.message)}</div>`;
+      if (n !== pedidoPrevia) return;
+      // falta um arquivo do TeX que um item das dependências traz (ex.: biblatex.sty): oferece instalar ali mesmo
+      const falta = /File `([^']+)' not found/.exec(e.message || '');
+      if (falta) {
+        const d = await rpc('dependencias', { novamente: true }).catch(() => null);
+        const item = d?.itens.find((i) => !i.ok && (i.arquivos || []).includes(falta[1]));
+        if (item && n === pedidoPrevia) {
+          oferecerInstalacao(item, `O modelo usa <code>${esc(falta[1])}</code>, de um pacote do TeX que não está instalado.`, () => verPrevia());
+          return;
+        }
+      }
+      paginas.innerHTML = `<div class="vazio-vista">${esc(e.message)}${falta ? '<br><br>Veja Configurações → Dependências.' : ''}</div>`;
     }
   };
   const atualizarPrevia = () => { if (chavePrevia !== null) verPrevia(); };

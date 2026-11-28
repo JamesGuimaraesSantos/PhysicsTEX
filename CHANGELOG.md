@@ -1,5 +1,15 @@
 # Mudanças
 
+## Depois da 3.5 (ainda sem número de versão)
+
+Achados na primeira instalação limpa, seguindo o README:
+
+- **O instalador deixava o TeX incompleto:** faltava o `biblatex` (os modelos Notas de estudo e Dissertação não compilavam) e o verificador dizia que estava tudo instalado. Agora o `biblatex` é obrigatório, e o XeLaTeX e o LuaLaTeX são conferidos pelo formato do motor (o programa vem com o TeX básico, mas sem o formato não compila).
+- **Fontes:** 20 das 21 fontes da janela de novo projeto (e a Libertinus, que muitos projetos usam) ficam no `texlive-fontsextra` (~1,8 GB). Elas aparecem com "(instalar)" e o app instala ao escolher; antes, a prévia só dava erro.
+- **Arquivo do TeX que falta:** na prévia de um modelo e no painel Problemas, um "File `x.sty' not found" de um pacote conhecido vira um botão "Instalar" (que compila de novo no fim).
+- **Página final da revisão e da leitura:** letras gregas e símbolos digitados nas notas (ψ, ℏ, ∂, →, ≤…) derrubavam a página sem o pacote do grego; agora saem como fórmulas, e o que o LaTeX não sabe escrever vira "?".
+- **Resolver os avisos com o agente**, **PDFs escaneados** e **Estrutura sem arrastar** (ver 3.5).
+
 ## 3.5 — 2026-11-27
 
 - **A tela da nuvem.** O botão da nuvem abre uma tela com as contas (**GitHub**, **Google Drive**, **OneDrive** e **Dropbox**) e três passos explicados no topo: conectar uma conta, marcar "Guardar este projeto aqui", e pronto, o envio é automático. O primeiro envio mostra a lista de arquivos na própria tela. Com o projeto já guardado num serviço, o mesmo botão abre o painel lateral, agora curto (situação, destinos, Enviar agora, Trazer, envio automático e histórico, com "Contas e destinos…" para voltar à tela).
