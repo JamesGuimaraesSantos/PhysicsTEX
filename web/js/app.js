@@ -863,9 +863,10 @@ class App {
     bt.textContent = tipo ? tipo.nome : 'Tipo';
     bt.classList.toggle('oculto', !this.projeto || (this.janelaNativa && !this.cfg.barra_sistema));
     this._botoesComandos();
-    const grupos = [[tipo ? tipo.comandos : [], tipo?.id], [this.comandos?.comuns || [], 'comuns']];
+    // primeiro os básicos, comuns a todos os tipos (eq + label, align, figura, tabela, seção…); depois os do tipo de física
+    const grupos = [[this.comandos?.comuns || [], 'comuns'], [tipo ? tipo.comandos : [], tipo?.id]];
     grupos.forEach(([cmds, gid], i) => {
-      if (i === 1 && cmds.length && grupos[0][0].length) lista.append(el('<span class="comandos-sep" title="Comuns a todos os tipos"></span>'));
+      if (i === 1 && cmds.length && grupos[0][0].length) lista.append(el(`<span class="comandos-sep" title="Daqui em diante: ${esc(tipo?.nome || 'o tipo de física')}"></span>`));
       cmds.forEach((c, k) => lista.append(this._botaoComando(c, gid, k, cmds.length)));
     });
     requestAnimationFrame(() => this._setasComandos());
