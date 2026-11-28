@@ -908,7 +908,7 @@ class App {
     const mat = /[\u0370-\u03FF\u2070-\u209F\u2100-\u22FF\u27E8\u27E9\u1D00-\u1DBF]/.test(c.rotulo);
     const detectado = !!c.detectado, movel = !detectado && (gid !== 'projeto' || i < this.comandosProjeto.comandos.length);
     const b = el(`<button class="comando${mat ? ' mat' : ''}${detectado ? ' detectado' : ''}${gid === 'projeto' ? ' do-projeto' : ''}" draggable="${movel}" data-id="${esc(c.id)}" data-grupo="${esc(gid)}"
-      title="${esc(c.nome || c.rotulo)}${c.atalho ? `\nAtalho: ${esc(c.atalho)}` : ''}\n${esc(config.limparModelo(c.modelo))}">${esc(c.rotulo)}${c.atalho ? `<span class="cmd-atalho">${esc(c.atalho)}</span>` : ''}</button>`);
+      title="${esc(c.nome || c.rotulo)}${c.atalho ? `\nAtalho: ${esc(atalhos.mostrar(c.atalho))}` : ''}\n${esc(config.limparModelo(c.modelo))}">${esc(c.rotulo)}${c.atalho ? `<span class="cmd-atalho">${esc(atalhos.mostrar(c.atalho))}</span>` : ''}</button>`);
     b.onmousedown = (e) => { if (e.button === 0) e.preventDefault(); };   // não tira o foco do editor
     b.onclick = () => this.usarComando(c);
     b.oncontextmenu = (e) => {
@@ -916,7 +916,7 @@ class App {
       const so = this.projeto && !this.projeto.somenteLeitura;
       menu(e.clientX, e.clientY, [
         { texto: 'Inserir', icone: 'mais', acao: () => this.usarComando(c) },
-        so ? { texto: c.atalho ? `Trocar o atalho (${c.atalho})…` : 'Definir atalho…', icone: 'teclado', acao: () => this.definirAtalho(c, gid) } : null,
+        so ? { texto: c.atalho ? `Trocar o atalho (${atalhos.mostrar(c.atalho)})…` : 'Definir atalho…', icone: 'teclado', acao: () => this.definirAtalho(c, gid) } : null,
         detectado ? null : { texto: 'Editar…', icone: 'lapis', acao: () => config.editarComando(this, c, gid) },
         movel && i > 0 ? { texto: 'Mover para a esquerda', acao: () => this.moverComando(gid, i, i - 1) } : null,
         movel && i < (gid === 'projeto' ? this.comandosProjeto.comandos.length : total) - 1 ? { texto: 'Mover para a direita', acao: () => this.moverComando(gid, i, i + 1) } : null,
@@ -1401,7 +1401,7 @@ class App {
       return;
     }
     const pare = () => { e.preventDefault(); e.stopPropagation(); };
-    // atalho de um comando, com o cursor no editor: insere o comando ali (3.8); pode ser uma sequência (Ctrl+E e depois L)
+    // atalho de um comando, com o cursor no editor: insere o comando ali (3.8); pode ter várias letras depois do Ctrl/Alt
     if (this.projeto && this.editor.view.contentDOM.contains(document.activeElement)) {
       this._sequencia ||= new atalhos.Sequencia();
       const r = this._sequencia.tecla(e, this._todosComandos());

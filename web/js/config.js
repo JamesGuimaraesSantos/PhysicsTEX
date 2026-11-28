@@ -3,6 +3,7 @@ import { ORDEM, AGENTES } from './assistente.js';
 import { icone, LOGO } from './icones.js';
 import { $, $$, el, esc, modal, fimModal, avisar, confirmar, perguntar } from './ui.js';
 import { rpc, instalarPacotes } from './ponte.js';
+import { mostrar as mostrarAtalho } from './atalhos.js';
 import { editarTemaPersonalizado } from './cores.js';
 import { secaoConfig as secaoNuvem } from './nuvem.js';
 
@@ -363,7 +364,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       const linha = (c, gid) => {
         const it = el(`<div class="cmdc-linha${c.detectado ? ' det' : ''}"><span class="cmdc-rot">${esc(c.rotulo)}</span>
           <div class="cmdc-txt"><b>${esc(c.nome || (c.detectado ? '' : 'sem descrição'))}${c.id.startsWith('u:') || c.id.startsWith('j:') ? ' <i>seu</i>' : ''}</b><code>${esc(limparModelo(c.modelo).replace(/\n\s*/g, ' ⏎ '))}</code></div>
-          <button class="cmdc-atalho${c.atalho ? ' tem' : ''}" title="${c.atalho ? 'Trocar ou tirar o atalho' : 'Definir um atalho de teclado'}">${c.atalho ? esc(c.atalho) : `${icone('teclado')}atalho`}</button>
+          <button class="cmdc-atalho${c.atalho ? ' tem' : ''}" title="${c.atalho ? 'Trocar ou tirar o atalho' : 'Definir um atalho de teclado'}">${c.atalho ? esc(mostrarAtalho(c.atalho)) : `${icone('teclado')}atalho`}</button>
           <div class="cmdc-acoes">${c.detectado ? `<button class="bt-mini" data-a="esconder" title="Esconder da barra (o \\newcommand continua no projeto)">${icone('x')}</button>`
             : `<button class="bt-mini" data-a="editar" title="Editar">${icone('lapis')}</button><button class="bt-mini" data-a="remover" title="Remover">${icone('lixeira')}</button>`}</div></div>`);
         $('.cmdc-atalho', it).onclick = async () => { await app.definirAtalho(c, gid); desenhar('comandos', corpo.scrollTop); };
@@ -435,7 +436,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(el(`<div class="lista-atalhos">${ATALHOS.map(([a, k]) => `<span>${a}</span><span>${k.split(' ').map((p) => /^[·/]$/.test(p) ? p : `<kbd>${esc(p)}</kbd>`).join(' ')}</span>`).join('')}</div>`));
       const comAtalho = app._todosComandos().filter((c) => c.atalho);
       h('Seus comandos');
-      if (comAtalho.length) corpo.append(el(`<div class="lista-atalhos">${comAtalho.map((c) => `<span>${esc(c.rotulo)} <i style="color:var(--texto-3)">${esc(c.nome || '')}</i></span><span><kbd>${esc(c.atalho)}</kbd></span>`).join('')}</div>`));
+      if (comAtalho.length) corpo.append(el(`<div class="lista-atalhos">${comAtalho.map((c) => `<span>${esc(c.rotulo)} <i style="color:var(--texto-3)">${esc(c.nome || '')}</i></span><span><kbd>${esc(mostrarAtalho(c.atalho))}</kbd></span>`).join('')}</div>`));
       else p('Nenhum comando com atalho ainda. Na barra de comandos, botão direito num comando → <b>Definir atalho</b>.');
     } else if (s === 'sobre') {
       corpo.append(el(`<div style="display:flex;gap:20px;align-items:center;margin:10px 0 18px">${LOGO.replace('class="logo"', 'class="logo" style="width:88px;height:88px"')}<div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">PhysicsTEX ${esc(app.versao)}</div><div style="color:var(--texto-2)">Editor de LaTeX feito para Linux.</div></div></div>`));
@@ -476,7 +477,7 @@ export async function novidades(app) {
     <p>Onde fica cada coisa nova:</p>
     ${item('teclado', 'Atalhos nos comandos', 'Na barra de comandos, botão direito num comando → <b>Definir atalho</b>. Com o cursor num .tex, o atalho insere o comando. O app recusa combinações que já são de outra coisa e diz de quem são.')}
     ${item('projetos', 'Comandos deste projeto', 'Um terceiro grupo na barra, só deste projeto, que vai junto com a pasta (nuvem e git). Os seus <b>\\newcommand</b> já aparecem ali sozinhos. Botão direito numa parte vazia da barra → Novo comando deste projeto.')}
-    ${item('sigma', 'Escolha o que aparece na barra', 'O botão de tipo, à esquerda da barra de comandos, abre um painel: ligue e desligue os <b>Universais</b>, os <b>Do assunto</b> e os <b>Deste projeto</b>, e escolha o assunto. Atalhos também em sequência: <b>Ctrl+E</b> e depois <b>L</b>.')}
+    ${item('sigma', 'Escolha o que aparece na barra', 'O botão <b>Assuntos</b>, à esquerda da barra de comandos, abre um painel: marque quantos assuntos quiser (ou nenhum) e ligue e desligue os <b>Universais</b>, os <b>Por assunto</b> e os <b>Deste projeto</b>. Um atalho pode ter até 3 letras depois do Ctrl ou do Alt, gravadas uma tecla de cada vez.')}
     ${item('busca', 'Buscar comandos e símbolos', 'A <b>lupa</b> no canto de cima (ou <b>Ctrl+Shift+P</b>) procura comandos, mais de 170 símbolos matemáticos e as ações do app. Escreva do seu jeito: "integral dupla", "seta", "alfa", "menor ou igual". Enter insere no cursor.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });

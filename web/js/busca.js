@@ -4,6 +4,7 @@
 // (comandos e símbolos) ou faz a ação.
 import { $, $$, el, esc } from './ui.js';
 import * as paineis from './paineis.js';
+import { mostrar as mostrarAtalho } from './atalhos.js';
 
 // [latex, palavras-chave] — a prévia é o próprio LaTeX desenhado pelo KaTeX
 const SIMBOLOS = [
@@ -142,7 +143,7 @@ export function abrir(app) {
     itens.forEach((it, k) => {
       const nome = it.tipo === 'comando' ? (it.c.nome || it.c.rotulo) : it.tipo === 'simbolo' ? it.chaves.split(' ').slice(0, 4).join(' ') : it.rotulo;
       const detalhe = it.tipo === 'simbolo' ? it.latex : it.tipo === 'comando' ? it.grupo : 'Ação';
-      const atalho = it.tipo === 'comando' ? it.c.atalho : it.atalho;
+      const atalho = it.tipo === 'comando' ? mostrarAtalho(it.c.atalho) : it.atalho;
       const linha = el(`<div class="paleta-item busca-item${k === foco ? ' foco' : ''}"><span class="busca-previa ${it.tipo}">${previa(it)}</span>
         <span class="busca-nome">${esc(nome)}</span><span class="busca-detalhe">${esc(detalhe)}</span>${atalho ? `<kbd>${esc(atalho)}</kbd>` : ''}</div>`);
       linha.onmousedown = (e) => { e.preventDefault(); usar(it); };

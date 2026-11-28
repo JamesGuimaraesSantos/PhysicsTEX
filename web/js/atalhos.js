@@ -67,16 +67,16 @@ export function passoSeguinte(e, primeiro) {
 export function conflito(seq, comandos, id) {
   if (!seq) return 'Essa tecla não serve para atalho.';
   const c = seq.split(' ')[0];
-  if (!/^(Ctrl|Alt)\+/.test(c) && !/^F\d/.test(c) && !/\+F\d/.test(c)) return 'Comece com Ctrl ou Alt (sozinhas, as teclas escrevem no texto).';
+  if (!/^(Ctrl|Alt)\+/.test(c) && !/^F\d/.test(c) && !/\+F\d/.test(c)) return 'Comece apertando Ctrl ou Alt (sozinhas, as teclas escrevem no texto).';
   if (DO_SISTEMA[c]) return `${c} já é do sistema: ${DO_SISTEMA[c]}.`;
   if (DO_APP[c]) return `${c} já é do PhysicsTEX: ${DO_APP[c]}.`;
   if (atalhosDoEditor()[c]) return `${c} já é ${atalhosDoEditor()[c]}.`;
   for (const x of comandos) {
     if (!x.atalho || x.id === id) continue;
-    if (x.atalho === seq) return `${seq} já está no comando "${x.rotulo}".`;
+    if (x.atalho === seq) return `${mostrar(seq)} já está no comando "${x.rotulo}".`;
     // um é o começo do outro: depois do primeiro, o app não saberia se espera a próxima tecla ou já insere
-    if (x.atalho.startsWith(seq + ' ')) return `${seq} é o começo do atalho de "${x.rotulo}" (${x.atalho}).`;
-    if (seq.startsWith(x.atalho + ' ')) return `${x.atalho} já é o atalho de "${x.rotulo}": não pode ser o começo de outro.`;
+    if (x.atalho.startsWith(seq + ' ')) return `${mostrar(seq)} é o começo do atalho de "${x.rotulo}" (${mostrar(x.atalho)}).`;
+    if (seq.startsWith(x.atalho + ' ')) return `${mostrar(x.atalho)} já é o atalho de "${x.rotulo}": não pode ser o começo de outro.`;
   }
   return null;
 }
@@ -109,11 +109,19 @@ export class Sequencia {
 }
 
 // a janelinha "aperte as teclas": devolve a combinação, '' (tirar o atalho) ou null (cancelou)
+// Como o atalho aparece para a pessoa: "Ctrl+E L" (guardado assim) vira "Ctrl+E+L"
+export function mostrar(atalho) { return String(atalho || '').replace(/ /g, '+'); }
+
+const ORDEM_MODS = ['Ctrl', 'Alt', 'Shift'];
+
+// A janela de gravar: as teclas são apertadas uma de cada vez (não precisa ser junto). Primeiro Ctrl ou Alt (pode
+// apertar e soltar), depois até 3 letras ou números. Backspace apaga a última; "Começar de novo" limpa.
 export async function capturar(cmd, comandos) {
   let atual = cmd.atalho || null, valido = !!atual;
-  const corpo = el(`<div class="at-cap"><p>Com o cursor num arquivo .tex, o atalho insere <b>${esc(cmd.rotulo)}</b> onde o cursor estiver.
-    Aperte a combinação, começando com Ctrl ou Alt. Pode ser uma sequência de até 3 teclas: <b>Ctrl+E</b> e depois <b>L</b>
-    (segurando o Ctrl ou não).</p><div class="at-teclas" tabindex="0">${atual ? esc(atual) : '…'}</div><p class="at-msg"></p>
+  const corpo = el(`<div class="at-cap"><p>Com o cursor num arquivo .tex, o atalho insere <b>${esc(cmd.rotulo)}</b> onde o cursor estiver.</p>
+    <p>Aperte as teclas <b>uma de cada vez</b>: primeiro <b>Ctrl</b> ou <b>Alt</b>, depois até 3 letras ou números.
+    Para usar, segure Ctrl (ou Alt) e aperte as letras na mesma ordem.</p>
+    <div class="at-teclas" tabindex="0">${atual ? esc(mostrar(atual)) : '…'}</div><p class="at-msg"></p>
     <button class="link at-limpar">Começar de novo</button></div>`);
   const caixa = $('.at-teclas', corpo), msg = $('.at-msg', corpo);
   const r = await modal({
@@ -124,28 +132,58 @@ export async function capturar(cmd, comandos) {
       const salvar = $('.modal-pe .primario', m);
       salvar.disabled = !valido;
       setTimeout(() => caixa.focus(), 30);
-      let passos = [], ultimo = 0;
-      const mostrar = () => {
+      let mods = [], passos = [];
+      const aviso = (texto, erro = false) => { msg.textContent = texto; msg.classList.toggle('ok', false); caixa.classList.toggle('erro', erro); };
+      const desenhar = () => {
+        valido = false; salvar.disabled = true;
+        if (!passos.length) {
+          caixa.textContent = mods.length ? mods.join('+') + '+…' : '…';
+          caixa.classList.remove('erro');
+          aviso(mods.some((x) => x !== 'Shift') ? 'Agora a primeira letra.' : mods.length ? 'Falta Ctrl ou Alt.' : '');
+          return;
+        }
         atual = passos.join(' ');
         const erro = conflito(atual, comandos, cmd.id);
-        valido = !erro;
-        caixa.textContent = atual || '…';
+        valido = !erro; salvar.disabled = !valido;
+        caixa.textContent = mostrar(atual) + (passos.length < 3 && !erro ? '…' : '');
         caixa.classList.toggle('erro', !!erro);
-        msg.textContent = erro || (passos.length < 3 ? 'Livre: pode salvar (ou aperte mais uma tecla para uma sequência).' : 'Livre: pode salvar.');
+        msg.textContent = erro || (passos.length < 3 ? 'Livre: pode salvar (ou aperte mais uma letra).' : 'Livre: pode salvar.');
         msg.classList.toggle('ok', !erro);
-        salvar.disabled = !valido;
       };
-      $('.at-limpar', corpo).onclick = () => { passos = []; atual = null; valido = false; caixa.textContent = '…'; msg.textContent = ''; salvar.disabled = true; caixa.focus(); };
+      const limpar = () => { mods = []; passos = []; atual = null; desenhar(); };
+      $('.at-limpar', corpo).onclick = () => { limpar(); caixa.focus(); };
       caixa.addEventListener('keydown', (e) => {
-        if (['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(e.key)) return;
         if (e.key === 'Escape' && !e.ctrlKey && !e.altKey) return;              // o Esc fecha a janela
         e.preventDefault(); e.stopPropagation();
-        // tecla nova depois de 2 s (ou já 3 passos): começa outra combinação
-        if (!passos.length || passos.length >= 3 || Date.now() - ultimo > 2000) passos = [combo(e)].filter(Boolean);
-        else { const p = passoSeguinte(e, passos[0]); if (p) passos.push(p); }
-        ultimo = Date.now();
-        if (!passos.length) { caixa.textContent = '?'; msg.textContent = 'Essa tecla não serve para atalho.'; salvar.disabled = true; return; }
-        mostrar();
+        if (e.repeat) return;
+        const mod = { Control: 'Ctrl', Meta: 'Ctrl', Alt: 'Alt', Shift: 'Shift' }[e.key];
+        if (mod || e.key === 'AltGraph') {                                       // um modificador sozinho
+          if (mod && !passos.length && !mods.includes(mod)) { mods.push(mod); mods.sort((a, b) => ORDEM_MODS.indexOf(a) - ORDEM_MODS.indexOf(b)); }
+          desenhar();
+          return;
+        }
+        if (e.key === 'Backspace' && !e.ctrlKey && !e.altKey) {                // apaga a última tecla
+          if (passos.length) passos.pop(); else mods = [];
+          if (!passos.length) atual = null;
+          desenhar();
+          return;
+        }
+        if (passos.length >= 3) { aviso('São no máximo 3 letras. Backspace apaga a última.', true); return; }
+        if (!passos.length) {
+          const c = combo(e);
+          if (!c) { aviso('Essa tecla não serve para atalho.', true); return; }
+          // junta os modificadores apertados antes (soltos) com os que estão seguros agora
+          const partes = c.split('+'), tecla = partes.pop();
+          const todos = ORDEM_MODS.filter((x) => mods.includes(x) || partes.includes(x));
+          if (!todos.includes('Ctrl') && !todos.includes('Alt') && !/^F\d/.test(tecla)) { aviso('Comece apertando Ctrl ou Alt.', true); return; }
+          passos = [[...todos, tecla].join('+')];
+          mods = [];
+        } else {
+          const p = passoSeguinte(e, passos[0]);
+          if (!p) { aviso('Essa tecla não serve para atalho.', true); return; }
+          passos.push(p);
+        }
+        desenhar();
       });
     },
   });
