@@ -1771,3 +1771,12 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .ini-busca.oculto { display: none; }
 .cartao-vazio .capa { display: grid; place-items: center; color: var(--texto-3); }
 .cartao-vazio .capa .ic { width: 42px; height: 42px; opacity: .6; }
+/* busca no PDF (3.10) */
+#pdf-busca { position: absolute; top: 44px; right: 16px; z-index: 25; display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 10px; background: var(--fundo-elev); border: 1px solid var(--borda-2); box-shadow: var(--sombra); }
+#pdf-busca.oculto { display: none; }
+#pdf-busca-entrada { width: 210px; height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--borda); background: var(--fundo); color: var(--texto); font-size: 13px; }
+#pdf-busca-entrada:focus { outline: none; border-color: var(--destaque); }
+#pdf-busca-cont { min-width: 44px; text-align: center; font-size: 12px; color: var(--texto-3); font-variant-numeric: tabular-nums; }
+.pdf-busca-marcas { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.pdf-busca-marcas span { position: absolute; background: rgba(255, 212, 59, .45); border-radius: 2px; }
+.pdf-busca-marcas span.atual { background: rgba(255, 146, 43, .65); box-shadow: 0 0 0 1.5px rgba(255, 146, 43, .9); }

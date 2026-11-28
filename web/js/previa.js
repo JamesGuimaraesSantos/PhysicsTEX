@@ -9,19 +9,82 @@ const CM = window.CM;
 const AMBIENTES = 'equation|align|gather|multline|eqnarray|flalign|alignat|displaymath|math|dmath';
 const RX_AMB = new RegExp(`\\\\(begin|end)\\s*\\{(${AMBIENTES})(\\*?)\\}`, 'g');
 
-// os comandos do pacote physics mais usados (o KaTeX não tem o pacote)
+// os comandos do pacote physics mais usados (o KaTeX não tem o pacote);
+// os de argumentos variáveis/opcionais (\dv, \pdv, \fdv, \dd, \braket, \ketbra, \expval, \ev) são expandidos em expandirPhysics()
 const PHYSICS = {
-  '\\abs': '\\left\\lvert #1\\right\\rvert', '\\norm': '\\left\\lVert #1\\right\\rVert', '\\expval': '\\left\\langle #1\\right\\rangle',
-  '\\ev': '\\left\\langle #1\\right\\rangle', '\\comm': '\\left[#1,#2\\right]', '\\acomm': '\\left\\{#1,#2\\right\\}',
-  '\\dv': '\\frac{\\mathrm{d}#1}{\\mathrm{d}#2}', '\\pdv': '\\frac{\\partial #1}{\\partial #2}', '\\dd': '\\mathrm{d}',
-  '\\order': '\\mathcal{O}\\left(#1\\right)', '\\tr': '\\operatorname{tr}', '\\Tr': '\\operatorname{Tr}', '\\vb': '\\mathbf{#1}',
-  '\\va': '\\vec{#1}', '\\vu': '\\hat{\\mathbf{#1}}', '\\grad': '\\nabla', '\\div': '\\nabla\\cdot', '\\curl': '\\nabla\\times',
-  '\\laplacian': '\\nabla^2', '\\bra': '\\left\\langle #1\\right\\rvert', '\\ket': '\\left\\lvert #1\\right\\rangle',
-  '\\braket': '\\left\\langle #1\\middle\\vert #2\\right\\rangle', '\\mel': '\\left\\langle #1\\middle\\vert #2\\middle\\vert #3\\right\\rangle',
+  '\\abs': '\\left\\lvert #1\\right\\rvert', '\\norm': '\\left\\lVert #1\\right\\rVert',
+  '\\comm': '\\left[#1,#2\\right]', '\\acomm': '\\left\\{#1,#2\\right\\}',
+  '\\dd': '\\mathrm{d}', '\\order': '\\mathcal{O}\\left(#1\\right)', '\\tr': '\\operatorname{tr}', '\\Tr': '\\operatorname{Tr}',
+  '\\vb': '\\mathbf{#1}', '\\va': '\\vec{#1}', '\\vu': '\\hat{\\mathbf{#1}}', '\\grad': '\\nabla', '\\div': '\\nabla\\cdot',
+  '\\curl': '\\nabla\\times', '\\laplacian': '\\nabla^2', '\\bra': '\\left\\langle #1\\right\\rvert', '\\ket': '\\left\\lvert #1\\right\\rangle',
+  '\\mel': '\\left\\langle #1\\middle\\vert #2\\middle\\vert #3\\right\\rangle', '\\flatfrac': '{#1}/{#2}',
   '\\qty': '\\left(#1\\right)', '\\pqty': '\\left(#1\\right)', '\\bqty': '\\left[#1\\right]', '\\Bqty': '\\left\\{#1\\right\\}',
   '\\eval': '\\left.#1\\right\\rvert', '\\Re': '\\operatorname{Re}', '\\Im': '\\operatorname{Im}',
   '\\si': '\\mathrm{#1}', '\\SI': '#1\\,\\mathrm{#2}', '\\num': '#1', '\\unit': '\\mathrm{#1}',
 };
+
+function _lerGrupo(s, i, ab = '{', fe = '}') {
+  while (i < s.length && (s[i] === ' ' || s[i] === '\t')) i++;
+  if (s[i] !== ab) return null;
+  let n = 0, j = i;
+  while (j < s.length) {
+    if (s[j] === '\\') { j += 2; continue; }
+    if (s[j] === ab) n++;
+    else if (s[j] === fe) { n--; if (n === 0) return { val: s.slice(i + 1, j), fim: j + 1 }; }
+    j++;
+  }
+  return null;
+}
+
+// Expande comandos do pacote `physics` com argumento opcional [n] ou número variável de argumentos (3.10)
+export function expandirPhysics(src) {
+  const rx = /\\(dv|pdv|fdv|dd|braket|ketbra|expval|ev)(?![a-zA-Z])/g;
+  let out = '', pos = 0, m;
+  while ((m = rx.exec(src))) {
+    const cmd = m[1];
+    let i = m.index + m[0].length;
+    if (src[i] === '*') i++;
+    const opt = (cmd === 'dv' || cmd === 'pdv' || cmd === 'fdv' || cmd === 'dd') ? _lerGrupo(src, i, '[', ']') : null;
+    if (opt) i = opt.fim;
+    const args = [];
+    const maxArgs = (cmd === 'pdv' || cmd === 'braket') ? 3 : (cmd === 'dd' ? 1 : 2);
+    for (let k = 0; k < maxArgs; k++) {
+      const g = _lerGrupo(src, i);
+      if (!g) break;
+      args.push(g.val);
+      i = g.fim;
+    }
+    let rep = null;
+    if (cmd === 'dv' || cmd === 'pdv' || cmd === 'fdv') {
+      const d = cmd === 'dv' ? '\\mathrm{d}' : cmd === 'pdv' ? '\\partial ' : '\\delta ';
+      const n = opt ? `^{${opt.val}}` : '';
+      if (args.length === 1) rep = `\\frac{${d}${n}}{${d}${args[0]}${n}}`;
+      else if (args.length === 2) rep = `\\frac{${d}${n}${args[0]}}{${d}${args[1]}${n}}`;
+      else if (args.length === 3 && cmd === 'pdv') rep = `\\frac{\\partial^{2}${args[0]}}{\\partial ${args[1]}\\partial ${args[2]}}`;
+    } else if (cmd === 'dd') {
+      if (opt || args.length === 1) {
+        const n = opt ? `^{${opt.val}}` : '';
+        rep = `\\mathrm{d}${n}${args.length ? `{${args[0]}}` : ''}`;
+      }
+    } else if (cmd === 'braket') {
+      if (args.length === 1) rep = `\\left\\langle ${args[0]}\\middle\\vert ${args[0]}\\right\\rangle`;
+      else if (args.length === 2) rep = `\\left\\langle ${args[0]}\\middle\\vert ${args[1]}\\right\\rangle`;
+      else if (args.length === 3) rep = `\\left\\langle ${args[0]}\\middle\\vert ${args[1]}\\middle\\vert ${args[2]}\\right\\rangle`;
+    } else if (cmd === 'ketbra') {
+      if (args.length === 1) rep = `\\left\\lvert ${args[0]}\\right\\rangle\\left\\langle ${args[0]}\\right\\rvert`;
+      else if (args.length === 2) rep = `\\left\\lvert ${args[0]}\\right\\rangle\\left\\langle ${args[1]}\\right\\rvert`;
+    } else if (cmd === 'expval' || cmd === 'ev') {
+      if (args.length === 1) rep = `\\left\\langle ${args[0]}\\right\\rangle`;
+      else if (args.length === 2) rep = `\\left\\langle ${args[1]}\\middle\\vert ${args[0]}\\middle\\vert ${args[1]}\\right\\rangle`;
+    }
+    if (rep !== null) {
+      out += src.slice(pos, m.index) + expandirPhysics(rep);
+      pos = i;
+      rx.lastIndex = i;
+    }
+  }
+  return out + src.slice(pos);
+}
 
 // troca o que é comentário (% até o fim da linha, fora de \%) por espaços: as posições continuam as mesmas
 function semComentarios(t) {
@@ -90,7 +153,7 @@ export function acharFormula(t, p) {
 
 // o LaTeX do ambiente no que o KaTeX entende (align → aligned etc.), sem \label, \nonumber, \notag
 export function paraKatex(f) {
-  let s = f.src.replace(/\\label\s*\{[^}]*\}/g, '').replace(/\\(nonumber|notag)\b/g, '').replace(/\\tag\*?\s*\{[^}]*\}/g, '');
+  let s = expandirPhysics(f.src.replace(/\\label\s*\{[^}]*\}/g, '').replace(/\\(nonumber|notag)\b/g, '').replace(/\\tag\*?\s*\{[^}]*\}/g, ''));
   const amb = f.ambiente || '';
   if (/^(align|flalign|eqnarray|alignat)$/.test(amb)) s = `\\begin{aligned}${s}\\end{aligned}`;
   else if (/^(gather|multline|dmath)$/.test(amb) || (amb === 'equation' && /\\\\/.test(s) && !/\\begin\s*\{(split|aligned|gathered|cases|[pbBvV]?matrix|array)/.test(s))) s = `\\begin{gathered}${s}\\end{gathered}`;

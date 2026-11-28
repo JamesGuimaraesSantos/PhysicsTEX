@@ -59,9 +59,17 @@ def abrir(caminho, nome=None):
     pdf = Path(caminho)
     if not pdf.is_file():
         raise FileNotFoundError('Não achei o PDF: %s' % caminho)
+    tam = pdf.stat().st_size
+    if tam < 16:
+        raise ValueError('Este arquivo está vazio ou corrompido.')
+    if tam > 250 * 1024 * 1024:
+        raise ValueError('Este PDF é grande demais para abrir no app (limite: 250 MB).')
     with open(pdf, 'rb') as f:
         if f.read(5) != b'%PDF-':
             raise ValueError('Este arquivo não é um PDF.')
+        f.seek(max(0, tam - 4096))
+        if b'%%EOF' not in f.read():
+            raise ValueError('Este PDF parece corrompido ou incompleto (falta o marcador de fim).')
     chave = chave_de(pdf)
     p = pasta(chave)
     nome = nome or pdf.stem

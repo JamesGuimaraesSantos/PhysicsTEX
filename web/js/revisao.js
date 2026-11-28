@@ -238,20 +238,20 @@ export class Revisao {
 
   // recorte do PDF em volta da marca, com a marca desenhada por cima
   async _recorte(it, { mx = 150, my = 22, largura = 520 } = {}) {
-    const p = this.visor.paginas[it.pagina];
-    if (!p?.pag) return null;
-    const vp1 = p.pag.getViewport({ scale: 1 });
+    const pag = await this.visor.garantirPagina(it.pagina);
+    if (!pag) return null;
+    const vp1 = pag.getViewport({ scale: 1 });
     const [x0, y0, x1, y1] = this._caixaMarca(it);
     const a = vp1.convertToViewportPoint(x0, y1), b = vp1.convertToViewportPoint(x1, y0);
     const cx0 = Math.max(0, Math.min(a[0], b[0]) - mx), cx1 = Math.min(vp1.width, Math.max(a[0], b[0]) + mx);
     const cy0 = Math.max(0, Math.min(a[1], b[1]) - my), cy1 = Math.min(vp1.height, Math.max(a[1], b[1]) + my);
     const esc = Math.min(largura > 600 ? 3 : 2.2, largura / Math.max(1, cx1 - cx0));
-    const vp = p.pag.getViewport({ scale: esc, offsetX: -cx0 * esc, offsetY: -cy0 * esc });
+    const vp = pag.getViewport({ scale: esc, offsetX: -cx0 * esc, offsetY: -cy0 * esc });
     const cv = document.createElement('canvas');
     cv.width = Math.ceil((cx1 - cx0) * esc); cv.height = Math.ceil((cy1 - cy0) * esc);
     const g = cv.getContext('2d', { alpha: false });
     g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-    try { await p.pag.render({ canvasContext: g, viewport: vp, canvas: cv }).promise; } catch (e) { return null; }
+    try { await pag.render({ canvasContext: g, viewport: vp, canvas: cv }).promise; } catch (e) { return null; }
     const pt = (x, y) => vp.convertToViewportPoint(x, y);
     g.save();
     if (it.tipo === 'marca') {

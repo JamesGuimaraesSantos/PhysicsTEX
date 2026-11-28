@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, compilacao, dependencias, estrutura, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, sincronia
+from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estrutura, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, sincronia, vigia
 from .eventos import Eventos
 
 PADRAO = {
@@ -180,7 +180,7 @@ class Nucleo:
         self._assinatura = None
         self._pacotes = None
         self._depend = None
-        threading.Thread(target=self._vigiar, daemon=True, name='ptex-vigia').start()
+        self.vigia = vigia.Vigia(self._verificar_mudancas, ignorar=OCULTAR_PASTAS)
 
     # ------------------------------------------------------------------ config
     def _carregar_cfg(self):
@@ -258,12 +258,13 @@ class Nucleo:
 
     # ------------------------------------------------------------------ caminhos
     def _p(self, rel, existir=False):
-        """Caminho absoluto de `rel` dentro do projeto aberto (recusa sair dele)."""
+        """Caminho absoluto de `rel` dentro do projeto aberto (recusa sair dele, inclusive por symlinks)."""
         if not self.projeto:
             raise LookupError('Nenhum projeto aberto.')
         rel = (rel or '').replace('\\', '/').strip('/')
-        alvo = Path(os.path.normpath(os.path.join(str(self.projeto), rel)))
-        if alvo != self.projeto and self.projeto not in alvo.parents:
+        proj = self.projeto.resolve()
+        alvo = (proj / rel).resolve() if rel else proj
+        if alvo != proj and proj not in alvo.parents:
             raise PermissionError('Caminho fora do projeto: %s' % rel)
         if existir and not alvo.exists():
             raise FileNotFoundError('Não existe: %s' % rel)
@@ -462,6 +463,7 @@ class Nucleo:
                 self.cfg['projetos'] = lista
                 self.cfg['ultimo_projeto'] = str(p)
                 self._salvar_cfg()
+        self.vigia.definir(p)
         dados = self._dados_projeto(p)
         principal = self._principal(p)
         if self.cfg.get('compilar_ao_abrir') and principal:
@@ -471,6 +473,7 @@ class Nucleo:
         return {
             'caminho': str(p), 'nome': p.name, 'principal': principal, 'arvore': self.rpc_arvore(),
             'sessao': dados.get('sessao') or {}, 'motor': dados.get('motor', 'auto'),
+            'shell_escape': bool(dados.get('shell_escape')),
             'somente_leitura': p == self._pasta_tutorial(),
         }
 
@@ -499,6 +502,7 @@ class Nucleo:
             if not era_tutorial:
                 self.cfg['ultimo_projeto'] = None
                 self._salvar_cfg()
+        self.vigia.definir(None)
         return True
 
     # ------------------------------------------------------------------ tutorial
@@ -585,8 +589,10 @@ class Nucleo:
         return str(Path.home())
 
     # ------------------------------------------------------------------ árvore
-    def _listar(self, pasta, ocultos, contador):
+    def _listar(self, pasta, ocultos, contador, profundidade=0):
         itens = []
+        if profundidade > 20:
+            return itens
         try:
             entradas = list(os.scandir(pasta))
         except OSError:
@@ -601,11 +607,11 @@ class Nucleo:
                 continue
             contador[0] += 1
             try:
-                pasta_ = e.is_dir()
+                pasta_ = e.is_dir(follow_symlinks=False)
             except OSError:
                 continue
             if pasta_:
-                itens.append({'n': nome, 'd': True, 'f': self._listar(e.path, ocultos, contador)})
+                itens.append({'n': nome, 'd': True, 'f': self._listar(e.path, ocultos, contador, profundidade + 1)})
             elif ocultos or not nome.lower().endswith(AUXILIARES):
                 itens.append({'n': nome, 'd': False})
         itens.sort(key=lambda i: (not i['d'], _natural(i['n'])))
@@ -630,32 +636,27 @@ class Nucleo:
         return hash('\n'.join(partes))
 
     # ------------------------------------------------------------------ vigia
-    def _vigiar(self):
-        while True:
-            time.sleep(1.5)
+    def _verificar_mudancas(self):
+        if not self.projeto:
+            return
+        projeto = self.projeto
+        assinatura = self._assinar()
+        if projeto is not self.projeto:
+            return
+        if self._assinatura is None:
+            self._assinatura = assinatura
+        elif assinatura != self._assinatura:
+            self._assinatura = assinatura
+            self.emitir('arvore', {'arvore': self.rpc_arvore(), 'principal': self._principal()})
+        for rel in list(self.abertos):
             try:
-                if not self.projeto:
-                    continue
-                projeto = self.projeto
-                assinatura = self._assinar()
-                if projeto is not self.projeto:
-                    continue
-                if self._assinatura is None:
-                    self._assinatura = assinatura
-                elif assinatura != self._assinatura:
-                    self._assinatura = assinatura
-                    self.emitir('arvore', {'arvore': self.rpc_arvore(), 'principal': self._principal()})
-                for rel in list(self.abertos):
-                    try:
-                        p = self._p(rel)
-                        m = p.stat().st_mtime_ns if p.exists() else None
-                    except (OSError, LookupError, PermissionError):
-                        continue
-                    if rel in self.mtimes and self.mtimes[rel] != m:
-                        self.mtimes[rel] = m
-                        self.emitir('externo', {'c': rel, 'existe': m is not None})
-            except Exception as erro:   # a vigia nunca pode morrer
-                print('vigia:', erro)
+                p = self._p(rel)
+                m = p.stat().st_mtime_ns if p.exists() else None
+            except (OSError, LookupError, PermissionError):
+                continue
+            if rel in self.mtimes and self.mtimes[rel] != m:
+                self.mtimes[rel] = m
+                self.emitir('externo', {'c': rel, 'existe': m is not None})
 
     def rpc_abertos(self, lista):
         self.abertos = [c for c in (lista or []) if isinstance(c, str)]
@@ -734,14 +735,18 @@ class Nucleo:
         self._gravavel()
         ident = referencias.identificar(texto)
         if not ident:
-            raise ValueError('Isso não parece um DOI (10.xxxx/…) nem um número do arXiv (2401.12345).')
+            raise ValueError('Isso não parece um DOI (10.xxxx/…), arXiv (2401.12345), INSPIRE-HEP nem ISBN.')
         bib, aviso = self._bib_para(raiz)
         atual = bib.read_text(encoding='utf-8', errors='replace') if bib.is_file() else ''
         doi = ('10.48550/arXiv.' + ident[1]) if ident[0] == 'arxiv' else ident[1]
-        ja = referencias.doi_no_bib(atual, doi)
+        ja = referencias.doi_no_bib(atual, doi) if ident[0] != 'inspire' else None
         if ja:
             return {'chave': ja, 'bib': self._rel(bib), 'nova': False, 'aviso': aviso, 'titulo': '', 'autor': '', 'ano': ''}
         tipo, campos = referencias.ler_bibtex(referencias.buscar(ident))
+        if ident[0] == 'inspire' and campos.get('doi'):
+            ja = referencias.doi_no_bib(atual, campos['doi'])
+            if ja:
+                return {'chave': ja, 'bib': self._rel(bib), 'nova': False, 'aviso': aviso, 'titulo': '', 'autor': '', 'ano': ''}
         chave = referencias.chave_para(campos, referencias.chaves_do_bib(atual))
         entrada = referencias.montar(tipo, campos, chave, ident)
         bib.parent.mkdir(parents=True, exist_ok=True)
@@ -949,6 +954,27 @@ class Nucleo:
         self._gravar_projeto(self.projeto, {'motor': motor})
         return motor
 
+    def rpc_shell_escape(self, ativo):
+        self._gravavel()
+        self._gravar_projeto(self.projeto, {'shell_escape': bool(ativo)})
+        return bool(ativo)
+
+    def rpc_comparar_versoes(self, raiz=None, arquivo_antigo=None):
+        """Gera <documento>-diff.pdf com latexdiff comparando com o último commit do Git ou outro .tex (3.10)."""
+        self._gravavel()
+        raiz = raiz or self._principal()
+        if not raiz:
+            raise LookupError('Este projeto não tem um documento principal (.tex com \\documentclass).')
+        p = self._p(raiz, existir=True)
+        ant = self._p(arquivo_antigo, existir=True) if arquivo_antigo else None
+        op = self._opcoes()
+        res = comparacao.gerar_diff(
+            self.projeto, p, antigo_caminho=ant,
+            motor=op.get('motor', 'auto'), shell_escape=op.get('shell_escape', False),
+        )
+        self._assinatura = None
+        return res
+
     def rpc_sessao(self, estado):
         if self.projeto and self.projeto != self._pasta_tutorial():      # o tutorial sempre recomeça do zero
             self._gravar_projeto(self.projeto, {'sessao': estado})
@@ -1012,6 +1038,7 @@ class Nucleo:
         dados = dados if dados is not None else (self._dados_projeto(self.projeto) if self.projeto else {})
         motor = dados.get('motor') or 'auto'
         return {'motor': motor if motor != 'auto' else self.cfg.get('motor', 'auto'),
+                'shell_escape': bool(dados.get('shell_escape')),
                 'pdf_na_pasta': self.cfg.get('pdf_na_pasta', True), 'pdf_com_erros': self.cfg.get('pdf_com_erros'),
                 'mostrar_caixas': self.cfg.get('mostrar_caixas'), 'mostrar_avisos': self.cfg.get('mostrar_avisos', True)}
 

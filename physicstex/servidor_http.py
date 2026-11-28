@@ -20,6 +20,9 @@ class _Tratador(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         tamanho = int(self.headers.get('Content-Length') or 0)
+        if tamanho > 100 * 1024 * 1024:
+            self.send_error(413)
+            return
         corpo = self.rfile.read(tamanho) if tamanho else b''
         pronto = threading.Event()
         resposta = {}

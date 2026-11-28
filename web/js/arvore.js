@@ -9,6 +9,7 @@ export class Arvore {
     this.raiz = $('#arvore');
     this.dados = [];
     this.expandidas = new Set();
+    this.limites = new Map();         // pasta -> limite de itens exibidos (evita travar o DOM em pastas com milhares de arquivos)
     this.selecionado = null;
     this.principal = null;
     this.marcas = new Map();          // c -> 'erro' | 'aviso'
@@ -43,8 +44,11 @@ export class Arvore {
   // ------------------------------------------------------------ desenho
   render() {
     const frag = document.createDocumentFragment();
+    const PASSO = 400;
     const visitar = (itens, base, nivel) => {
-      for (const it of itens) {
+      const limite = this.limites.get(base) || PASSO;
+      const corte = itens.length > limite ? itens.slice(0, limite) : itens;
+      for (const it of corte) {
         const c = base ? base + '/' + it.n : it.n;
         const aberta = it.d && this.expandidas.has(c);
         const marca = this.marcas.get(c) || (it.d ? this._marcaPasta(c) : null);
@@ -57,6 +61,12 @@ export class Arvore {
         for (let k = 0; k < nivel; k++) no.append(el(`<span class="guia" style="left:${8 + Math.round(this.fonte * 0.58) + k * this._recuo}px"></span>`));
         frag.append(no);
         if (aberta) visitar(it.f || [], c, nivel + 1);
+      }
+      if (itens.length > limite) {
+        const resto = itens.length - limite;
+        const mais = el(`<div class="no arquivo" style="padding-left:${8 + nivel * this._recuo}px;opacity:.75;font-style:italic" title="Mostrar mais arquivos desta pasta"><span class="seta"></span><span class="nome">Mostrar mais ${Math.min(resto, PASSO)} de ${resto} itens…</span></div>`);
+        mais.onclick = (e) => { e.stopPropagation(); this.limites.set(base, limite + PASSO); this.render(); };
+        frag.append(mais);
       }
     };
     visitar(this.dados, '', 0);

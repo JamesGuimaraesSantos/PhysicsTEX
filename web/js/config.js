@@ -309,6 +309,19 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(lista('motor', 'Motor padrão', 'O programa que transforma o .tex em PDF. Em "Automático", um comentário % !TEX program = xelatex no arquivo principal decide, e os pacotes fontspec/unicode-math escolhem XeLaTeX; senão, pdfLaTeX.', [['auto', 'Automático'], ['pdflatex', 'pdfLaTeX'], ['xelatex', 'XeLaTeX'], ['lualatex', 'LuaLaTeX']]));
       corpo.append(chave('pdf_na_pasta', 'Guardar o PDF na pasta do projeto', 'O PDF pronto é copiado para junto do .tex. Os temporários (.aux, .log…) nunca vão para o projeto: ficam em ~/.cache/physicstex.'));
       corpo.append(chave('pdf_com_erros', 'Mostrar o PDF mesmo com erros', 'Quando a compilação tem erro, o LaTeX às vezes gera um PDF incompleto. Desligado, continua aparecendo o último PDF bom.'));
+      if (app.projeto && !app.projeto.somenteLeitura) {
+        const se = el(`<div class="opcao"><div class="txt"><b>Permitir -shell-escape neste projeto</b><span>Necessário para minted, svg e tikz com externalize. Só ligue em projetos em que você confia, pois permite ao LaTeX executar programas externos ao compilar.</span></div><button class="chave${app.projeto.shellEscape ? ' ligada' : ''}" role="switch" aria-checked="${!!app.projeto.shellEscape}"></button></div>`);
+        const bt = $('button', se);
+        bt.onclick = async () => {
+          const prox = !app.projeto.shellEscape;
+          try {
+            app.projeto.shellEscape = await rpc('shell_escape', { ativo: prox });
+            bt.classList.toggle('ligada', app.projeto.shellEscape);
+            bt.setAttribute('aria-checked', String(app.projeto.shellEscape));
+          } catch (e) { avisar(e.message, 'erro'); }
+        };
+        corpo.append(se);
+      }
       h('Problemas');
       corpo.append(chave('mostrar_avisos', 'Mostrar avisos', 'Lista também os avisos (referência indefinida, citação faltando, pacote desatualizado…), não só os erros.'));
       corpo.append(chave('mostrar_caixas', 'Mostrar caixas cheias/vazias', 'Avisos de linha que passou da margem (Overfull \\hbox) ou ficou espaçada demais (Underfull). São muitos e quase sempre inofensivos.'));
@@ -477,7 +490,7 @@ export async function novidades(app) {
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
     ${item('sigma', 'Prévia das fórmulas', 'Com o cursor dentro de uma fórmula (<b>$…$</b>, <b>\\[ … \\]</b>, <b>equation</b>, <b>align</b>…), um balão mostra ela desenhada, com os seus <b>\\newcommand</b>. Um erro de chave ou de comando aparece na hora. Desliga em Configurações → Editor.')}
-    ${item('registro', 'Citar por DOI ou arXiv', 'Cole o DOI ou o número do arXiv de um artigo na <b>lupa</b> (Ctrl+Shift+P), ou botão direito no código → <b>Citar por DOI ou arXiv</b>: a referência vai para o seu .bib e o <b>\\cite</b> entra no cursor.')}
+    ${item('registro', 'Citar por DOI, arXiv, INSPIRE ou ISBN', 'Cole um DOI, arXiv, link do INSPIRE-HEP ou ISBN na <b>lupa</b> (Ctrl+Shift+P), ou botão direito no código → <b>Citar…</b>: a referência vai para o seu .bib e o <b>\\cite</b> entra no cursor.')}
     ${item('enviar', 'Pacote para enviar', 'Na barra do PDF, o botão com a seta para cima monta um .zip só com o que o documento usa (com a bibliografia pronta), para o arXiv, a revista ou o orientador.')}
     ${item('salvar', 'Nada se perde sem salvar', 'O que você digita e ainda não salvou fica guardado numa cópia à parte. Se o app ou o computador cair, ao abrir o projeto de novo ele oferece <b>Recuperar</b>.')}
   </div>`);

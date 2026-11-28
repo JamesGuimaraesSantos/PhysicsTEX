@@ -133,12 +133,13 @@ function rotular(rev) {
   if (mudou) { rev.desenhar(); rev.persistirDepois(); }
 }
 
-export function irParaMarca(app, rotulo, { abrirResposta = true } = {}) {
+export async function irParaMarca(app, rotulo, { abrirResposta = true } = {}) {
   const rev = app.revisao;
   const it = rev.itens.find((x) => x.rotulo === rotulo);
   if (!it) return;
-  const vp = app.visor.paginas[it.pagina]?.pag?.getViewport({ scale: 1 });
-  if (!vp) return;
+  const pag = await app.visor.garantirPagina(it.pagina);
+  if (!pag) return;
+  const vp = pag.getViewport({ scale: 1 });
   const [x0, y0, x1, y1] = rev._caixaMarca(it);
   const a = vp.convertToViewportPoint(x0, y1), b = vp.convertToViewportPoint(x1, y0);
   app.visor.destacar([{ pagina: it.pagina + 1, x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]) }]);

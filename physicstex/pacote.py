@@ -29,9 +29,22 @@ def arquivos(projeto, raiz):
             p = (p if p.is_absolute() else base / p).resolve()
             if p.is_file() and projeto in p.parents and pasta not in p.parents:
                 achados.add(p)
-    # a bibliografia: os .bib citados e o .bbl pronto (com o mesmo nome do .tex principal, como o arXiv pede)
-    texto = raiz.read_text(encoding='utf-8', errors='replace')
-    for nome in referencias.bibs_da_raiz(texto):
+    # a bibliografia: os .bib citados em qualquer .tex incluído (inclusive preâmbulos), no .bcf e o .bbl pronto
+    bibs = set()
+    for p in list(achados):
+        if p.suffix.lower() in ('.tex', '.sty', '.cls', '.ltx'):
+            try:
+                bibs.update(referencias.bibs_da_raiz(p.read_text(encoding='utf-8', errors='replace')))
+            except OSError:
+                pass
+    bcf = pasta / (raiz.stem + '.bcf')
+    if bcf.is_file():
+        try:
+            for m in re.finditer(r'<bcf:datasource[^>]*type="file"[^>]*>([^<]+)</bcf:datasource>', bcf.read_text(encoding='utf-8', errors='replace')):
+                bibs.add(m.group(1).strip())
+        except OSError:
+            pass
+    for nome in sorted(bibs):
         for b in ((raiz.parent / nome).resolve(), (projeto / nome).resolve()):
             if b.is_file() and projeto in b.parents:
                 achados.add(b)

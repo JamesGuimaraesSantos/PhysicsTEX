@@ -1,5 +1,19 @@
 # Mudanças
 
+## 3.10 — 2026-11-28
+
+Busca no PDF, abertura instantânea de livros grandes, prévia `physics` completa, INSPIRE-HEP/ISBN, `-shell-escape` por projeto, `latexdiff` e vigia por `inotify`.
+
+- **Busca de texto dentro do PDF (`Ctrl+F`).** Com o PDF em foco (no editor, na Revisão ou no Modo Leitura), `Ctrl+F` abre uma barra discreta no canto superior direito do visor: busca em todas as páginas sem travar a interface, ignora acentos e maiúsculas, destaca todas as ocorrências no PDF e navega com `Enter` / `Shift+Enter` (`Esc` fecha). Se houver texto selecionado no PDF, ele já vai preenchido.
+- **Abertura instantânea de PDFs grandes.** O visor carrega só a primeira página ao abrir e busca as demais sob demanda conforme você rola ou pesquisa — livros de 500–1000 páginas abrem na hora e usam menos memória.
+- **Prévia de fórmulas mais completa para o pacote `physics`.** Agora entende derivadas com ordem opcional e 1, 2 ou 3 argumentos (`\dv[2]{y}{x}`, `\dv{x}`, `\pdv{f}{x}{y}`, `\fdv{F}{g}`), diferenciais `\dd[3]{x}`, além de `\braket` (1, 2 ou 3 argumentos), `\ketbra`, `\expval`/`\ev` com estado (`\expval{A}{\psi}`) e `\flatfrac`.
+- **Citar também por INSPIRE-HEP e ISBN.** Além de DOI e arXiv, a lupa (`Ctrl+Shift+P`) e o menu de contexto aceitam links/IDs do **INSPIRE-HEP** (`inspirehep.net/literature/…`, `inspire:…`) e **ISBN-10 / ISBN-13** de livros (com verificação de dígito e busca via OpenLibrary), evitando duplicatas no `.bib`.
+- **`-shell-escape` controlado por projeto.** Em Configurações → Compilação, cada projeto pode ligar `-shell-escape` individualmente (desligado por padrão, com aviso de segurança) — útil para `minted`, `svg` e `tikz` com `externalize`.
+- **Comparar versões com `latexdiff`.** Na lupa (`Ctrl+Shift+P`), "Comparar versões (PDF com diferenças / latexdiff)" gera `<documento>-diff.pdf` comparando o `.tex` atual com o último commit do Git, com os temporários isolados em `~/.cache/physicstex/diffs/`.
+- **Vigia de arquivos via `inotify` do Linux.** Substitui a varredura contínua (`os.walk`) a cada 1,5 s por eventos nativos do kernel (`physicstex/vigia.py`), mantendo ~0% de CPU em repouso e reagindo imediatamente a mudanças externas (com recuo automático se o limite de watches for atingido).
+- **Pacote para envio mais completo.** Agora encontra arquivos `.bib` declarados em qualquer `.tex` incluído (como `preambulo.tex`) e no `.bcf`, não apenas no arquivo raiz.
+- **Segurança e robustez contra arquivos e pastas problemáticos.** A verificação de caminhos resolve symlinks antes de liberar leitura/escrita; links simbólicos circulares de pastas (`ln -s . loop`) não entram em recursão na árvore; pastas com milhares de itens paginam a exibição em blocos de 400; arquivos `.tex` que começam com hífen (`-nome.tex`) compilam sem ser confundidos com flags; PDFs corrompidos/truncados ou com senha mostram aviso claro em português; e há limite de tamanho para binários (250 MB) e uploads (100 MB) para evitar picos de memória.
+
 ## 3.9 — 2026-11-28
 
 Prévia das fórmulas, nada perdido sem salvar, citar por DOI ou arXiv e o pacote para enviar.

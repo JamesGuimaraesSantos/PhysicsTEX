@@ -340,7 +340,7 @@ class App {
     this.editor.definirProblemas([]);
     this.visor.limpar();
     this.visor.posicoes = {};
-    this.projeto = { caminho: r.caminho, nome: r.nome, principal: r.principal, somenteLeitura: !!r.somente_leitura };
+    this.projeto = { caminho: r.caminho, nome: r.nome, principal: r.principal, shellEscape: !!r.shell_escape, somenteLeitura: !!r.somente_leitura };
     this.comandosProjeto = { comandos: [], detectados: [], ignorados: [] };
     this.carregarComandosProjeto();
     if (this.assistente.visivel) this.assistente.carregar();     // a conversa é de cada projeto
@@ -427,7 +427,7 @@ class App {
     const c = this.editor.atual, v = this.editor.view;
     const pos = c && /\.tex$/i.test(c) ? v.state.selection.main.head : null;
     if (!texto) {
-      texto = await perguntar('Citar por DOI ou arXiv', 'Cole o DOI (ex.: 10.1103/PhysRev.47.777), o número do arXiv (ex.: 1706.03762) ou o link do artigo', '');
+      texto = await perguntar('Citar por DOI, arXiv, INSPIRE ou ISBN', 'Cole o DOI (10.1103/…), arXiv (1706.03762), link do INSPIRE-HEP ou ISBN de um livro', '');
       if (!texto || !texto.trim()) return;
     }
     const sair = avisar('Buscando a referência na internet…', 'info', { tempo: 0 });
@@ -458,6 +458,19 @@ class App {
     this.arvore.definir(await rpc('arvore'));
     avisar(`${r.zip} pronto: ${r.arquivos.length} arquivos, ${kb} KB (só o que o documento usa, com a bibliografia já pronta). Clique para ver na pasta.`, 'ok',
       { tempo: 10000, clique: () => rpc('mostrar_na_pasta', { c: r.zip }) });
+  }
+
+  // Comparar versões com latexdiff (3.10): gera <doc>-diff.pdf comparando com o último commit do Git
+  async compararVersoes() {
+    if (!this.projeto || this.projeto.somenteLeitura) return;
+    if (this.editor.sujos().length) await this.salvar({ compilar: false });
+    const sair = avisar('Gerando PDF com as diferenças (latexdiff)…', 'info', { tempo: 60000 });
+    let r;
+    try { r = await rpc('comparar_versoes', { raiz: this.raizAtiva }); } catch (e) { sair(); avisar(e.message, 'erro', { tempo: 9000 }); return; }
+    sair();
+    this.arvore.definir(await rpc('arvore'));
+    avisar(`${r.pdf} pronto (comparado com ${r.origem}). Clique para abrir.`, 'ok',
+      { tempo: 10000, clique: () => this.abrirArquivo(r.pdf) });
   }
 
   async atualizarDadosCompletar() {
@@ -1369,7 +1382,7 @@ class App {
       } },
       '-',
       { texto: 'Ir para o PDF', icone: 'sincronizar', atalho: 'Ctrl+Alt+J', acao: () => this.sincronizarParaPdf() },
-      this.projeto && !this.projeto.somenteLeitura ? { texto: 'Citar por DOI ou arXiv…', icone: 'registro', acao: () => this.citarPorIdentificador() } : null,
+      this.projeto && !this.projeto.somenteLeitura ? { texto: 'Citar por DOI, arXiv, INSPIRE ou ISBN…', icone: 'registro', acao: () => this.citarPorIdentificador() } : null,
       { texto: 'Comentar / descomentar', atalho: 'Ctrl+/', acao: () => cm.toggleComment(v) },
       { texto: 'Buscar e substituir', icone: 'busca', atalho: 'Ctrl+F', acao: () => cm.openSearchPanel(v) },
       temSel ? { texto: 'Buscar no projeto', icone: 'busca', atalho: 'Ctrl+Shift+F', acao: () => { this.mostrarPainel('busca'); this.busca.focar(v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to)); } } : null,
@@ -1521,6 +1534,9 @@ class App {
     if (k === 's' && !e.shiftKey) { pare(); this.salvar(); }
     else if (k === 'enter' && !this.editor.view.hasFocus) { pare(); this.compilar(); }
     else if (k === 'p' && !e.shiftKey && this.projeto) { pare(); paineis.abrirRapido(this); }
+    else if (k === 'f' && !e.shiftKey && !e.altKey && (this.leitura || $('#lado-pdf').contains(document.activeElement) || (this.layout === 'abas' && this.verPdf))) {
+      pare(); this.visor.abrirBusca();
+    }
     else if (k === 'f' && e.shiftKey) {
       pare();
       const v = this.editor.view;

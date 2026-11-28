@@ -1507,5 +1507,106 @@ class TesteInstalacao(unittest.TestCase):
         os.environ.pop('PHYSICSTEX_INSTALAR_SECO')
 
 
+class TestVersao310(unittest.TestCase):
+    def setUp(self):
+        self.proj = Path(tempfile.mkdtemp(prefix='ptex-310-'))
+        self.addCleanup(shutil.rmtree, self.proj, True)
+        (self.proj / 'main.tex').write_text(
+            '\\documentclass{article}\n\\begin{document}\nOla mundo.\n\\end{document}\n',
+            encoding='utf-8',
+        )
+
+    def test_symlink_fora_do_projeto_recusado(self):
+        fora = Path(tempfile.mkdtemp(prefix='ptex-fora-'))
+        self.addCleanup(shutil.rmtree, fora, True)
+        segredo = fora / 'segredo.txt'
+        segredo.write_text('nao deveria ler', encoding='utf-8')
+        os.symlink(segredo, self.proj / 'link.tex')
+        n = Nucleo()
+        n.rpc_abrir_projeto(str(self.proj))
+        with self.assertRaises(PermissionError):
+            n.rpc_ler('link.tex')
+
+    def test_pacote_inclui_bib_de_preambulo(self):
+        from physicstex import compilacao, pacote
+        (self.proj / 'preambulo.tex').write_text('\\addbibresource{refs.bib}\n', encoding='utf-8')
+        (self.proj / 'refs.bib').write_text('@article{einstein1905, author={Einstein}, title={Relatividade}, year={1905}}\n', encoding='utf-8')
+        raiz = self.proj / 'main.tex'
+        raiz.write_text('\\documentclass{article}\n\\input{preambulo}\n\\begin{document}\nOi\n\\end{document}\n', encoding='utf-8')
+        pasta = compilacao.pasta_de(raiz)
+        (pasta / 'main.fls').write_text(f'PWD {self.proj}\nINPUT main.tex\nINPUT preambulo.tex\n', encoding='utf-8')
+        lista = dict((nome, p) for p, nome in pacote.arquivos(self.proj, raiz))
+        self.assertIn('main.tex', lista)
+        self.assertIn('preambulo.tex', lista)
+        self.assertIn('refs.bib', lista)
+
+    def test_referencias_inspire_e_isbn(self):
+        from physicstex import referencias
+        self.assertEqual(referencias.identificar('https://inspirehep.net/literature/451647'), ('inspire', '451647'))
+        self.assertEqual(referencias.identificar('inspire:123456'), ('inspire', '123456'))
+        self.assertEqual(referencias.identificar('ISBN 978-0-471-11432-1'), ('isbn', '9780471114321'))
+        self.assertEqual(referencias.identificar('0-471-11432-4'), ('isbn', '0471114324'))
+        self.assertIsNone(referencias.identificar('978-0-471-11432-9'))   # dígito verificador inválido
+        bib = '@book{sakurai1994,\n  author = {Sakurai},\n  isbn = {978-0-471-11432-1}\n}\n'
+        self.assertEqual(referencias.doi_no_bib(bib, '9780471114321'), 'sakurai1994')
+
+    def test_shell_escape_por_projeto(self):
+        n = Nucleo()
+        ab = n.rpc_abrir_projeto(str(self.proj))
+        self.assertFalse(ab['shell_escape'])
+        self.assertFalse(n._opcoes()['shell_escape'])
+        self.assertTrue(n.rpc_shell_escape(True))
+        self.assertTrue(n._opcoes()['shell_escape'])
+        # reabrir preserva a configuração por projeto
+        ab2 = n.rpc_abrir_projeto(str(self.proj))
+        self.assertTrue(ab2['shell_escape'])
+
+    def test_vigia_detecta_novo_arquivo(self):
+        from physicstex.vigia import Vigia
+        sinal = threading.Event()
+        v = Vigia(sinal.set)
+        v.definir(self.proj)
+        time.sleep(0.1)
+        (self.proj / 'novo.tex').write_text('oi', encoding='utf-8')
+        self.assertTrue(sinal.wait(timeout=3.0))
+        v.definir(None)
+
+    def test_comparar_versoes_sem_git_avisa(self):
+        from physicstex import comparacao
+        # sem latexdiff ou sem git, levanta LookupError com mensagem clara em português
+        with self.assertRaises(LookupError):
+            comparacao.gerar_diff(self.proj, self.proj / 'main.tex')
+
+    def test_pdf_corrompido_recusado_na_leitura(self):
+        from physicstex import leitura
+        quebrado = self.proj / 'truncado.pdf'
+        quebrado.write_bytes(b'%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\n')
+        with self.assertRaises(ValueError):
+            leitura.abrir(quebrado)
+
+    def test_symlink_circular_na_arvore_nao_trava(self):
+        os.symlink(self.proj, self.proj / 'loop')
+        n = Nucleo()
+        n.rpc_abrir_projeto(str(self.proj))
+        arvore = n.rpc_arvore()
+        nomes = [i['n'] for i in arvore]
+        self.assertIn('main.tex', nomes)
+        # o symlink circular não é percorrido recursivamente como subpasta
+        loop = next((i for i in arvore if i['n'] == 'loop'), None)
+        if loop:
+            self.assertFalse(loop['d'])
+
+    def test_roteador_recusa_binario_gigante(self):
+        from physicstex import roteador
+        orig = roteador.LIMITE_BINARIO
+        roteador.LIMITE_BINARIO = 10
+        try:
+            res = {}
+            roteador.Roteador._binario(lambda: self.proj / 'main.tex', lambda st, tp, b: res.update(st=st, b=b))
+            self.assertEqual(res['st'], 413)
+        finally:
+            roteador.LIMITE_BINARIO = orig
+
+
 if __name__ == '__main__':
     unittest.main()

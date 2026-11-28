@@ -18,6 +18,7 @@ TIPOS = {
     '.ico': 'image/x-icon', '.wasm': 'application/wasm',
 }
 JSON = 'application/json; charset=utf-8'
+LIMITE_BINARIO = 250 * 1024 * 1024   # 250 MB: evita pico de RAM com arquivos gigantes acidentais
 
 
 def tipo_de(caminho):
@@ -83,7 +84,11 @@ class Roteador:
         if not caminho or not Path(caminho).is_file():
             responder(404, 'text/plain; charset=utf-8', b'nao encontrado')
             return
-        responder(200, tipo_de(caminho), Path(caminho).read_bytes())
+        arq = Path(caminho)
+        if arq.stat().st_size > LIMITE_BINARIO:
+            responder(413, 'text/plain; charset=utf-8', 'Arquivo grande demais para abrir no app (limite: 250 MB).'.encode())
+            return
+        responder(200, tipo_de(arq), arq.read_bytes())
 
     def _estatico(self, caminho, responder):
         if caminho in ('/', ''):
