@@ -575,11 +575,11 @@ class App {
     }
   }
 
-  async compilar() {
+  async compilar({ forcar = false } = {}) {
     if (!this.projeto) return;
     try {
       const ativo = this.abas.ativa && !this.abas.ativa.startsWith('::') ? this.abas.ativa : null;
-      const raiz = await rpc('compilar', { c: ativo });
+      const raiz = await rpc('compilar', { c: ativo, forcar });
       await this.definirRaiz(raiz, { carregar: false });
     } catch (e) { avisar(e.message, 'erro'); }
   }

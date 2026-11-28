@@ -32,8 +32,8 @@ function link(_, texto, alvo) {
   }
   return texto;
 }
-// Fórmulas ($…$, $$…$$, \(…\), \[…\]) desenhadas pelo KaTeX: só no modo leitura (no projeto, o $…$ da resposta
-// costuma ser código para colar no .tex). Os comandos do pacote physics mais usados viram macros.
+// Fórmulas ($…$, $$…$$, \(…\), \[…\]) desenhadas pelo KaTeX, no projeto e na leitura; o que está em bloco de código ou
+// entre crases (código para colar no .tex) fica como texto. Os comandos do pacote physics mais usados viram macros.
 const FORMULA = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$\w])\$(?![\s$])([^$\n]+?)(?<![\s\\])\$(?!\d)/g;
 const MACROS = {
   '\\abs': '\\left\\lvert #1\\right\\rvert', '\\norm': '\\left\\lVert #1\\right\\rVert', '\\expval': '\\left\\langle #1\\right\\rangle',
@@ -50,7 +50,11 @@ export function markdown(texto, { matematica = false } = {}) {
   const blocos = [], formulas = [];
   let t = String(texto || '').replace(/```[^\n]*\n([\s\S]*?)(```|$)/g, (_, cod) => { blocos.push(cod.replace(/\n$/, '')); return `\u0000${blocos.length - 1}\u0000`; });
   if (matematica && window.katex) {
+    // o que está entre crases é código: um $ ali não é fórmula (protege, troca as fórmulas, devolve)
+    const codigos = [];
+    t = t.replace(/`([^`\n]+)`/g, (_, c) => { codigos.push(c); return `\u0002${codigos.length - 1}\u0002`; });
     t = t.replace(FORMULA, (m, a, b, c, d) => { formulas.push([a ?? b ?? c ?? d, a != null || b != null]); return `\u0001${formulas.length - 1}\u0001`; });
+    t = t.replace(/\u0002(\d+)\u0002/g, (_, i) => '`' + codigos[+i] + '`');
   }
   t = t.replace(/^(#{1,4}[ \t]+.*)$/gm, '\n$1\n');        // título colado no parágrafo ("### M3\nresposta") vira um bloco só dele
   const inline = (s) => esc(s)
@@ -64,8 +68,8 @@ export function markdown(texto, { matematica = false } = {}) {
     const m = /^\u0000(\d+)\u0000$/.exec(par.trim());
     if (m) { html.push(`<pre><code>${esc(blocos[+m[1]])}</code></pre>`); continue; }
     if (linhas.every((l) => /^\s*([-*•]|\d+[.)])\s+/.test(l) || !l.trim())) {
-      const ord = /^\s*\d/.test(linhas[0]);
-      html.push(`<${ord ? 'ol' : 'ul'}>${linhas.filter((l) => l.trim()).map((l) => `<li>${inline(l.replace(/^\s*([-*•]|\d+[.)])\s+/, ''))}</li>`).join('')}</${ord ? 'ol' : 'ul'}>`);
+      const ord = /^\s*\d/.test(linhas[0]), ini = ord ? parseInt(linhas[0], 10) : 1;   // "5." continua do 5
+      html.push(`<${ord ? `ol${ini > 1 ? ` start="${ini}"` : ''}` : 'ul'}>${linhas.filter((l) => l.trim()).map((l) => `<li>${inline(l.replace(/^\s*([-*•]|\d+[.)])\s+/, ''))}</li>`).join('')}</${ord ? 'ol' : 'ul'}>`);
       continue;
     }
     const h = /^#{1,4}\s+(.*)$/.exec(linhas[0]);
@@ -545,7 +549,7 @@ export class Assistente {
 
   // markdown da resposta; na leitura, "M3" leva à marca
   _html(texto) {
-    const h = markdown(texto, { matematica: !!this.app.leitura });
+    const h = markdown(texto, { matematica: true });       // fórmulas desenhadas (no projeto também; código entre crases fica como está)
     return this.app.leitura ? linkMarcas(h, new Set(this.app.revisao.itens.map((x) => x.rotulo).filter(Boolean))) : h;
   }
 

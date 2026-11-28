@@ -261,6 +261,11 @@ export function desenharProblemas(app) {
   const saida = el(`<button class="chip" title="Ver o registro (.log) completo da compilação">${icone('registro')}Registro</button>`);
   saida.onclick = () => app.abrirRegistro();
   chips.append(saida);
+  // compila do zero (o Ctrl+S, sem arquivo mudado, só repetiria o resultado anterior): para conferir se um problema
+  // foi resolvido depois de instalar algo
+  const verificar = el(`<button class="chip" title="Compila do zero para conferir se os problemas foram resolvidos (por exemplo, depois de instalar um pacote)">${icone('atualizar')}Verificar de novo</button>`);
+  verificar.onclick = () => { verificar.disabled = true; app.compilar({ forcar: true }); };
+  chips.append(verificar);
   corpo.append(chips);
   // falta um pacote do TeX que o app sabe instalar (ex.: libertinus.sty → fontes extras): instala ali mesmo e compila
   const faltas = [...new Map(todos.filter((p) => p.instalar).map((p) => [p.instalar.id, p.instalar])).values()];

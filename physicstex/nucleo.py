@@ -1139,9 +1139,15 @@ class Nucleo:
         except LookupError:
             return None
 
-    def rpc_compilar(self, c=None):
+    def rpc_compilar(self, c=None, forcar=False):
         raiz = self._raiz(c)
-        self.compilador.compilar(raiz, self.projeto, self._opcoes())
+        opcoes = self._opcoes()
+        if forcar:
+            # "Verificar de novo" (painel Problemas): algo pode ter sido instalado fora do app; o latexmk, vendo os
+            # arquivos iguais, só repetiria o resultado anterior
+            self._depend = None
+            opcoes['forcar'] = True
+        self.compilador.compilar(raiz, self.projeto, opcoes)
         return self._rel(raiz)
 
     def rpc_parar(self):

@@ -1618,3 +1618,13 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .np-topo > .campo { flex: 1; min-width: 0; }
 .np-topo #np-pasta { min-width: 0; }
 .modelos .modelo { padding: 8px 12px; }
+/* respostas dos agentes mais fáceis de ler: linhas de no máximo ~80 caracteres (numa tela larga, as linhas de 200
+   cansavam), parágrafos e itens de lista com respiro, e a lista com a numeração alinhada */
+.as-texto { max-width: 82ch; line-height: 1.7; font-size: 14px; }
+.as-texto p { margin: 0 0 10px; }
+.as-texto ul, .as-texto ol { margin: 4px 0 10px; padding-left: 24px; }
+.as-texto li { margin-bottom: 6px; padding-left: 2px; }
+.as-texto li::marker { color: var(--texto-3); }
+.as-texto b { color: var(--texto); font-weight: 650; }
+.as-texto code { white-space: nowrap; }
+.as-texto pre code { white-space: pre; }

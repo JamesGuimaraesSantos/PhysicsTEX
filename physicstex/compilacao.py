@@ -113,6 +113,8 @@ class Compilador:
         motor = motor_de(raiz, opcoes.get('motor', 'auto'))
         cmd = ['latexmk', MOTORES[motor], '-interaction=nonstopmode', '-file-line-error', '-synctex=1',
                '-outdir=' + str(pasta), raiz.name]
+        if opcoes.get('forcar'):
+            cmd.insert(1, '-g')         # do zero, mesmo sem arquivo mudado (depois de instalar um pacote, por exemplo)
         amb = dict(os.environ, max_print_line='10000', error_line='254', half_error_line='238')
         inicio = time.monotonic()
         self.rodando = rel
