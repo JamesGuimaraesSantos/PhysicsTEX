@@ -1628,3 +1628,5 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .as-texto b { color: var(--texto); font-weight: 650; }
 .as-texto code { white-space: nowrap; }
 .as-texto pre code { white-space: pre; }
+.as-fechar { width: 26px; height: 26px; margin-left: 2px; }
+.as-fechar .ic { width: 15px; height: 15px; }

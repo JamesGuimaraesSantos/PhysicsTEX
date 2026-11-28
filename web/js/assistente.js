@@ -125,6 +125,8 @@ export class Assistente {
     $('#as-uso').innerHTML = icone('relogio');
     $('#as-uso').onclick = (e) => { e.stopPropagation(); this.mostrarUso(); };
     $('#as-nova').onclick = () => this.novaConversa();
+    $('#as-fechar').innerHTML = icone('x');
+    $('#as-fechar').onclick = () => this.alternar(false);
     $('#as-enviar').onclick = () => (this.rodando ? this.parar() : this.enviar());
     this.entrada.addEventListener('keydown', (e) => {
       e.stopPropagation();

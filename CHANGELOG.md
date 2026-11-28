@@ -2,6 +2,7 @@
 
 ## Depois da 3.6 (ainda sem número de versão)
 
+- **Fechar o painel dos agentes:** um × no canto, depois de "Nova conversa" (antes, só o Esc ou o ✦ de novo).
 - **Respostas dos agentes legíveis** (Claude, Codex e Antigravity): as fórmulas ($…$, $$…$$) saem desenhadas também no projeto (antes, só no modo leitura); o que está entre crases continua como código. As linhas ficam com no máximo ~80 caracteres, com mais espaço entre parágrafos e itens, e uma lista que começa no 5 continua do 5.
 - **Problemas → "Verificar de novo":** compila do zero e confere de novo as dependências. Depois de instalar algo, o Ctrl+S não bastava: com os arquivos iguais, o latexmk só repetia o resultado anterior (e os avisos antigos).
 - **Modelo e uso no painel dos agentes:** ao lado do nome do agente, o modelo vira um botão que troca ali mesmo (Claude: Padrão, Haiku, Sonnet, Opus, Fable; Codex e Antigravity: os modelos que o próprio programa lista). O Haiku passa a ser o modelo padrão do Claude. Ao lado, um reloginho abre um cartão com o **uso do limite**: no Claude, a sessão de 5 h e a semana (o mesmo do `/usage`), vindos da última resposta, com "Verificar agora" (um pedido mínimo ao Haiku); no Codex, o plano e os limites que ele grava nos registros; no Antigravity, que não informa a cota, a **situação** (conta e modelos).
