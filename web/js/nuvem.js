@@ -225,7 +225,10 @@ export class Nuvem {
     if (cx) acao.append(this._passosConexao(s, cx));
     else if (falta) acao.append(el('<span class="nt-falta-ic">precisa de um programa (veja abaixo)</span>'));
     else if (!conta) {
-      const b = el(`<button class="botao primario">${icone('externo')}Conectar</button>`);
+      // o erro da última tentativa fica no cartão (o aviso some em 10 s) até tentar de novo
+      const erro = e.conexao?.erros?.[s.id];
+      if (erro) acao.before(el(`<p class="nt-erro">${icone('erro')}<span>Não conectou: ${esc(erro)}</span></p>`));
+      const b = el(`<button class="botao primario">${icone('externo')}${erro ? 'Tentar de novo' : 'Conectar'}</button>`);
       b.onclick = () => this._conectar(s.id);
       acao.append(b);
       if (s.id === 'drive') acao.append(this._linkIdProprio());
@@ -297,7 +300,11 @@ export class Nuvem {
   }
 
   _conexao(ev) {
-    if (this.estado) this.estado.conexao = ['ok', 'erro', 'cancelado'].includes(ev.passo) ? { ativa: false } : { ...ev, ativa: true };
+    if (this.estado) {
+      const erros = { ...(this.estado.conexao?.erros || {}) };
+      if (ev.passo === 'erro') erros[ev.servico] = ev.texto; else delete erros[ev.servico];
+      this.estado.conexao = ['ok', 'erro', 'cancelado'].includes(ev.passo) ? { ativa: false, erros } : { ...ev, ativa: true, erros };
+    }
     const nome = nomeServico(ev.servico);
     if (ev.passo === 'ok') {
       avisar(`${nome} conectado.`, 'ok', { tempo: 3500 });

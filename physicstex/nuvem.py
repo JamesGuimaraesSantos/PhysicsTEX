@@ -88,7 +88,9 @@ def programa(nome):
 SERVICOS = {
     'github': {'rotulo': 'GitHub'},
     'drive': {'rotulo': 'Google Drive', 'remoto': 'physicstex-drive', 'args': ['scope=drive.file']},
-    'onedrive': {'rotulo': 'OneDrive', 'remoto': 'physicstex-onedrive', 'args': []},
+    # sem Sites.Read.All (os sites SharePoint da instituição): só os arquivos. Contas de universidade e de empresa
+    # costumam exigir a aprovação do administrador para essa permissão; para as de arquivos, não.
+    'onedrive': {'rotulo': 'OneDrive', 'remoto': 'physicstex-onedrive', 'args': ['disable_site_permission=true']},
     'dropbox': {'rotulo': 'Dropbox', 'remoto': 'physicstex-dropbox', 'args': []},
 }
 OAUTH = ('drive', 'onedrive', 'dropbox')
@@ -467,13 +469,29 @@ class Conexao:
     {estado: 'conexao', servico, passo: codigo|navegador|terminando|ok|erro|cancelado}."""
     ESPERA = 600            # s para a pessoa autorizar no navegador
 
-    def __init__(self, emitir, abrir_url, ao_conectar=None):
+    def __init__(self, emitir, abrir_url, ao_conectar=None, registro=None):
         self.emitir, self.abrir_url, self.ao_conectar = emitir, abrir_url, ao_conectar
         self.qual, self.proc, self.cancelado, self.ultimo = None, None, False, None
+        self.erros = {}                 # serviço -> o erro da última tentativa (fica no cartão até tentar de novo)
+        self.registro = Path(registro) if registro else None      # passos e erros de cada tentativa (nunca token nem código)
         self._lock = threading.Lock()
 
     def situacao(self):
-        return dict(self.ultimo or {}, ativa=bool(self.qual)) if self.qual else {'ativa': False}
+        r = dict(self.ultimo or {}, ativa=True) if self.qual else {'ativa': False}
+        r['erros'] = dict(self.erros)
+        return r
+
+    def _log(self, texto):
+        if not self.registro:
+            return
+        try:
+            self.registro.parent.mkdir(parents=True, exist_ok=True)
+            if self.registro.is_file() and self.registro.stat().st_size > 300_000:
+                self.registro.write_text(self.registro.read_text(errors='replace')[-100_000:])
+            with open(self.registro, 'a', encoding='utf-8') as f:
+                f.write('%s [%s] %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), self.qual or '-', str(texto).replace('\n', ' | ')[:2000]))
+        except OSError:
+            pass
 
     def _passo(self, passo, **d):
         self.ultimo = dict(d, passo=passo, servico=self.qual)
@@ -488,6 +506,8 @@ class Conexao:
             if not programa('gh' if qual == 'github' else 'rclone'):
                 raise FileNotFoundError('Falta o %s (Configurações → Dependências).' % ('GitHub CLI (gh)' if qual == 'github' else 'rclone'))
             self.qual, self.cancelado, self.ultimo = qual, False, None
+            self.erros.pop(qual, None)
+        self._log('começou (rclone %s)' % (self._versao_rclone() if qual != 'github' else '-'))
         alvo = self._github if qual == 'github' else self._rclone
         threading.Thread(target=self._rodar, args=(alvo, client_id.strip(), client_secret.strip()), daemon=True, name='ptex-conexao').start()
         return True
@@ -511,10 +531,15 @@ class Conexao:
             if self.ao_conectar:
                 self.ao_conectar(qual)
             self._passo('ok', texto='%s conectado.' % SERVICOS[qual]['rotulo'])
+            self._log('conectado')
         except InterruptedError:
+            self._log('cancelado')
             self._passo('cancelado')
         except Exception as erro:  # noqa: BLE001 — qualquer falha vira uma mensagem para a página
-            self._passo('erro', texto=str(erro)[:500] or 'Não deu certo.')
+            bruto = str(erro) or 'Não deu certo.'
+            self._log('erro: ' + bruto)
+            self.erros[qual] = explicar_conexao(bruto)
+            self._passo('erro', texto=self.erros[qual])
         finally:
             self.proc, self.qual = None, None
 
@@ -587,10 +612,11 @@ class Conexao:
             for _ in range(20):                                             # as perguntas do rclone, uma por vez
                 estado, op = r.get('State') or '', r.get('Option') or {}
                 if r.get('Error'):
-                    raise RuntimeError('O rclone respondeu: ' + r['Error'][:300])
+                    raise RuntimeError('O rclone respondeu: ' + r['Error'][:1500])
                 if not estado:
                     return
                 nome_op = op.get('Name')
+                self._log('pergunta %s (estado %s)' % (nome_op, estado))
                 if nome_op == 'config_shared_client_id':
                     resposta = 'true'            # o ID compartilhado do rclone (o aviso de que ele vai acabar aparece na tela)
                 elif nome_op == 'config_is_local':
@@ -607,6 +633,10 @@ class Conexao:
         except BaseException:
             _rodar(['rclone', 'config', 'delete', nome], timeout=30)       # nada pela metade fica configurado
             raise
+
+    @staticmethod
+    def _versao_rclone():
+        return (_rodar(['rclone', 'version'], timeout=10)[1].splitlines() or ['?'])[0].replace('rclone ', '')
 
     def _config(self, args):
         rc, out, err = _rodar(['rclone'] + args + ['--non-interactive'], timeout=120)
@@ -633,9 +663,30 @@ class Conexao:
         rc, out, err = self._esperar(proc, linha)
         token = re.search(r'--->\s*(.+?)\s*<---End paste', out, re.S)
         if rc != 0 or not token:
-            raise RuntimeError('A autorização não terminou: ' + (err.strip().splitlines() or [''])[-1][:300])
+            linhas = [l.strip() for l in err.splitlines() if l.strip()]
+            uteis = [l for l in linhas if re.search(r'rror|AADSTS|denied|declin|consent|admin|failed', l, re.I)] or linhas[-2:]
+            self._log('autorize terminou com código %s: %s' % (rc, ' | '.join(linhas[-8:])))
+            raise RuntimeError('A autorização não terminou: ' + ' '.join(uteis)[:1500])
         self._passo('terminando')
         return token.group(1).strip()
+
+
+def explicar_conexao(texto):
+    """O erro de uma conexão em português, para os casos conhecidos (o texto original vai junto, entre parênteses)."""
+    t = str(texto)
+    if re.search(r'AADSTS(65001|90094|90095|900941)|admin(istrator)?\s*(approval|consent)|need admin|requires admin', t, re.I):
+        msg = ('A conta é de uma instituição (universidade ou empresa) que exige a aprovação do administrador para apps como '
+               'o rclone. Tente com uma conta pessoal da Microsoft ou peça ao suporte de TI para aprovar o app “rclone”.')
+    elif re.search(r'access_denied|declined|user_cancel|cancell?ed by (the )?user', t, re.I):
+        msg = 'A autorização foi recusada na página do serviço. Se foi sem querer, tente de novo e clique em Aceitar/Permitir.'
+    elif re.search(r'query available drives|drive ID manually', t, re.I):
+        msg = ('Você entrou na conta, mas o OneDrive não mostrou nenhuma unidade (acontece em contas de instituição em que o '
+               'OneDrive ainda não foi aberto). Abra o OneDrive uma vez pelo navegador e tente de novo.')
+    elif re.search(r'address already in use|bind:', t, re.I):
+        msg = 'Outra autorização do rclone está aberta neste computador (porta 53682 ocupada). Feche-a e tente de novo.'
+    else:
+        return t[:600]
+    return '%s (%s)' % (msg, t[:300])
 
 
 # ---------------------------------------------------------------- envio por projeto

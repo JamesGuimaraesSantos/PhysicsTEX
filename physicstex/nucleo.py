@@ -171,7 +171,8 @@ class Nucleo:
         self.assistente = assistente.Assistente(self.emitir)
         self.leitura = None            # modo leitura: {'chave', 'nome', 'caminho', 'pasta'} do PDF aberto
         self.nuvem = nuvem.Nuvem(self.emitir, self._dados_projeto, self._gravar_projeto)
-        self.conexao = nuvem.Conexao(self.emitir, self.rpc_abrir_url, ao_conectar=lambda _q: self.nuvem.contas(novamente=True, esperar=0))
+        self.conexao = nuvem.Conexao(self.emitir, self.rpc_abrir_url, ao_conectar=lambda _q: self.nuvem.contas(novamente=True, esperar=0),
+                                     registro=locais.pasta_cache() / 'conexoes.log')
         threading.Timer(2, lambda: self.nuvem.contas(esperar=0)).start()     # conta do GitHub já verificada ao abrir o painel
         self.ui = None                 # janela GTK: escolher_pasta(), acao_janela()
         self.abrir_inicial = self._alvo(abrir) if abrir else None

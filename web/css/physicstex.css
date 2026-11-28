@@ -1553,3 +1553,5 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 @media (max-width: 760px) { .nt-grade, .nt-como { grid-template-columns: 1fr; } }
 /* painel lateral, mais curto */
 .nv-destino { align-items: center; }
+.nt-erro { display: flex; gap: 8px; margin: 0; font-size: 12px; line-height: 1.45; color: var(--erro); user-select: text; -webkit-user-select: text; }
+.nt-erro .ic { width: 15px; height: 15px; flex: none; margin-top: 1px; }

@@ -597,7 +597,9 @@ class TesteConexao(unittest.TestCase):
 
     def _conectar(self, qual, cancelar_em=None, **kw):
         eventos, fim, abertos = [], threading.Event(), []
-        c = nuvem.Conexao(lambda _n, d: (eventos.append(d), d.get('passo') in ('ok', 'erro', 'cancelado') and fim.set()), abertos.append)
+        c = nuvem.Conexao(lambda _n, d: (eventos.append(d), d.get('passo') in ('ok', 'erro', 'cancelado') and fim.set()), abertos.append,
+                          registro=self.tmp / 'conexoes.log')
+        self.ultima = c
         c.iniciar(qual, **kw)
         if cancelar_em:
             for _ in range(200):
@@ -615,6 +617,7 @@ class TesteConexao(unittest.TestCase):
     def test_dropbox(self):
         ev, abertos = self._conectar('dropbox')
         self.assertEqual([e['passo'] for e in ev], ['navegador', 'terminando', 'ok'])
+        self.assertNotIn('access_token', (self.tmp / 'conexoes.log').read_text())
         self.assertEqual(abertos, ['http://127.0.0.1:53682/auth?state=teste-falso'])
         self.assertEqual([(s['nome'], s['tipo'], s['nosso']) for s in nuvem.servicos_rclone()], [('physicstex-dropbox', 'dropbox', True)])
         nuvem.desconectar('physicstex-dropbox')
@@ -637,11 +640,26 @@ class TesteConexao(unittest.TestCase):
         ev, _ = self._conectar('onedrive', cancelar_em='navegador')
         self.assertEqual(ev[-1]['passo'], 'cancelado')
         self.assertNotIn('physicstex-onedrive', self._remotos())
+        log = (self.tmp / 'log').read_text()
+        self.assertIn('"config", "create", "physicstex-onedrive", "onedrive", "disable_site_permission=true"', log)   # sem Sites.Read.All
         os.environ.update(FALSO_ESPERA='0.2', FALSO_RECUSAR='1')
         ev, _ = self._conectar('dropbox')
         self.assertEqual(ev[-1]['passo'], 'erro')
+        self.assertIn('recusada', ev[-1]['texto'])
         self.assertIn('access_denied', ev[-1]['texto'])
+        self.assertEqual(self.ultima.situacao()['erros'], {'dropbox': ev[-1]['texto']})     # fica no cartão até tentar de novo
         self.assertNotIn('physicstex-dropbox', self._remotos())
+        registro = (self.tmp / 'conexoes.log').read_text()
+        self.assertIn('[dropbox] erro: A autorização não terminou', registro)
+        self.assertIn('pergunta config_token', registro)
+        self.assertNotIn('access_token', registro)                     # o token nunca vai para o registro
+
+    def test_explicar(self):
+        e = nuvem.explicar_conexao
+        self.assertIn('aprovação do administrador', e('A autorização não terminou: AADSTS65001: The user or administrator has not consented'))
+        self.assertIn('nenhuma unidade', e('O rclone respondeu: Failed to query available drives: 401. Enter the drive ID manually instead'))
+        self.assertIn('porta 53682', e('listen tcp 127.0.0.1:53682: bind: address already in use'))
+        self.assertEqual(e('outra coisa'), 'outra coisa')
 
     def test_servico_pela_metade_nao_conta(self):
         subprocess.run(['rclone', 'config', 'create', 'metade', 'dropbox', '--non-interactive'], capture_output=True, text=True)
