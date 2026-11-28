@@ -281,7 +281,7 @@ class PhysicsTEX(Gtk.Application):
         elif acao == 'comandos':
             (self.bt_comandos.add_css_class if dados else self.bt_comandos.remove_css_class)('ativo')
         elif acao == 'tipo':                   # sem tipo (tela inicial, sem projeto): os dois botões somem
-            self.rotulo_tipo.set_label((dados or 'Tipo') + '  ▾')
+            self.rotulo_tipo.set_label((dados or 'Assuntos') + ' ▾')
             self.bt_tipo.set_visible(bool(dados))
             self.bt_comandos.set_visible(bool(dados))
         elif acao == 'trilho':                 # barra de ícones visível? a seta aponta para onde ela vai
@@ -319,11 +319,11 @@ class PhysicsTEX(Gtk.Application):
             'window.ptex && window.ptex.alternarComandos()', -1, None, None, None, None, None))
         # seletor do tipo de física (escolhe quais comandos aparecem), antes do "Comandos"
         self.bt_tipo = Gtk.Button()
-        self.rotulo_tipo = Gtk.Label(label='Tipo ▾')
+        self.rotulo_tipo = Gtk.Label(label='Assuntos ▾')
         self.bt_tipo.set_child(self.rotulo_tipo)
         self.bt_tipo.add_css_class('ptex-bt-comandos')
         self.bt_tipo.add_css_class('ptex-bt-tipo')
-        self.bt_tipo.set_tooltip_text('Tipo de física deste projeto: muda os comandos da barra')
+        self.bt_tipo.set_tooltip_text('Assuntos do projeto e o que aparece na barra de comandos')
         self.bt_tipo.set_focusable(False)
         self.bt_tipo.set_focus_on_click(False)
         self.bt_tipo.connect('clicked', lambda _b: self.web.evaluate_javascript(

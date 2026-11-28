@@ -351,7 +351,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       const det = app.comandosProjeto?.detectados || [], seus = app.comandosProjeto?.comandos || [];
       const de = (n) => `${n}`;
       h('O que aparece na barra');
-      const grupos = el(`<div class="cmdc-grupos">${[['comuns', 'Universais', 'em todos os projetos'], ['tipo', 'Do assunto', `o tipo de física do projeto${app._tipoAtual() ? ` (agora: ${esc(app._tipoAtual().nome)})` : ''}`], ['projeto', 'Deste projeto', 'só no projeto aberto']]
+      const grupos = el(`<div class="cmdc-grupos">${[['comuns', 'Universais', 'em todos os projetos'], ['tipo', 'Por assunto', `os assuntos marcados no projeto${app._tiposAtivos().length ? ` (${esc(app._tiposAtivos().map((t) => t.nome).join(', '))})` : ' (nenhum)'}`], ['projeto', 'Deste projeto', 'só no projeto aberto']]
         .map(([id, t, sub]) => `<div class="cmdp-grupo" data-g="${id}"><button class="chave${ver.includes(id) ? ' ligada' : ''}" role="switch"></button><div><b>${t}</b><span>${sub}</span></div></div>`).join('')}</div>`);
       $$('.cmdp-grupo', grupos).forEach((g) => {
         g.onclick = () => { const v = app.alternarGrupoComandos(g.dataset.g); $('.chave', g).classList.toggle('ligada', v.includes(g.dataset.g)); };
@@ -390,7 +390,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
         corpo.append(barraAcoes(botao('Novo comando universal', 'mais', () => editarComando(app, null, 'comuns'), 'primario')));
         corpo.append(lista(e.comuns, 'comuns', 'Nenhum comando universal.'));
       } else if (abaCmd === 'assunto') {
-        p('Cada projeto tem um assunto (o tipo de física), escolhido no botão de tipo, à esquerda da barra de comandos. Só os comandos do assunto do projeto aparecem nele; os atalhos de todos valem sempre.');
+        p('Cada projeto marca os assuntos que quiser (ou nenhum) no botão <b>Assuntos</b>, à esquerda da barra de comandos. A barra mostra os comandos dos assuntos marcados; os atalhos de todos valem sempre.');
         const chips = el(`<div class="cmdp-tipos cmdc-tipos">${e.tipos.map((t) => `<button class="${t.id === tipoEd ? 'ativo' : ''}" data-t="${esc(t.id)}">${esc(t.nome)}<i>${t.comandos.length}</i></button>`).join('')}</div>`);
         $$('button', chips).forEach((b) => { b.onclick = () => { tipoEd = b.dataset.t; desenhar('comandos', corpo.scrollTop); }; });
         corpo.append(chips);
@@ -406,7 +406,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
               const ok = await confirmar('Remover assunto?', `O assunto <b>${esc(tipo.nome)}</b> e os comandos dele saem da lista.${tipo.id.startsWith('t:') ? ' Ele volta com "Restaurar os padrões".' : ''}`, { sim: 'Remover', perigo: true });
               if (ok) { const c = app.copiaComandos(); c.tipos = c.tipos.filter((t) => t.id !== tipo.id); await app.salvarComandos(c); tipoEd = null; }
             }),
-            botao('Novo assunto', 'mais', async () => { await app.novoTipo(); tipoEd = app.tipo; })));
+            botao('Novo assunto', 'mais', async () => { await app.novoTipo(); tipoEd = app.tipos[app.tipos.length - 1] || tipoEd; })));
           corpo.append(lista(tipo.comandos, tipo.id, 'Nenhum comando neste assunto ainda.'));
         }
       } else {

@@ -346,18 +346,33 @@ class Nucleo:
         return self.rpc_comandos()
 
     def rpc_tipo(self, tipo=None):
-        """Tipo de física do projeto aberto (escolhe os comandos da barra). Sem valor: lê (ou adivinha)."""
+        """O assunto do projeto (compatibilidade: o primeiro de rpc_tipos)."""
+        if tipo:
+            return (self.rpc_tipos([tipo]) or [None])[0]
+        return (self.rpc_tipos() or [None])[0]
+
+    def rpc_tipos(self, tipos=None):
+        """Os assuntos (tipos de física) do projeto aberto: quantos quiser, ou nenhum. Os comandos de todos eles
+        aparecem na barra. Sem valor: lê (projetos antigos guardavam um só, em 'tipo'; sem nada, adivinha um)."""
         if not self.projeto:
             return None
-        if tipo:
-            self._gravar_projeto(self.projeto, {'tipo': tipo})
-            return tipo
-        salvo = self._dados_projeto(self.projeto).get('tipo')
-        if salvo:
-            return salvo
+        if tipos is not None:
+            limpos = []
+            for t in tipos if isinstance(tipos, list) else []:
+                t = str(t)[:80]
+                if t and t not in limpos:
+                    limpos.append(t)
+            self._gravar_projeto(self.projeto, {'tipos': limpos[:40]})
+            return limpos[:40]
+        dados = self._dados_projeto(self.projeto)
+        if isinstance(dados.get('tipos'), list):
+            return dados['tipos']
+        if dados.get('tipo'):
+            return [dados['tipo']]
         principal = self._principal()
         amostra = compilacao.cabecalho(self.projeto / principal, 4000) if principal else ''
-        return comandos.detectar_tipo(self.projeto.name, amostra)
+        return [comandos.detectar_tipo(self.projeto.name, amostra)]
+
 
     # ------------------------------------------------------------------ modelos e prévias
     def rpc_fontes(self):
@@ -539,7 +554,7 @@ class Nucleo:
         destino = Path(pasta).expanduser().resolve() / nome
         modelos.criar(destino, modelo, titulo or nome, autor, git, fonte=fonte)
         if tipo:
-            self._gravar_projeto(destino, {'tipo': tipo})
+            self._gravar_projeto(destino, {'tipos': [tipo]})
         if autor and autor != self.cfg.get('autor'):
             self.cfg['autor'] = autor
             self._salvar_cfg()

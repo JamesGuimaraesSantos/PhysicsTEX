@@ -100,12 +100,12 @@ export function abrir(app) {
   pal.innerHTML = '<div class="paleta-caixa busca-geral"><input placeholder="Buscar comando, símbolo ou ação… (ex.: integral, seta, alfa, figura, eq label)" spellcheck="false"><div class="paleta-lista"></div></div>';
   pal.classList.add('aberta');
   const inp = $('input', pal), lista = $('.paleta-lista', pal);
-  const tipoAtual = app._tipoAtual();
+  const ativos = app._tiposAtivos();
   // tudo o que dá para achar
   const todos = [];
   for (const c of app.comandos?.comuns || []) todos.push({ tipo: 'comando', c, grupo: 'Comuns', ordem: 0 });
   for (const c of app._comandosProjeto()) todos.push({ tipo: 'comando', c, grupo: c.detectado ? 'Seu \\newcommand' : 'Deste projeto', ordem: 0 });
-  for (const t of app.comandos?.tipos || []) for (const c of t.comandos) todos.push({ tipo: 'comando', c, grupo: t.nome, ordem: t.id === tipoAtual?.id ? 0 : 2 });
+  for (const t of app.comandos?.tipos || []) for (const c of t.comandos) todos.push({ tipo: 'comando', c, grupo: t.nome, ordem: ativos.includes(t) ? 0 : 2 });
   for (const [latex, chaves] of SIMBOLOS) todos.push({ tipo: 'simbolo', latex, chaves, ordem: 1 });
   for (const a of acoes(app)) if (a.quando()) todos.push({ ...a, ordem: 3 });
   for (const it of todos) {

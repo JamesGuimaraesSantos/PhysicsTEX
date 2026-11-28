@@ -1092,6 +1092,18 @@ class TesteCompilacao(unittest.TestCase):
 class TesteComandosProjeto(unittest.TestCase):
     """3.8: os comandos deste projeto (no arquivo da pasta), os \newcommand detectados e o atalho de cada comando."""
 
+    def test_varios_assuntos_ou_nenhum(self):
+        pasta = Path(tempfile.mkdtemp(dir=TMP)) / 'Notas'
+        pasta.mkdir()
+        (pasta / 'main.tex').write_text('\\documentclass{article}\\begin{document}x\\end{document}\n')
+        n = Nucleo()
+        n.rpc_abrir_projeto(str(pasta))
+        n._gravar_projeto(n.projeto, {'tipo': 't:quantica'})            # projeto antigo: um só assunto
+        self.assertEqual(n.rpc_tipos(), ['t:quantica'])
+        self.assertEqual(n.rpc_tipos(['t:quantica', 't:estatistica', 't:quantica', '']), ['t:quantica', 't:estatistica'])
+        self.assertEqual(n.rpc_tipos(), ['t:quantica', 't:estatistica'])
+        self.assertEqual(n.rpc_tipos([]), [])                           # nenhum também vale (não volta a adivinhar)
+        self.assertEqual(n.rpc_tipos(), [])
     def test_detecta_newcommand_e_guarda_na_pasta(self):
         pasta = Path(tempfile.mkdtemp(dir=TMP))
         (pasta / 'comandos.tex').write_text(

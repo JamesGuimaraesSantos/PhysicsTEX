@@ -87,7 +87,7 @@ function passos(app) {
       ? { fora: { left: 8 / z, top: -30 / z, width: 250 / z, height: 26 / z }, antes: projeto({ aberto: false, comandos: true }),
           marcar: [['tipo de física', 'gtk:tipo'], ['∑ Comandos', 'gtk:comandos']],
           texto: 'Lá em cima, o tipo de física do projeto escolhe quais comandos aparecem, e o ∑ Comandos mostra e esconde esta barra.' }
-      : { alvo: '#bt-tipo-barra', antes: projeto({ aberto: false, comandos: true }), texto: 'O tipo de física do projeto escolhe quais comandos aparecem nesta barra.' },
+      : { alvo: '#bt-tipo-barra', antes: projeto({ aberto: false, comandos: true }), texto: 'Assuntos: marque os assuntos do projeto (Mecânica Quântica, Relatividade…, quantos quiser) e escolha quais grupos aparecem nesta barra.' },
     nativa ? { fora: { left: innerWidth - 150 / z, top: -30 / z, width: 26 / z, height: 26 / z }, antes: projeto({ aberto: false }), marcar: [['setinha', 'gtk:trilho']],
       texto: 'E a setinha redonda, antes do minimizar, mostra e esconde a barra de ícones.' } : null,
     // ---------------------------------------------------------------- a nuvem

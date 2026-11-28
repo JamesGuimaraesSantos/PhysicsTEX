@@ -385,7 +385,7 @@ class App {
     if (!this.raizAtiva || !ativa) await this.definirRaiz(s.raiz && this.arvore.existe(s.raiz) ? s.raiz : r.principal);
     if (this.fontePdf === 'revisao') { await this.visor.carregar('::revisao', this.revisao.info.versao); this.abas.render(); }
     this.atualizarDadosCompletar();
-    this.tipo = await rpc('tipo').catch(() => null);
+    this.tipos = (await rpc('tipos').catch(() => null)) || [];
     this.desenharComandos();
   }
 
@@ -851,9 +851,19 @@ class App {
   }
 
   // ------------------------------------------------------------------ comandos personalizados (por tipo)
-  _tipoAtual() {
-    const tipos = this.comandos?.tipos || [];
-    return tipos.find((t) => t.id === this.tipo) || tipos[0] || null;
+  // os assuntos (tipos de física) escolhidos para este projeto: quantos quiser, ou nenhum
+  _tiposAtivos() {
+    const ids = this.tipos || [];
+    return (this.comandos?.tipos || []).filter((t) => ids.includes(t.id));
+  }
+
+  _tipoAtual() { return this._tiposAtivos()[0] || null; }
+
+  // o texto do botão de assuntos (à esquerda da barra de comandos)
+  _rotuloAssuntos() {
+    const a = this._tiposAtivos();
+    if (!a.length) return 'Assuntos: nenhum';
+    return `Assunto${a.length > 1 ? 's' : ''}: ${a[0].nome}${a.length > 1 ? ` +${a.length - 1}` : ''}`;
   }
 
   _grupo(estrutura, gid) {
@@ -863,16 +873,16 @@ class App {
   desenharComandos() {
     const lista = $('.comandos-lista');
     lista.innerHTML = '';
-    const tipo = this._tipoAtual();
     const bt = $('#bt-tipo-barra');
-    bt.textContent = tipo ? tipo.nome : 'Tipo';
+    bt.textContent = this._rotuloAssuntos();
+    bt.title = 'Escolher os assuntos e o que aparece na barra de comandos';
     bt.classList.toggle('oculto', !this.projeto || (this.janelaNativa && !this.cfg.barra_sistema));
     this._botoesComandos();
     // primeiro os básicos, comuns a todos os tipos (eq + label, align, figura, tabela, seção…); depois os do tipo de física;
     // por fim os deste projeto (os criados nele e os \newcommand dele)
     const ver = this.cfg.comandos_grupos || ['comuns', 'tipo', 'projeto'];     // o que a pessoa escolheu mostrar
     const grupos = [[ver.includes('comuns') ? this.comandos?.comuns || [] : [], 'comuns', 'os universais'],
-      [ver.includes('tipo') && tipo ? tipo.comandos : [], tipo?.id, `o assunto (${tipo?.nome || 'tipo de física'})`],
+      ...(ver.includes('tipo') ? this._tiposAtivos().map((t) => [t.comandos, t.id, t.nome]) : []),
       [ver.includes('projeto') && this.projeto ? this._comandosProjeto() : [], 'projeto', 'deste projeto']];
     if (!ver.length) lista.append(el('<span class="comandos-vazio">Nenhum grupo escolhido: clique no tipo (à esquerda) para escolher o que aparece aqui.</span>'));
     let antes = false;
@@ -888,8 +898,7 @@ class App {
   // tipo e "∑ Comandos" (barra de cima) só aparecem com um projeto aberto no editor, nunca na tela inicial
   _botoesComandos() {
     if (!this.janelaNativa) return;
-    const tipo = this._tipoAtual();
-    const nome = this.projeto && tipo && !this.inicioVisivel ? tipo.nome : '';
+    const nome = this.projeto && !this.inicioVisivel ? this._rotuloAssuntos() : '';
     if (nome === this._tipoNaBarra) return;
     this._tipoNaBarra = nome;
     rpc('janela', { acao: 'tipo', dados: nome }).catch(() => {});
@@ -1041,20 +1050,20 @@ class App {
     addEventListener('mousedown', fechar, true);
     addEventListener('keydown', esc_, true);
     const desenhar = () => {
-      const ver = this.cfg.comandos_grupos || ['comuns', 'tipo', 'projeto'], tipo = this._tipoAtual();
+      const ver = this.cfg.comandos_grupos || ['comuns', 'tipo', 'projeto'], ativos = this._tiposAtivos();
       const det = (this.comandosProjeto?.detectados || []).length, seus = (this.comandosProjeto?.comandos || []).length;
       const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
       const grupo = (id, titulo, sub) => `<div class="cmdp-grupo" data-g="${id}"><button class="chave${ver.includes(id) ? ' ligada' : ''}" role="switch"></button><div><b>${titulo}</b><span>${sub}</span></div></div>`;
       caixa.innerHTML = `<div class="cmdp-tit">O que aparece na barra</div>
         ${grupo('comuns', 'Universais', `${plural((this.comandos?.comuns || []).length, 'comando', 'comandos')} · em todos os projetos`)}
-        ${grupo('tipo', `Do assunto: ${esc(tipo?.nome || '—')}`, `${plural(tipo?.comandos.length || 0, 'comando', 'comandos')} · escolha o assunto abaixo`)}
+        ${grupo('tipo', 'Por assunto', ativos.length ? `${plural(ativos.length, 'assunto', 'assuntos')} · ${plural(ativos.reduce((n, t) => n + t.comandos.length, 0), 'comando', 'comandos')}` : 'nenhum assunto marcado abaixo')}
         ${grupo('projeto', 'Deste projeto', `${plural(seus, 'seu', 'seus')}${det ? ` + ${plural(det, '\\newcommand', '\\newcommand')} do projeto` : ''} · só aqui`)}
-        <div class="cmdp-tit">Assunto deste projeto</div>
-        <div class="cmdp-tipos">${(this.comandos?.tipos || []).map((t) => `<button class="${t.id === tipo?.id ? 'ativo' : ''}" data-t="${esc(t.id)}">${esc(t.nome)}<i>${t.comandos.length}</i></button>`).join('')}</div>
+        <div class="cmdp-tit">Assuntos deste projeto <span>marque quantos quiser</span></div>
+        <div class="cmdp-tipos">${(this.comandos?.tipos || []).map((t) => `<button class="${ativos.includes(t) ? 'ativo' : ''}" data-t="${esc(t.id)}"><span class="marca">${icone('ok')}</span>${esc(t.nome)}<i>${t.comandos.length}</i></button>`).join('')}</div>
         <div class="cmdp-pe"><button class="link" data-a="novo-tipo">${icone('mais')}Novo assunto</button><button class="link" data-a="novo-projeto">${icone('mais')}Comando deste projeto</button>
           <button class="link" data-a="editar">${icone('config')}Editar comandos</button></div>`;
       $$('.cmdp-grupo', caixa).forEach((g) => { g.onclick = () => { this.alternarGrupoComandos(g.dataset.g); desenhar(); }; });
-      $$('.cmdp-tipos button', caixa).forEach((b) => { b.onclick = async () => { await this.definirTipo(b.dataset.t); desenhar(); }; });
+      $$('.cmdp-tipos button', caixa).forEach((b) => { b.onclick = () => { this.alternarTipo(b.dataset.t); desenhar(); }; });
       $$('.cmdp-pe [data-a]', caixa).forEach((b) => {
         b.onclick = () => {
           fechar();
@@ -1070,22 +1079,27 @@ class App {
     desenhar();
   }
 
-  async definirTipo(id) {
-    this.tipo = id;
+  // marca ou desmarca um assunto do projeto (vários ao mesmo tempo, ou nenhum)
+  alternarTipo(id, ligar) {
+    const atual = new Set(this.tipos || []);
+    if (ligar ?? !atual.has(id)) atual.add(id); else atual.delete(id);
+    // na ordem da lista de assuntos
+    this.tipos = (this.comandos?.tipos || []).map((t) => t.id).filter((x) => atual.has(x));
     this.desenharComandos();
     if (!this.comandosVisiveis) this.mostrarComandos(true);
-    await rpc('tipo', { tipo: id }).catch(() => {});
+    clearTimeout(this._tTipos);
+    this._tTipos = setTimeout(() => rpc('tipos', { tipos: this.tipos }).catch(() => {}), 250);
   }
 
   async novoTipo() {
-    const nome = await perguntar('Novo tipo', 'Nome do tipo (ex.: Eletromagnetismo, Cosmologia)', '');
+    const nome = await perguntar('Novo assunto', 'Nome do assunto (ex.: Eletromagnetismo, Cosmologia)', '');
     if (!nome || !nome.trim()) return;
     const e = this.copiaComandos();
     const id = 'u:t' + Date.now().toString(36);
     e.tipos.push({ id, nome: nome.trim(), comandos: [] });
     await this.salvarComandos(e);
-    await this.definirTipo(id);
-    avisar('Tipo criado. Botão direito na barra de comandos → "Novo comando" para preenchê-lo.', 'ok', { tempo: 6000 });
+    this.alternarTipo(id, true);
+    avisar('Assunto criado e marcado neste projeto. Botão direito na barra de comandos → "Novo comando" para preenchê-lo.', 'ok', { tempo: 6000 });
   }
 
   _arrastarComandos() {
