@@ -439,11 +439,12 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('baixar', 'Instalar tudo de uma vez', 'Na primeira vez (e em Configurações → Dependências), escolha <b>Instalar tudo</b> ou <b>Só o necessário</b>, com o espaço que cada um ocupa. Se faltar um pacote do TeX ao compilar, a prévia e o painel Problemas mostram um botão <b>Instalar</b>.')}
-    ${item('lerPdf', 'PDFs grandes sem travar', 'No modo leitura, livros escaneados usam bem menos memória: o PhysicsTEX não é mais fechado pelo sistema no meio da leitura.')}
-    ${item('assistente', 'Antigravity e Codex pelo app', 'No painel dos agentes (✦), <b>Instalar e entrar</b> instala o Antigravity e o Codex com o instalador oficial e já pede a conta, como no Claude.')}
-    ${item('info', 'Tutorial novo', 'O gato abre cada tela e mostra como ela funciona, da tela inicial à nuvem. Para ver: Configurações → Sobre → <b>Ver o tutorial de novo</b>.')}
-    ${item('config', 'Configurações mais simples', 'A tela não anda mais sozinha ao mudar uma opção, e o que não precisava ser escolhido virou padrão (só o Tab aceita sugestões). O PDF em <b>Sépia</b> agora amarela o papel de verdade.')}
+    ${item('nuvem', 'Sincronização segura', 'O Google Drive, o OneDrive e o Dropbox agora sabem quem mudou o quê: o que mudou só aqui vai, o que mudou só lá vem (também ao abrir o projeto). Se o mesmo arquivo mudou nos dois lados, nada é sobrescrito: <b>Comparar e escolher</b>, no painel da nuvem, mostra as duas versões lado a lado.')}
+    ${item('assistente', 'Modelo e uso no painel dos agentes', 'Ao lado do nome do agente, troque o modelo ali mesmo (o Haiku é o padrão do Claude). O reloginho mostra quanto do limite você já usou. As respostas ficaram mais fáceis de ler, com as fórmulas desenhadas.')}
+    ${item('pergunta', 'Perguntar ao agente', 'No modo leitura, o botão pergunta a qualquer agente: Claude, Antigravity ou Codex, escolhido no topo da janela.')}
+    ${item('mais', 'Amostra da fonte', 'No novo projeto, um parágrafo com texto e fórmulas aparece logo abaixo da fonte escolhida, exatamente como sai no PDF.')}
+    ${item('trazerNuvem', 'Baixar da nuvem', 'Os quatro serviços aparecem sempre; num serviço ainda não conectado, a própria tela instala o que falta e conecta a conta.')}
+    ${item('atualizar', 'Verificar de novo', 'No painel Problemas, compila do zero para conferir se um problema foi resolvido (por exemplo, depois de instalar um pacote).')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

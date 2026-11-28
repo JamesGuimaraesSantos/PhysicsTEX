@@ -1,7 +1,11 @@
 # Mudanças
 
-## Depois da 3.6 (ainda sem número de versão)
+## 3.7 — 2026-11-28
 
+A versão da segurança dos arquivos: a nuvem sincroniza nos dois sentidos sem nunca sobrescrever o que mudou dos dois lados.
+
+- **A nuvem continua ligada mesmo com a pasta movida ou renomeada:** os destinos e o estado da última sincronização ficam também dentro do projeto (`.physicstex/nuvem.json`, que nunca vai para a nuvem nem para o git).
+- **Programa instalado, mas quebrado:** as Dependências mostram "instalado, mas não funciona" quando falta uma biblioteca (no Arch, depois de uma atualização do sistema pela metade) e oferecem atualizar o sistema, em vez de dizer que está tudo instalado.
 - **Comandos: os básicos primeiro.** A barra começa pelos comuns a todos os tipos (eq + label, eq*, align, figura, tabela, seções…) e só depois vêm os do tipo de física.
 - **Modo leitura: "Perguntar ao agente".** O botão não leva mais o nome de um agente fixo: o diálogo começa pela escolha (Claude, Antigravity ou Codex), e o botão final mostra quem vai responder.
 - **Sincronização segura, sem perder arquivos.** O Google Drive, o OneDrive e o Dropbox passam a sincronizar como o GitHub: o app guarda como cada arquivo estava na última sincronização e sabe quem mudou o quê. O que mudou só aqui vai; o que mudou só lá vem, sozinho, inclusive ao abrir o projeto (antes, abrir um projeto desatualizado num segundo computador e salvar sobrescrevia na nuvem a versão mais nova). O que mudou **dos dois lados** não é tocado: o app avisa, o painel da nuvem mostra "Comparar e escolher", e uma tela mostra as duas versões lado a lado, linha por linha, para escolher a daqui, a de lá ou **as duas** (a de lá fica ao lado, com "(nuvem)" no nome). Nada se perde: o que é sobrescrito ou apagado lá vai para `PhysicsTEX/.versoes` no próprio serviço, e o que é substituído aqui vai para `~/.local/share/physicstex/recuperacao`. O primeiro envio também não apaga o que já estava lá. No GitHub, quando os dois computadores mexem nas mesmas linhas, a mesma tela de comparação substitui o "resolva no terminal".
