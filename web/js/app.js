@@ -1022,6 +1022,12 @@ class App {
     avisar(`"${c.rotulo}" removido.${c.id.startsWith('p:') ? ' Dá para trazer de volta em Configurações → Comandos (restaurar).' : ''}`, 'info');
   }
 
+  // chamado pela janela (clique na barra de cima, fora da página): fecha o painel de assuntos e os menus
+  fecharFlutuantes() {
+    this._fecharAssuntos?.();
+    fecharMenu();
+  }
+
   // liga/desliga um dos três grupos da barra: muda na hora (cliques rápidos não se atropelam) e depois grava
   alternarGrupoComandos(g) {
     const atual = new Set(this.cfg.comandos_grupos || ['comuns', 'tipo', 'projeto']);
@@ -1042,13 +1048,19 @@ class App {
     if (velho) { velho.remove(); return; }                 // clicar de novo no botão recolhe o painel
     const caixa = el('<div class="cmdp-caixa"></div>');
     document.body.append(caixa);
+    // fecha com clique fora (na página, num quadro dentro dela ou na barra da janela: fecharFlutuantes), Esc ou
+    // quando a janela perde o foco
     const fechar = (e) => {
-      if (e && (caixa.contains(e.target) || e.target.closest?.('#bt-tipo-barra'))) return;
-      caixa.remove(); removeEventListener('mousedown', fechar, true); removeEventListener('keydown', esc_, true);
+      if (e?.target && e.target !== window && (caixa.contains(e.target) || e.target.closest?.('#bt-tipo-barra'))) return;
+      caixa.remove(); this._fecharAssuntos = null;
+      for (const ev of ['pointerdown', 'mousedown']) removeEventListener(ev, fechar, true);
+      removeEventListener('keydown', esc_, true); removeEventListener('blur', fechar);
     };
     const esc_ = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
-    addEventListener('mousedown', fechar, true);
+    for (const ev of ['pointerdown', 'mousedown']) addEventListener(ev, fechar, true);
     addEventListener('keydown', esc_, true);
+    addEventListener('blur', fechar);
+    this._fecharAssuntos = fechar;
     const desenhar = () => {
       const ver = this.cfg.comandos_grupos || ['comuns', 'tipo', 'projeto'], ativos = this._tiposAtivos();
       const det = (this.comandosProjeto?.detectados || []).length, seus = (this.comandosProjeto?.comandos || []).length;

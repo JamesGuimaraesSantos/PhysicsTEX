@@ -346,6 +346,20 @@ class PhysicsTEX(Gtk.Application):
         self.bt_trilho.set_tooltip_text('Ocultar a barra de ícones')
         self.bt_trilho.connect('clicked', lambda _b: self.web.evaluate_javascript(
             'window.ptex && window.ptex.alternarTrilho()', -1, None, None, None, None, None))
+        # um clique na barra da janela (fora da página) também fecha o painel de assuntos e os menus da página;
+        # o botão de assuntos fica de fora: ele mesmo abre e fecha o painel
+        clique = Gtk.GestureClick()
+        clique.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        clique.set_button(0)
+
+        def _clicou(_g, _n, x, y):
+            alvo = alca.pick(x, y, Gtk.PickFlags.DEFAULT)
+            if alvo is not None and (alvo == self.bt_tipo or alvo.is_ancestor(self.bt_tipo)):
+                return
+            self.web.evaluate_javascript('window.ptex && window.ptex.fecharFlutuantes && window.ptex.fecharFlutuantes()',
+                                         -1, None, None, None, None, None)
+        clique.connect('pressed', _clicou)
+        alca.add_controller(clique)
         fim = Gtk.Box(spacing=0)
         fim.append(self.bt_trilho)
         fim.append(controles)
