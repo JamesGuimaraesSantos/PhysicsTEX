@@ -1739,3 +1739,5 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .cmdc-vazio { padding: 12px; color: var(--texto-3); font-size: 12.5px; }
 .cmdc-restaurar { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; margin-top: 4px; }
 .cmdc-restaurar .ic { width: 14px; height: 14px; }
+.paleta-item:hover:not(.foco) { background: var(--hover); }
+.busca-item { transition: background .08s; }

@@ -2,7 +2,7 @@
 // e ações do app, numa caixa só. Para quem não lembra o nome: procura no rótulo, na descrição, no código LaTeX e em
 // palavras-chave em português e inglês ("alfa", "seta", "menor ou igual", "integral dupla"). Enter insere no cursor
 // (comandos e símbolos) ou faz a ação.
-import { $, el, esc } from './ui.js';
+import { $, $$, el, esc } from './ui.js';
 import * as paineis from './paineis.js';
 
 // [latex, palavras-chave] — a prévia é o próprio LaTeX desenhado pelo KaTeX
@@ -146,6 +146,12 @@ export function abrir(app) {
       const linha = el(`<div class="paleta-item busca-item${k === foco ? ' foco' : ''}"><span class="busca-previa ${it.tipo}">${previa(it)}</span>
         <span class="busca-nome">${esc(nome)}</span><span class="busca-detalhe">${esc(detalhe)}</span>${atalho ? `<kbd>${esc(atalho)}</kbd>` : ''}</div>`);
       linha.onmousedown = (e) => { e.preventDefault(); usar(it); };
+      // o item sob o mouse vira o selecionado (o Enter usa o mesmo que está destacado)
+      linha.onmousemove = () => {
+        if (foco === k) return;
+        foco = k;
+        $$('.paleta-item', lista).forEach((x, j) => x.classList.toggle('foco', j === k));
+      };
       lista.append(linha);
     });
     $('.paleta-item.foco', lista)?.scrollIntoView({ block: 'nearest' });
