@@ -292,8 +292,8 @@ export class Revisao {
     b.innerHTML = `${icone(a.icone)}<span>Corrigir com o ${a.nome}</span>`;
     b.title = `Corrigir com o ${a.nome}: ele corrige no código o que você marcou (você confere a lista antes e pode trocar de agente)`;
     const p = $('#bt-rev-perguntar');
-    p.innerHTML = `${icone('pergunta')}<span>Perguntar ao ${a.nome}</span>`;
-    p.title = `Perguntar ao ${a.nome} sobre o que você marcou: marca-texto = explique este trecho; nota = a sua pergunta. Você escolhe as marcas antes.`;
+    p.innerHTML = `${icone('pergunta')}<span>Perguntar ao agente</span>`;
+    p.title = `Perguntar a um agente de IA (Claude, Antigravity ou Codex: você escolhe) sobre o que você marcou: marca-texto = explique este trecho; nota = a sua pergunta.`;
   }
 
   async corrigirComClaude() {

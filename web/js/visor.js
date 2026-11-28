@@ -486,7 +486,7 @@ export class Visor {
       menu(e.clientX, e.clientY, [
         { texto: 'Copiar', icone: 'copiar', atalho: 'Ctrl+C', acao: copiar },
         this.app.leitura
-          ? { texto: `Perguntar ao ${this.app.assistente.nome} sobre isto`, icone: 'pergunta', atalho: 'Ctrl+K', acao: () => this.app.assistente.perguntarSobre(limparCopia(t).trim()) }
+          ? { texto: 'Perguntar ao agente sobre isto', sub: `agora: ${this.app.assistente.nome} (troque no painel)`, icone: 'pergunta', atalho: 'Ctrl+K', acao: () => this.app.assistente.perguntarSobre(limparCopia(t).trim()) }
           : { texto: 'Buscar no projeto', icone: 'busca', atalho: 'Ctrl+Shift+F', acao: () => this.app.buscarNoProjeto(limparCopia(t).replace(/\s+/g, ' ').trim().slice(0, 200)) },
       ]);
     });

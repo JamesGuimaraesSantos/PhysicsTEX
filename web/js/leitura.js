@@ -166,8 +166,6 @@ export async function perguntar(app, { so = null } = {}) {
     const n = linhas.filter((x) => x.caixa.checked).length;
     const b = $('.modal-pe .primario');
     if (b) { b.textContent = n ? `Perguntar ao ${ag.nome} (${n})` : 'Nenhuma marca escolhida'; b.disabled = !n; }
-    const t = $('.rc-modal .modal-cabeca h2');
-    if (t) t.textContent = `Perguntar ao ${ag.nome}`;
     $('.rc-agente', corpo).textContent = ag.nome;
   };
   for (const it of marcas) {
@@ -191,12 +189,13 @@ export async function perguntar(app, { so = null } = {}) {
     linhas.push({ it, caixa, instr, escrita });
     rev._recorte(it).then((cv) => { if (cv) $('.rc-recorte', cartao).append(cv); });
   }
+  // primeiro, qual agente responde (o que estiver escolhido fica como padrão da próxima vez)
   const sel = seletorAgente(app, { rotulo: 'Agente:' });
-  sel.classList.add('rc-agentes');
-  corpo.append(sel);
+  sel.classList.add('rc-agentes', 'rc-agentes-topo');
+  corpo.prepend(sel);
   const aoTrocar = () => contar();
   ag.aoTrocar.add(aoTrocar);
-  const ok = await modal({ titulo: `Perguntar ao ${ag.nome}`, corpo, classe: 'rc-modal largo', fecharFora: false,
+  const ok = await modal({ titulo: 'Perguntar ao agente', corpo, classe: 'rc-modal largo', fecharFora: false,
     aoAbrir: () => setTimeout(() => { contar(); (linhas.find((x) => x.caixa.checked) || linhas[0])?.instr.focus(); }, 0),
     botoes: [{ texto: 'Cancelar', valor: false }, { texto: `Perguntar ao ${ag.nome}`, classe: 'primario', valor: true }] });
   ag.aoTrocar.delete(aoTrocar);

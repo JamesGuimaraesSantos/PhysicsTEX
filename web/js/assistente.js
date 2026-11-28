@@ -335,7 +335,7 @@ export class Assistente {
     if (!(e.mensagens || []).length && this.app.leitura) {
       this.conversa.append(el(`<div class="as-dica">Pergunte ao ${a.nome} sobre o PDF. Ele lê o documento inteiro, mas não muda nada.
         Para perguntar sobre trechos, marque-os (marca-texto = <i>explique isto</i>; nota = a sua pergunta) e use
-        <b>Perguntar ao ${a.nome}</b> na barra: cada resposta fica guardada na marca. A página que você está lendo e o
+        <b>Perguntar ao agente</b> na barra: cada resposta fica guardada na marca. A página que você está lendo e o
         texto selecionado no PDF vão junto.</div>`));
     } else if (!(e.mensagens || []).length) {
       this.conversa.append(el(`<div class="as-dica">Peça ao ${a.nome} mudanças nos arquivos do projeto, como no terminal. O arquivo aberto, a linha do cursor e o
