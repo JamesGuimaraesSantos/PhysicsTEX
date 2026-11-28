@@ -9,7 +9,9 @@ número, o CodeMirror o trata como o primeiro campo. Chaves dentro de um ${…} 
 para chaves literais use \lbrace e \rbrace. Texto selecionado entra no primeiro lugar.
 Os padrões têm id "p:…" (comandos) e "t:…" (tipos); os criados pelo usuário, "u:…".
 """
+import os
 import re
+from pathlib import Path
 
 # --------------------------------------------------------------------------- tipos padrão
 NEWTONIANA = [
@@ -213,9 +215,16 @@ def padrao():
 RETIRADOS = {'p:mq:ket-puro', 'p:comum:parcial', 'p:comum:integral', 'p:comum:soma'}
 
 
+ATALHO = re.compile(r'^(Ctrl\+)?(Alt\+)?(Shift\+)?[A-Z0-9]$|^(Ctrl\+)?(Alt\+)?(Shift\+)?(F\d{1,2}|[\[\];\',./\\`=-])$')
+
+
 def _limpar_cmd(c):
-    return {'id': str(c.get('id') or ''), 'rotulo': str(c.get('rotulo') or c.get('nome') or '?')[:40],
-            'nome': str(c.get('nome') or '')[:120], 'modelo': str(c.get('modelo') or '')}
+    r = {'id': str(c.get('id') or ''), 'rotulo': str(c.get('rotulo') or c.get('nome') or '?')[:40],
+         'nome': str(c.get('nome') or '')[:120], 'modelo': str(c.get('modelo') or '')}
+    atalho = str(c.get('atalho') or '')
+    if atalho and ATALHO.match(atalho):
+        r['atalho'] = atalho                # a combinação de teclas que insere o comando (3.8)
+    return r
 
 
 def normalizar(salvo):
@@ -306,3 +315,105 @@ def detectar_tipo(nome_projeto, amostra=''):
             if re.search(rx, t):
                 return tid
     return 't:quantica'
+
+
+# --------------------------------------------------------------------------- comandos deste projeto (3.8)
+# Ficam DENTRO da pasta do projeto (.physicstex-comandos.json, oculto na árvore): vão junto para a nuvem e para o git,
+# então aparecem no outro computador. Além dos criados pela pessoa, os \newcommand do próprio projeto viram comandos
+# ("detectados"), sem cadastro; os que ela esconder ficam em "ignorados".
+ARQ_PROJETO = '.physicstex-comandos.json'
+
+
+def projeto_ler(pasta):
+    import json
+    try:
+        d = json.loads((Path(pasta) / ARQ_PROJETO).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    return {'comandos': [_limpar_cmd(c) for c in d.get('comandos') or [] if isinstance(c, dict) and c.get('id')],
+            'ignorados': [str(x) for x in d.get('ignorados') or []]}
+
+
+def projeto_salvar(pasta, comandos, ignorados):
+    import json
+    d = {'comandos': [_limpar_cmd(c) for c in comandos or [] if isinstance(c, dict) and c.get('id')],
+         'ignorados': sorted({str(x) for x in ignorados or []})}
+    arq = Path(pasta) / ARQ_PROJETO
+    if not d['comandos'] and not d['ignorados']:
+        if arq.exists():
+            arq.unlink()
+        return d
+    tmp = arq.with_suffix('.tmp')
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    os.replace(tmp, arq)
+    return d
+
+
+_DEF = re.compile(r'\\(?:re)?newcommand\*?\s*\{?\s*\\([A-Za-z]+)\s*\}?\s*(?:\[(\d)\])?\s*(\[[^\]]*\])?\s*\{', re.S)
+_DEF_DOC = re.compile(r'\\(?:New|Renew|Provide)DocumentCommand\s*\{?\s*\\([A-Za-z]+)\s*\}?\s*\{([^}]*)\}')
+_OPERADOR = re.compile(r'\\DeclareMathOperator(\*?)\s*\{?\s*\\([A-Za-z]+)\s*\}?\s*\{([^}]*)\}')
+
+
+# redefinições de layout (cabeçalho, nomes, espaçamento): não são comandos que se escrevem no texto
+_LAYOUT = re.compile(r'^(the|label|ps|bib)|mark$|stretch$|name$|default$|width$|^(maketitle|cleardoublepage|footnoterule|thefootnote)$')
+
+
+def _corpo(texto, i):
+    """O conteúdo entre chaves que começa em texto[i] == '{' (equilibrado), cortado."""
+    nivel, j = 0, i
+    while j < len(texto):
+        ch = texto[j]
+        if ch == '\\':
+            j += 2
+            continue
+        if ch == '{':
+            nivel += 1
+        elif ch == '}':
+            nivel -= 1
+            if nivel == 0:
+                return texto[i + 1:j]
+        j += 1
+    return texto[i + 1:i + 80]
+
+
+def detectar_macros(pasta, limite=400):
+    r"""Os \newcommand, \DeclareMathOperator e \NewDocumentCommand dos .tex do projeto, como comandos prontos:
+    \ket com 1 argumento vira \ket{${}} (o Tab passa pelos argumentos)."""
+    achados, vistos = [], set()
+    pasta = Path(pasta)
+    arquivos = []
+    for raiz, pastas, nomes in os.walk(pasta):
+        pastas[:] = [d for d in pastas if not d.startswith('.') and d not in ('build', 'node_modules')]
+        arquivos += [Path(raiz) / n for n in nomes if n.endswith(('.tex', '.sty'))]
+        if len(arquivos) > 300:
+            break
+    for arq in sorted(arquivos):
+        try:
+            texto = arq.read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            continue
+        texto = re.sub(r'(?<!\\)%.*', '', texto)                  # comentários (blocos inativos dos pacotes, por ex.)
+        rel = arq.relative_to(pasta).as_posix()
+        defs = []
+        for m in _DEF.finditer(texto):
+            n = int(m.group(2) or 0)
+            obrigatorios = n - 1 if m.group(3) else n
+            corpo = _corpo(texto, m.end() - 1)
+            defs.append((m.group(1), '\\' + m.group(1) + '{${}}' * max(0, obrigatorios), corpo))
+        for m in _DEF_DOC.finditer(texto):
+            n = len(re.findall(r'(?<![+!])\b[mr]\b|\bm\b', m.group(2)))
+            defs.append((m.group(1), '\\' + m.group(1) + '{${}}' * n, m.group(2)))
+        for m in _OPERADOR.finditer(texto):
+            defs.append((m.group(2), '\\' + m.group(2), m.group(3)))
+        for nome, modelo, corpo in defs:
+            if nome in vistos or nome.startswith('@') or _LAYOUT.search(nome):
+                continue
+            vistos.add(nome)
+            resumo = re.sub(r'\s+', ' ', corpo).strip()
+            achados.append({'id': 'd:' + nome, 'rotulo': '\\' + nome, 'modelo': modelo, 'detectado': True,
+                            'nome': 'Seu \\newcommand (%s)%s' % (rel, ': ' + resumo[:70] if resumo else '')})
+            if len(achados) >= limite:
+                return achados
+    return achados

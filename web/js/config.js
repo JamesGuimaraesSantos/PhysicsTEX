@@ -38,7 +38,7 @@ export const ATALHOS = [
   ['Ir do código para o PDF', 'Ctrl+Alt+J'], ['Ir do PDF para o código', 'clique no PDF'], ['Fechar aba', 'Ctrl+W'],
   ['Copiar texto do PDF', 'arrastar + Ctrl+C'], ['Voltar depois de seguir um link do PDF', 'Alt+← (ou Backspace)'],
   ['Sugestões para uma palavra sublinhada', 'botão direito nela'], ['Pedir ao agente de IA (abre o painel; de novo: volta ao campo)', 'Ctrl+K'],
-  ['Próxima / anterior aba', 'Ctrl+Tab / Ctrl+Shift+Tab'], ['Aceitar sugestão', 'Tab'], ['Pedir sugestões', 'Ctrl+Espaço'],
+  ['Buscar comandos, símbolos e ações', 'Ctrl+Shift+P'], ['Próxima / anterior aba', 'Ctrl+Tab / Ctrl+Shift+Tab'], ['Aceitar sugestão', 'Tab'], ['Pedir sugestões', 'Ctrl+Espaço'],
   ['Tela inicial', 'Ctrl+Shift+H'], ['Rolar o PDF (clique nele antes)', '↑ ↓ PageUp PageDown'], ['Página anterior / próxima do PDF', '← →'],
   ['Tamanho dos arquivos (barra lateral em foco)', 'Ctrl+= / Ctrl+-'], ['Comentar linhas', 'Ctrl+/'], ['Próxima ocorrência (vários cursores)', 'Ctrl+D'], ['Ir para a linha', 'Ctrl+Alt+G'],
   ['Zoom do PDF', 'Ctrl+roda do mouse'], ['Tamanho da letra do editor', 'Ctrl+= / Ctrl+-'], ['Configurações', 'Ctrl+,'], ['Tela cheia', 'F11'],
@@ -402,6 +402,10 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
     } else if (s === 'atalhos') {
       h('Teclado');
       corpo.append(el(`<div class="lista-atalhos">${ATALHOS.map(([a, k]) => `<span>${a}</span><span>${k.split(' ').map((p) => /^[·/]$/.test(p) ? p : `<kbd>${esc(p)}</kbd>`).join(' ')}</span>`).join('')}</div>`));
+      const comAtalho = app._todosComandos().filter((c) => c.atalho);
+      h('Seus comandos');
+      if (comAtalho.length) corpo.append(el(`<div class="lista-atalhos">${comAtalho.map((c) => `<span>${esc(c.rotulo)} <i style="color:var(--texto-3)">${esc(c.nome || '')}</i></span><span><kbd>${esc(c.atalho)}</kbd></span>`).join('')}</div>`));
+      else p('Nenhum comando com atalho ainda. Na barra de comandos, botão direito num comando → <b>Definir atalho</b>.');
     } else if (s === 'sobre') {
       corpo.append(el(`<div style="display:flex;gap:20px;align-items:center;margin:10px 0 18px">${LOGO.replace('class="logo"', 'class="logo" style="width:88px;height:88px"')}<div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">PhysicsTEX ${esc(app.versao)}</div><div style="color:var(--texto-2)">Editor de LaTeX feito para Linux.</div></div></div>`));
       const tut = el(`<div class="opcao"><div class="txt"><b>Tutorial</b><span>O gato de Schrödinger abre cada tela e mostra como ela funciona, da tela inicial à nuvem. Ele volta para a tela inicial e fica lá por 10 minutos esperando o seu clique.</span></div><button class="botao">${icone('info')}Ver o tutorial de novo</button></div>`);
@@ -439,12 +443,9 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('nuvem', 'Sincronização segura', 'O Google Drive, o OneDrive e o Dropbox agora sabem quem mudou o quê: o que mudou só aqui vai, o que mudou só lá vem (também ao abrir o projeto). Se o mesmo arquivo mudou nos dois lados, nada é sobrescrito: <b>Comparar e escolher</b>, no painel da nuvem, mostra as duas versões lado a lado.')}
-    ${item('assistente', 'Modelo e uso no painel dos agentes', 'Ao lado do nome do agente, troque o modelo ali mesmo (o Haiku é o padrão do Claude). O reloginho mostra quanto do limite você já usou. As respostas ficaram mais fáceis de ler, com as fórmulas desenhadas.')}
-    ${item('pergunta', 'Perguntar ao agente', 'No modo leitura, o botão pergunta a qualquer agente: Claude, Antigravity ou Codex, escolhido no topo da janela.')}
-    ${item('mais', 'Amostra da fonte', 'No novo projeto, um parágrafo com texto e fórmulas aparece logo abaixo da fonte escolhida, exatamente como sai no PDF.')}
-    ${item('trazerNuvem', 'Baixar da nuvem', 'Os quatro serviços aparecem sempre; num serviço ainda não conectado, a própria tela instala o que falta e conecta a conta.')}
-    ${item('atualizar', 'Verificar de novo', 'No painel Problemas, compila do zero para conferir se um problema foi resolvido (por exemplo, depois de instalar um pacote).')}
+    ${item('teclado', 'Atalhos nos comandos', 'Na barra de comandos, botão direito num comando → <b>Definir atalho</b>. Com o cursor num .tex, o atalho insere o comando. O app recusa combinações que já são de outra coisa e diz de quem são.')}
+    ${item('projetos', 'Comandos deste projeto', 'Um terceiro grupo na barra, só deste projeto, que vai junto com a pasta (nuvem e git). Os seus <b>\\newcommand</b> já aparecem ali sozinhos. Botão direito numa parte vazia da barra → Novo comando deste projeto.')}
+    ${item('busca', 'Buscar comandos e símbolos', '<b>Ctrl+Shift+P</b> procura comandos, mais de 170 símbolos matemáticos e as ações do app. Escreva do seu jeito: "integral dupla", "seta", "alfa", "menor ou igual". Enter insere no cursor.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });
@@ -454,7 +455,8 @@ export async function novidades(app) {
 export async function editarComando(app, c, gid) {
   const novo = !c;
   gid = gid || app._tipoAtual()?.id || 'comuns';
-  const opcoes = [...app.comandos.tipos.map((t) => [t.id, t.nome]), ['comuns', 'Comuns a todos os tipos']];
+  const opcoes = [...app.comandos.tipos.map((t) => [t.id, t.nome]), ['comuns', 'Comuns a todos os tipos'],
+    ...(app.projeto && !app.projeto.somenteLeitura ? [['projeto', `Só deste projeto (${app.projeto.nome}): vai junto com a pasta`]] : [])];
   const corpo = el(`<div>
     <div class="campo"><label>Texto do botão</label><input type="text" id="cmd-rotulo" autofocus value="${esc(c?.rotulo || '')}" placeholder="Ex.: |ψ⟩, eq*, Figura"></div>
     <div class="campo"><label>Descrição (aparece ao passar o mouse)</label><input type="text" id="cmd-nome" value="${esc(c?.nome || '')}" placeholder="Ex.: Ket com psi"></div>
@@ -474,8 +476,16 @@ export async function editarComando(app, c, gid) {
       texto: novo ? 'Criar' : 'Salvar', classe: 'primario', acao: async (m) => {
         const rotulo = $('#cmd-rotulo', corpo).value.trim(), modelo = area.value;
         if (!rotulo || !modelo.trim()) { avisar('Preencha o texto do botão e o código.', 'aviso'); return false; }
-        const item = { id: c?.id || 'u:' + Date.now().toString(36), rotulo, nome: $('#cmd-nome', corpo).value.trim(), modelo };
         const destino = $('#cmd-grupo', corpo).value;
+        const item = { id: c?.id || (destino === 'projeto' ? 'j:' : 'u:') + Date.now().toString(36), rotulo, nome: $('#cmd-nome', corpo).value.trim(), modelo, ...(c?.atalho ? { atalho: c.atalho } : {}) };
+        const doProjeto = app.comandosProjeto?.comandos || [];
+        if (destino === 'projeto' || gid === 'projeto') {
+          // entra ou sai do arquivo deste projeto
+          let lista = doProjeto.filter((x) => x.id !== item.id);
+          if (destino === 'projeto') { const i = doProjeto.findIndex((x) => x.id === item.id); lista = [...doProjeto]; if (i >= 0) lista[i] = item; else lista.push(item); }
+          await app.salvarComandosProjeto(lista);
+          if (destino === 'projeto') { m._fim(true); return false; }
+        }
         const e = app.copiaComandos();
         const grupoDe = (id) => (id === 'comuns' ? e.comuns : e.tipos.find((t) => t.id === id).comandos);
         const lista = grupoDe(destino);
@@ -492,7 +502,7 @@ export async function editarComando(app, c, gid) {
       },
     }],
   });
-  if (ok) avisar(novo ? 'Comando criado: ele já está na barra.' : 'Comando atualizado.', 'ok');
+  if (ok) avisar(novo ? 'Comando criado: ele já está na barra. Botão direito nele → Definir atalho.' : 'Comando atualizado.', 'ok', { tempo: 4500 });
   return ok;
 }
 

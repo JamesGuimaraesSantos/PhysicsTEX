@@ -323,6 +323,21 @@ class Nucleo:
             self._salvar_cfg()
         return self.rpc_comandos()
 
+    def rpc_comandos_projeto(self):
+        """Os comandos deste projeto: os criados (no arquivo da pasta) e os \\newcommand dele (detectados)."""
+        if not self.projeto or self.projeto == self._pasta_tutorial():
+            return {'comandos': [], 'detectados': [], 'ignorados': []}
+        d = comandos.projeto_ler(self.projeto)
+        ign = set(d['ignorados'])
+        return dict(d, detectados=[c for c in comandos.detectar_macros(self.projeto) if c['id'] not in ign])
+
+    def rpc_comandos_projeto_salvar(self, comandos_projeto, ignorados=None):
+        if not self.projeto or self.projeto == self._pasta_tutorial():
+            raise PermissionError('Abra um projeto seu para guardar comandos nele.')
+        antes = comandos.projeto_ler(self.projeto)
+        comandos.projeto_salvar(self.projeto, comandos_projeto, antes['ignorados'] if ignorados is None else ignorados)
+        return self.rpc_comandos_projeto()
+
     def rpc_comandos_restaurar(self):
         with self.lock:
             self.cfg['comandos'] = comandos.restaurar(self.cfg.get('comandos'))

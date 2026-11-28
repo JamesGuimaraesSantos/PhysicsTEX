@@ -142,7 +142,7 @@ export function desenharInicio(app) {
       <span><kbd>Ctrl</kbd><kbd>S</kbd> salvar e compilar</span><span><kbd>Ctrl</kbd><kbd>P</kbd> abrir arquivo</span>
       <span><kbd>Ctrl</kbd><kbd>B</kbd> barra lateral</span><span><kbd>Ctrl</kbd><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> código · lado a lado · PDF</span>
       <span><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>J</kbd> código → PDF</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>H</kbd> tela inicial</span>
-      <span><kbd>Ctrl</kbd><kbd>,</kbd> configurações</span>
+      <span><kbd>Ctrl</kbd><kbd>,</kbd> configurações</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd> buscar comandos e símbolos</span>
     </div>
     <div class="ini-rodape">PhysicsTEX ${esc(app.versao || '')}</div>
   </div>`;

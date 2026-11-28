@@ -17,6 +17,8 @@ import { Assistente } from './assistente.js';
 import { Nuvem, baixarDaNuvem } from './nuvem.js';
 import { Estrutura } from './estrutura.js';
 import * as leitura from './leitura.js';
+import * as atalhos from './atalhos.js';
+import * as busca from './busca.js';
 
 class App {
   constructor() {
@@ -339,6 +341,8 @@ class App {
     this.visor.limpar();
     this.visor.posicoes = {};
     this.projeto = { caminho: r.caminho, nome: r.nome, principal: r.principal, somenteLeitura: !!r.somente_leitura };
+    this.comandosProjeto = { comandos: [], detectados: [], ignorados: [] };
+    this.carregarComandosProjeto();
     if (this.assistente.visivel) this.assistente.carregar();     // a conversa é de cada projeto
     this.nuvem.atualizar();
     if (this.estrutura.visivel()) this.estrutura.atualizar();
@@ -569,6 +573,7 @@ class App {
       if (arquivos.length) this.atualizarDadosCompletar();
       if (arquivos.length) { this.corretor.esquecerIdiomas(); this.editor.reverificarOrtografia(); }   // o babel pode ter mudado
       if (arquivos.length) this.estrutura.atualizarDepois();
+      if (arquivos.some((c) => /\.(tex|sty)$/.test(c))) this.carregarComandosProjeto();     // um \\newcommand novo aparece na barra
       this.registrarAtividade();
     } catch (e) {
       avisar('Não consegui salvar: ' + e.message, 'erro', { tempo: 8000 });
@@ -863,10 +868,15 @@ class App {
     bt.textContent = tipo ? tipo.nome : 'Tipo';
     bt.classList.toggle('oculto', !this.projeto || (this.janelaNativa && !this.cfg.barra_sistema));
     this._botoesComandos();
-    // primeiro os básicos, comuns a todos os tipos (eq + label, align, figura, tabela, seção…); depois os do tipo de física
-    const grupos = [[this.comandos?.comuns || [], 'comuns'], [tipo ? tipo.comandos : [], tipo?.id]];
-    grupos.forEach(([cmds, gid], i) => {
-      if (i === 1 && cmds.length && grupos[0][0].length) lista.append(el(`<span class="comandos-sep" title="Daqui em diante: ${esc(tipo?.nome || 'o tipo de física')}"></span>`));
+    // primeiro os básicos, comuns a todos os tipos (eq + label, align, figura, tabela, seção…); depois os do tipo de física;
+    // por fim os deste projeto (os criados nele e os \newcommand dele)
+    const grupos = [[this.comandos?.comuns || [], 'comuns', ''], [tipo ? tipo.comandos : [], tipo?.id, tipo?.nome || 'o tipo de física'],
+      [this.projeto ? this._comandosProjeto() : [], 'projeto', 'deste projeto']];
+    let antes = false;
+    grupos.forEach(([cmds, gid, nome]) => {
+      if (!cmds.length) return;
+      if (antes) lista.append(el(`<span class="comandos-sep" title="Daqui em diante: ${esc(nome)}"></span>`));
+      antes = true;
       cmds.forEach((c, k) => lista.append(this._botaoComando(c, gid, k, cmds.length)));
     });
     requestAnimationFrame(() => this._setasComandos());
@@ -884,22 +894,79 @@ class App {
 
   _botaoComando(c, gid, i, total) {
     const mat = /[\u0370-\u03FF\u2070-\u209F\u2100-\u22FF\u27E8\u27E9\u1D00-\u1DBF]/.test(c.rotulo);
-    const b = el(`<button class="comando${mat ? ' mat' : ''}" draggable="true" data-id="${esc(c.id)}" data-grupo="${esc(gid)}" title="${esc(c.nome || c.rotulo)}\n${esc(config.limparModelo(c.modelo))}">${esc(c.rotulo)}</button>`);
+    const detectado = !!c.detectado, movel = !detectado && (gid !== 'projeto' || i < this.comandosProjeto.comandos.length);
+    const b = el(`<button class="comando${mat ? ' mat' : ''}${detectado ? ' detectado' : ''}${gid === 'projeto' ? ' do-projeto' : ''}" draggable="${movel}" data-id="${esc(c.id)}" data-grupo="${esc(gid)}"
+      title="${esc(c.nome || c.rotulo)}${c.atalho ? `\nAtalho: ${esc(c.atalho)}` : ''}\n${esc(config.limparModelo(c.modelo))}">${esc(c.rotulo)}${c.atalho ? `<span class="cmd-atalho">${esc(c.atalho.replace(/\+/g, ' '))}</span>` : ''}</button>`);
     b.onmousedown = (e) => { if (e.button === 0) e.preventDefault(); };   // não tira o foco do editor
     b.onclick = () => this.usarComando(c);
     b.oncontextmenu = (e) => {
       e.preventDefault();
+      const so = this.projeto && !this.projeto.somenteLeitura;
       menu(e.clientX, e.clientY, [
         { texto: 'Inserir', icone: 'mais', acao: () => this.usarComando(c) },
-        { texto: 'Editar…', icone: 'lapis', acao: () => config.editarComando(this, c, gid) },
-        i > 0 ? { texto: 'Mover para a esquerda', acao: () => this.moverComando(gid, i, i - 1) } : null,
-        i < total - 1 ? { texto: 'Mover para a direita', acao: () => this.moverComando(gid, i, i + 1) } : null,
+        so ? { texto: c.atalho ? `Trocar o atalho (${c.atalho})…` : 'Definir atalho…', icone: 'teclado', acao: () => this.definirAtalho(c, gid) } : null,
+        detectado ? null : { texto: 'Editar…', icone: 'lapis', acao: () => config.editarComando(this, c, gid) },
+        movel && i > 0 ? { texto: 'Mover para a esquerda', acao: () => this.moverComando(gid, i, i - 1) } : null,
+        movel && i < (gid === 'projeto' ? this.comandosProjeto.comandos.length : total) - 1 ? { texto: 'Mover para a direita', acao: () => this.moverComando(gid, i, i + 1) } : null,
         '-',
-        { texto: 'Remover', icone: 'lixeira', perigo: true, acao: () => this.removerComando(c) },
+        detectado ? { texto: 'Esconder da barra', icone: 'x', acao: () => this.esconderDetectado(c) }
+          : { texto: 'Remover', icone: 'lixeira', perigo: true, acao: () => this.removerComando(c, gid) },
       ]);
     };
     return b;
   }
+
+  // ------------------------------------------------------------------ comandos deste projeto (3.8)
+  _comandosProjeto() { return [...(this.comandosProjeto?.comandos || []), ...(this.comandosProjeto?.detectados || [])]; }
+
+  _todosComandos() {
+    return [...(this.comandos?.comuns || []), ...(this.comandos?.tipos || []).flatMap((t) => t.comandos), ...this._comandosProjeto()];
+  }
+
+  async carregarComandosProjeto() {
+    if (!this.projeto) return;
+    const caminho = this.projeto.caminho;
+    const r = await rpc('comandos_projeto').catch(() => null);
+    if (!r || this.projeto?.caminho !== caminho) return;
+    this.comandosProjeto = r;
+    this.desenharComandos();
+  }
+
+  async salvarComandosProjeto(comandos, ignorados = this.comandosProjeto.ignorados) {
+    this.comandosProjeto = await rpc('comandos_projeto_salvar', { comandos_projeto: comandos, ignorados });
+    this.desenharComandos();
+  }
+
+  novoComandoProjeto() { return config.editarComando(this, null, 'projeto'); }
+
+  async esconderDetectado(c) {
+    await this.salvarComandosProjeto(this.comandosProjeto.comandos, [...this.comandosProjeto.ignorados, c.id]);
+    avisar(`"${c.rotulo}" não aparece mais na barra (o \\newcommand continua no projeto).`, 'info', { tempo: 4000 });
+  }
+
+  // o atalho de teclado de um comando: sem conflito com os do app, do editor, do sistema e dos outros comandos
+  async definirAtalho(c, gid) {
+    const r = await atalhos.capturar(c, this._todosComandos());
+    if (r === null) return;
+    if (gid === 'projeto') {
+      const lista = this.comandosProjeto.comandos.map((x) => ({ ...x }));
+      let ign = this.comandosProjeto.ignorados;
+      const i = lista.findIndex((x) => x.id === c.id);
+      if (i >= 0) lista[i].atalho = r || undefined;
+      else {                                  // um \newcommand detectado vira um comando guardado (com o atalho)
+        lista.push({ id: 'j:' + c.id.slice(2), rotulo: c.rotulo, nome: c.nome, modelo: c.modelo, atalho: r || undefined });
+        ign = [...ign, c.id];
+      }
+      await this.salvarComandosProjeto(lista, ign);
+    } else {
+      const e = this.copiaComandos();
+      for (const x of [...e.comuns, ...e.tipos.flatMap((t) => t.comandos)]) if (x.id === c.id) { if (r) x.atalho = r; else delete x.atalho; }
+      await this.salvarComandos(e);
+    }
+    avisar(r ? `${r} insere "${c.rotulo}" (com o cursor num arquivo .tex).` : `Atalho de "${c.rotulo}" tirado.`, 'ok', { tempo: 4000 });
+  }
+
+  _comandoDoAtalho(cb) { return cb ? this._todosComandos().find((c) => c.atalho === cb) : null; }
 
   usarComando(c) {
     if (!this.projeto) { avisar('Abra um projeto para inserir comandos.', 'aviso'); return; }
@@ -915,6 +982,13 @@ class App {
   }
 
   moverComando(gid, de, para) {
+    if (gid === 'projeto') {
+      const lista = [...this.comandosProjeto.comandos];
+      const [item] = lista.splice(de, 1);
+      lista.splice(para, 0, item);
+      this.salvarComandosProjeto(lista);
+      return;
+    }
     const e = this.copiaComandos();
     const g = this._grupo(e, gid);
     if (!g) return;
@@ -923,7 +997,12 @@ class App {
     this.salvarComandos(e);
   }
 
-  async removerComando(c) {
+  async removerComando(c, gid) {
+    if (gid === 'projeto') {
+      await this.salvarComandosProjeto(this.comandosProjeto.comandos.filter((x) => x.id !== c.id));
+      avisar(`"${c.rotulo}" removido deste projeto.`, 'info');
+      return;
+    }
     const e = this.copiaComandos();
     e.comuns = e.comuns.filter((x) => x.id !== c.id);
     for (const t of e.tipos) t.comandos = t.comandos.filter((x) => x.id !== c.id);
@@ -1143,6 +1222,9 @@ class App {
       menu(e.clientX, e.clientY, [
         tipo ? { texto: `Novo comando em "${tipo.nome}"…`, icone: 'mais', acao: () => config.editarComando(this, null, tipo.id) } : null,
         { texto: 'Novo comando comum (todos os tipos)…', icone: 'mais', acao: () => config.editarComando(this, null, 'comuns') },
+        this.projeto && !this.projeto.somenteLeitura ? { texto: 'Novo comando deste projeto…', icone: 'mais', acao: () => this.novoComandoProjeto() } : null,
+        '-',
+        { texto: 'Buscar comandos e símbolos…', icone: 'busca', atalho: 'Ctrl+Shift+P', acao: () => busca.abrir(this) },
       ]);
     });    $('#bt-painel').onclick = () => this.alternarArquivos();
     $('#bt-comandos-abas').onclick = () => this.alternarComandos();
@@ -1244,8 +1326,14 @@ class App {
       return;
     }
     const pare = () => { e.preventDefault(); e.stopPropagation(); };
+    // atalho de um comando, com o cursor no editor: insere o comando ali (3.8)
+    if ((ctrl || e.altKey) && this.projeto && this.editor.view.contentDOM.contains(document.activeElement)) {
+      const cmd = this._comandoDoAtalho(atalhos.combo(e));
+      if (cmd) { pare(); this.usarComando(cmd); return; }
+    }
     if (e.key === 'F11') { pare(); rpc('janela', { acao: 'tela_cheia' }).catch(() => {}); return; }
     if (!ctrl) return;
+    if (k === 'p' && e.shiftKey && !e.altKey) { pare(); busca.abrir(this); return; }
     if (this.leitura && !this.inicioVisivel && !e.altKey) {
       if (k === 's' && !e.shiftKey) { pare(); this.revisao.salvarPdf(); return; }
       if (k === 'k' && !e.shiftKey) {

@@ -1089,6 +1089,32 @@ class TesteCompilacao(unittest.TestCase):
         self.assertEqual((base / 'main.pdf').stat().st_mtime_ns, antes)
 
 
+class TesteComandosProjeto(unittest.TestCase):
+    """3.8: os comandos deste projeto (no arquivo da pasta), os \newcommand detectados e o atalho de cada comando."""
+
+    def test_detecta_newcommand_e_guarda_na_pasta(self):
+        pasta = Path(tempfile.mkdtemp(dir=TMP))
+        (pasta / 'comandos.tex').write_text(
+            '\\newcommand{\\ket}[1]{\\left|#1\\right\\rangle}\n\\newcommand\\R{\\mathbb{R}}\n'
+            '\\newcommand{\\vecd}[2][x]{#1_{#2}}\n\\DeclareMathOperator{\\Tr}{Tr}\n'
+            '% \\newcommand{\\comentado}{nao}\n\\renewcommand{\\chaptermark}[1]{\\markboth{#1}{}}\n')
+        d = {c['rotulo']: c['modelo'] for c in comandos.detectar_macros(pasta)}
+        self.assertEqual(d, {'\\ket': '\\ket{${}}', '\\R': '\\R', '\\vecd': '\\vecd{${}}', '\\Tr': '\\Tr'})
+        salvo = comandos.projeto_salvar(pasta, [{'id': 'j:1', 'rotulo': 'Ĥ', 'nome': 'h', 'modelo': '\\hat{H}', 'atalho': 'Ctrl+Alt+H'},
+                                                {'id': 'j:2', 'rotulo': 'x', 'modelo': 'x', 'atalho': 'tecla ruim'}], ['d:R'])
+        self.assertEqual(salvo['comandos'][0]['atalho'], 'Ctrl+Alt+H')
+        self.assertNotIn('atalho', salvo['comandos'][1])                    # combinação inválida não é guardada
+        self.assertEqual(comandos.projeto_ler(pasta), salvo)
+        self.assertTrue((pasta / '.physicstex-comandos.json').exists())
+        comandos.projeto_salvar(pasta, [], [])                              # vazio: o arquivo some
+        self.assertFalse((pasta / '.physicstex-comandos.json').exists())
+
+    def test_atalho_dos_comandos_globais(self):
+        e = comandos.mesclar(None)
+        e['comuns'][0]['atalho'] = 'Ctrl+Alt+E'
+        self.assertEqual(comandos.salvar(e, [])['comuns'][0]['atalho'], 'Ctrl+Alt+E')
+
+
 class TesteAmostraFonte(unittest.TestCase):
     @unittest.skipUnless(shutil.which('pdflatex') and shutil.which('pdftoppm'), 'precisa de pdflatex e pdftoppm')
     def test_amostra_gera_imagem_e_usa_cache(self):

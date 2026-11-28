@@ -1664,3 +1664,24 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .dep-quebrado b { display: block; color: var(--texto); margin-bottom: 2px; }
 .dep-quebrado span { color: var(--texto-2); }
 .dep-quebrado .comando { margin: 8px 0; }
+/* 3.8: atalhos dos comandos, comandos deste projeto e a busca geral */
+.comando .cmd-atalho { margin-left: 6px; font: 600 9.5px 'JetBrains Mono', monospace; color: var(--texto-3); letter-spacing: .02em; }
+.comando.do-projeto { border-style: dashed; }
+.comando.detectado { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+.at-cap p { margin: 0 0 10px; line-height: 1.5; color: var(--texto-2); }
+.at-teclas { margin: 4px 0 8px; padding: 14px; border-radius: 10px; border: 1px dashed var(--borda-2); text-align: center; font: 600 20px 'JetBrains Mono', monospace; color: var(--texto); outline: none; }
+.at-teclas:focus { border-color: var(--destaque); background: var(--destaque-suave); }
+.at-teclas.erro { border-color: var(--erro); color: var(--erro); }
+.at-msg { min-height: 1.4em; font-size: 12.5px; color: var(--erro); }
+.at-msg.ok { color: var(--ok); }
+.at-modal { width: min(440px, 92vw); }
+.busca-geral { width: min(760px, 92vw); }
+.busca-item { display: grid; grid-template-columns: 74px 1fr auto auto; align-items: center; gap: 12px; }
+.busca-previa { display: flex; align-items: center; justify-content: center; min-height: 26px; color: var(--texto); overflow: hidden; white-space: nowrap; font-size: 13px; }
+.busca-previa.comando { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--sx-comando, var(--destaque)); }
+.busca-previa.acao { color: var(--texto-3); }
+.busca-previa .katex { font-size: 1.15em; }
+.busca-nome { color: var(--texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.busca-detalhe { color: var(--texto-3); font: 11.5px 'JetBrains Mono', monospace; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.busca-item kbd { font-size: 11px; }
+.busca-vazio { padding: 14px; color: var(--texto-3); font-size: 13px; }

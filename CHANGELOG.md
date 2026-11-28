@@ -1,5 +1,14 @@
 # Mudanças
 
+## 3.8 — 2026-11-28
+
+Atalhos e comandos.
+
+- **Atalhos de teclado nos comandos.** Botão direito num comando da barra → **Definir atalho**: aperte a combinação (com Ctrl ou Alt) e, com o cursor num arquivo .tex, ela insere o comando ali. Uma combinação só é aceita se não for de outra coisa: dos atalhos do PhysicsTEX, do editor (lidos do próprio editor), do sistema (como Ctrl+Alt+T, do terminal do GNOME) ou de outro comando; a janela diz com quem colide. O AltGr (que escreve ª, º, ° no teclado brasileiro) nunca vira atalho. O atalho aparece no botão, no balão e em Configurações → Atalhos → Seus comandos.
+- **Comandos deste projeto.** A barra tem um terceiro grupo, depois dos comuns e dos do tipo de física: os comandos só deste projeto. Eles ficam num arquivo oculto dentro da pasta (`.physicstex-comandos.json`), então vão junto para a nuvem e para o git e aparecem no outro computador. Novo: botão direito numa parte vazia da barra → Novo comando deste projeto, ou "Só deste projeto" ao editar um comando.
+- **Os seus `\newcommand` viram comandos.** O app lê os `\newcommand`, `\DeclareMathOperator` e `\NewDocumentCommand` do projeto (por exemplo, do `configuracoes/comandos.tex`) e os põe no grupo do projeto, com um lugar para cada argumento; os de layout (cabeçalho, nomes) ficam de fora. "Esconder da barra" tira um deles; um atalho num deles o transforma num comando guardado.
+- **Busca geral (Ctrl+Shift+P).** Uma caixa só para comandos (de todos os tipos, os comuns e os do projeto), mais de 170 símbolos matemáticos desenhados (letras gregas, operadores, relações, setas, acentos, conjuntos, delimitadores) e as ações do app. Procura no nome, na descrição, no código LaTeX e em palavras-chave em português e inglês, então acha mesmo sem lembrar o nome: "integral dupla", "seta", "menor ou igual", "equação numerada". Enter insere no cursor ou faz a ação.
+
 ## 3.7 — 2026-11-28
 
 A versão da segurança dos arquivos: a nuvem sincroniza nos dois sentidos sem nunca sobrescrever o que mudou dos dois lados.
