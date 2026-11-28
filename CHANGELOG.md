@@ -2,6 +2,7 @@
 
 ## Depois da 3.6 (ainda sem número de versão)
 
+- **Modelo e uso no painel dos agentes:** ao lado do nome do agente, o modelo vira um botão que troca ali mesmo (Claude: Padrão, Haiku, Sonnet, Opus, Fable; Codex e Antigravity: os modelos que o próprio programa lista). O Haiku passa a ser o modelo padrão do Claude. Ao lado, um reloginho abre um cartão com o **uso do limite**: no Claude, a sessão de 5 h e a semana (o mesmo do `/usage`), vindos da última resposta, com "Verificar agora" (um pedido mínimo ao Haiku); no Codex, o plano e os limites que ele grava nos registros; no Antigravity, que não informa a cota, a **situação** (conta e modelos).
 - **Baixar da nuvem com os quatro serviços sempre à vista:** GitHub, Google Drive, OneDrive e Dropbox aparecem mesmo sem conta conectada. Num serviço ainda não conectado, a própria tela conecta a conta pelo navegador (e instala antes o programa que faltar: o `gh` ou o `rclone`); ao conectar, a lista de projetos daquele serviço aparece ali mesmo.
 - **Amostra da fonte no novo projeto:** logo abaixo de "Fonte do documento", um parágrafo com texto e fórmulas na fonte escolhida, como sai no PDF (compilado de verdade e guardado; da segunda vez aparece na hora). Para caber sem rolar, o nome e o lugar do projeto dividem uma linha e a descrição de cada modelo fica numa linha só (inteira ao passar o mouse).
 

@@ -1098,6 +1098,36 @@ class TesteAmostraFonte(unittest.TestCase):
         self.assertEqual(modelos.amostra_fonte('nao-existe', cache)['chave'], r['chave'])
 
 
+class TesteUsoAgentes(unittest.TestCase):
+    """O botão de uso: o Claude guarda o que vem no rate_limit_event; o Codex é lido dos registros de sessão."""
+
+    def test_claude_guarda_as_janelas(self):
+        info = {'status': 'allowed', 'rateLimitType': 'seven_day', 'utilization': 0.62, 'resetsAt': 1796356800,
+                'unifiedWindows': {'seven_day': {'utilization': 0.62, 'resetsAt': 1796356800}, 'five_hour': {'utilization': 0.69, 'resetsAt': 1795898400}}}
+        eventos = list(assistente.agente('claude').traduzir({'type': 'rate_limit_event', 'rate_limit_info': info}, {}, TMP))
+        self.assertEqual(eventos, [('uso', {'info': info})])
+        assistente.salvar_uso_claude(info)
+        u = assistente.uso('claude')
+        self.assertEqual([(j['rotulo'], j['usado']) for j in u['janelas']], [('Sessão (5 h)', 0.69), ('Semana', 0.62)])
+
+    def test_codex_le_os_registros(self):
+        casa = Path(TMP) / 'codex-casa'
+        dia = casa / 'sessions' / '2026' / '11' / '27'
+        dia.mkdir(parents=True, exist_ok=True)
+        lim = {'primary': {'used_percent': 12.0, 'window_minutes': 300, 'resets_at': 1795900000},
+               'secondary': {'used_percent': 40.0, 'window_minutes': 10080, 'resets_at': 1796300000}, 'plan_type': 'plus'}
+        (dia / 'rollout-x.jsonl').write_text(json.dumps({'type': 'event_msg', 'payload': {'type': 'token_count', 'rate_limits': lim}}) + '\n')
+        antes = os.environ.get('CODEX_HOME')
+        os.environ['CODEX_HOME'] = str(casa)
+        try:
+            u = assistente.uso_codex()
+        finally:
+            if antes is None: os.environ.pop('CODEX_HOME')
+            else: os.environ['CODEX_HOME'] = antes
+        self.assertEqual(u['plano'], 'plus')
+        self.assertEqual([(j['rotulo'], j['usado']) for j in u['janelas']], [('Sessão (5 h)', 0.12), ('Semana', 0.4)])
+
+
 class TesteInstalarAgentes(unittest.TestCase):
     """Sem o programa, o botão do agente abre um terminal com o instalador oficial e o login (nada é instalado aqui)."""
 

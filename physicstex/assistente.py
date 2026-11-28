@@ -273,6 +273,7 @@ class Claude(Agente):
                     yield 'ferramenta_fim', {'id': c.get('tool_use_id'), 'ok': not c.get('is_error')}
         elif tipo == 'rate_limit_event':
             info = e.get('rate_limit_info') or {}
+            yield 'uso', {'info': info}                   # o uso do plano (sessão de 5 h, semana), para o botão de uso
             if info.get('status') not in (None, 'allowed', 'allowed_warning'):
                 yield 'limite', {'ate': info.get('resetsAt'), 'tipo_limite': info.get('rateLimitType', '')}
         elif tipo == 'result':
@@ -538,6 +539,120 @@ AGENTES = {a.id: a for a in (Claude(), Antigravity(), Codex())}
 ORDEM = ('claude', 'agy', 'codex')
 
 
+# --------------------------------------------------------------------------------------------- uso do limite
+# O botão ao lado do modelo, no painel dos agentes. Claude: o uso do plano (sessão de 5 h e semana), que vem em cada
+# resposta (rate_limit_event) e fica guardado; "Verificar agora" faz um pedido mínimo ao Haiku. Codex: o plano e os
+# limites que ele mesmo grava nos registros de sessão (~/.codex/sessions). Antigravity: não informa o uso; mostra a
+# situação (conta e modelos).
+ROTULOS_CLAUDE = {'five_hour': 'Sessão (5 h)', 'seven_day': 'Semana', 'seven_day_opus': 'Semana (Opus)',
+                  'seven_day_sonnet': 'Semana (Sonnet)'}
+
+
+def _arq_uso_claude():
+    from . import locais
+    return locais.pasta_cache() / 'uso-claude.json'
+
+
+def salvar_uso_claude(info):
+    janelas = []
+    for k, j in (info.get('unifiedWindows') or {}).items():
+        if isinstance(j, dict) and j.get('utilization') is not None:
+            janelas.append({'rotulo': ROTULOS_CLAUDE.get(k, k), 'usado': float(j['utilization']), 'renova': j.get('resetsAt')})
+    if not janelas and info.get('utilization') is not None:
+        janelas.append({'rotulo': ROTULOS_CLAUDE.get(info.get('rateLimitType'), info.get('rateLimitType') or 'Limite'),
+                        'usado': float(info['utilization']), 'renova': info.get('resetsAt')})
+    if not janelas:
+        return
+    ordem = list(ROTULOS_CLAUDE.values())
+    janelas.sort(key=lambda j: ordem.index(j['rotulo']) if j['rotulo'] in ordem else 99)
+    try:
+        arq = _arq_uso_claude()
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text(json.dumps({'quando': time.time(), 'janelas': janelas}), encoding='utf-8')
+    except OSError:
+        pass
+
+
+def _janela_codex(minutos):
+    m = int(minutos or 0)
+    return {300: 'Sessão (5 h)', 10080: 'Semana', 43200: '30 dias'}.get(m) or (
+        '%d h' % round(m / 60) if m < 2880 else '%d dias' % round(m / 1440))
+
+
+def uso_codex():
+    """O último registro de limites do Codex (plano e janelas), lido das sessões que ele grava."""
+    casa = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex') / 'sessions'
+    try:
+        arquivos = sorted(casa.glob('*/*/*/rollout-*.jsonl'), key=lambda p: p.stat().st_mtime, reverse=True)[:15]
+    except OSError:
+        arquivos = []
+    for arq in arquivos:
+        try:
+            linhas = arq.read_text(encoding='utf-8', errors='replace').splitlines()
+        except OSError:
+            continue
+        for linha in reversed(linhas):
+            if '"rate_limits"' not in linha:
+                continue
+            try:
+                e = json.loads(linha)
+            except ValueError:
+                continue
+            lim = ((e.get('payload') or {}).get('rate_limits')) or e.get('rate_limits')
+            if not isinstance(lim, dict):
+                continue
+            janelas = []
+            for k in ('primary', 'secondary'):
+                j = lim.get(k)
+                if isinstance(j, dict) and j.get('used_percent') is not None:
+                    renova = j.get('resets_at') or (arq.stat().st_mtime + j['resets_in_seconds'] if j.get('resets_in_seconds') else None)
+                    janelas.append({'rotulo': _janela_codex(j.get('window_minutes')), 'usado': float(j['used_percent']) / 100, 'renova': renova})
+            if janelas:
+                return {'tipo': 'uso', 'plano': lim.get('plan_type') or '', 'janelas': janelas, 'quando': arq.stat().st_mtime}
+    return {'tipo': 'uso', 'janelas': [], 'texto': 'O Codex ainda não registrou o seu limite: faça um pedido a ele e veja de novo.'}
+
+
+def uso(ident):
+    ag = agente(ident)
+    if ag.id == 'claude':
+        try:
+            d = json.loads(_arq_uso_claude().read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            d = {'janelas': []}
+        d.update(tipo='uso', verificar=bool(ag.programa()))
+        if not d['janelas']:
+            d['texto'] = 'O Claude informa o uso a cada resposta: faça um pedido, ou verifique agora.'
+        return d
+    if ag.id == 'codex':
+        return uso_codex()
+    est = ag.estado()
+    n = len(ag.modelos()) if est.get('logado') else 0
+    return {'tipo': 'situacao', 'instalado': est.get('instalado'), 'logado': est.get('logado'), 'conta': est.get('conta') or '',
+            'modelos': n, 'texto': 'O Antigravity não informa quanto da cota já foi usado; se ela acabar, o painel avisa.'}
+
+
+def verificar_uso_claude(pasta):
+    """Um pedido mínimo ao Haiku (sem ferramentas e sem guardar a conversa) só para o Claude informar o uso do plano."""
+    exe = agente('claude').programa()
+    if not exe:
+        raise RuntimeError('O Claude Code não está instalado.')
+    Path(pasta).mkdir(parents=True, exist_ok=True)
+    try:
+        r = subprocess.run([exe, '-p', 'Responda apenas: ok', '--model', 'haiku', '--output-format', 'stream-json', '--verbose',
+                            '--max-turns', '1', '--tools', '', '--no-session-persistence', '--strict-mcp-config'],
+                           cwd=pasta, capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as erro:
+        raise RuntimeError('Não consegui perguntar ao Claude: %s' % erro)
+    for linha in r.stdout.splitlines():
+        try:
+            e = json.loads(linha)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get('type') == 'rate_limit_event':
+            salvar_uso_claude(e.get('rate_limit_info') or {})
+    return uso('claude')
+
+
 def agente(ident):
     return AGENTES.get(ident) or AGENTES['claude']
 
@@ -671,6 +786,9 @@ class Assistente:
                     continue
                 if tipo == 'negada':
                     negadas.add(dados['nome'])
+                    continue
+                if tipo == 'uso':
+                    salvar_uso_claude(dados['info'])
                     continue
                 if tipo == 'inicio':
                     sessao_nova = dados.get('sessao') or sessao_nova

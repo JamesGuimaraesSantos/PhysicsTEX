@@ -69,7 +69,7 @@ PADRAO = {
     'ortografia': 'auto',              # auto (pelo babel do projeto) | pt_BR | en_US | desligado
     'ortografia_ingles': True,         # no texto em português, aceitar também palavras em inglês
     'agente_padrao': 'claude',         # agente de IA que o painel usa ao abrir: claude | agy | codex
-    'assistente_modelo': '',           # Claude: '' = o padrão do Claude Code | fable | opus | sonnet | haiku
+    'assistente_modelo': 'haiku',      # Claude: '' = o padrão do Claude Code | fable | opus | sonnet | haiku (o mais rápido e econômico)
     'assistente_modelo_agy': '',       # Antigravity: '' = o padrão do agy | um id de `agy models`
     'assistente_modelo_codex': '',     # Codex: '' = o padrão do codex | um slug do models_cache.json
     'assistente_compilar': True,       # compila depois que o agente edita
@@ -1031,6 +1031,12 @@ class Nucleo:
     def rpc_assistente_agentes(self, forcar=False):
         """Os três agentes: instalado? conectado? (para o menu do ✦ e as configurações)"""
         return self.assistente.estados(bool(forcar))
+
+    def rpc_assistente_uso(self, agente):
+        return assistente.uso(self._agente(agente))
+
+    def rpc_assistente_verificar_uso(self):
+        return assistente.verificar_uso_claude(locais.pasta_cache() / 'verificar-uso')
 
     def rpc_assistente_modelos(self, agente):
         return assistente.agente(self._agente(agente)).modelos()

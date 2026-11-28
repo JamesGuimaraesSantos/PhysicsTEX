@@ -3,7 +3,7 @@
 // ele vai fazendo, e os arquivos que ele edita são recarregados no editor com as linhas mudadas em destaque.
 // O agente do painel é escolhido no menu do botão ✦ (ou no título do painel); o padrão vem das Configurações.
 import { rpc, ouvir } from './ponte.js';
-import { $, el, esc, avisar, nomeDe, menu, menuDe } from './ui.js';
+import { $, el, esc, avisar, nomeDe, menu, menuDe, haQuanto } from './ui.js';
 import { icone } from './icones.js';
 
 export const ORDEM = ['claude', 'agy', 'codex'];
@@ -117,6 +117,9 @@ export class Assistente {
     $('#as-nova').insertAdjacentHTML('afterbegin', icone('mais'));
     $('#as-enviar').innerHTML = icone('enviar');
     $('#as-agente').onclick = (e) => { e.stopPropagation(); if (!menuDe('agentes')) this.menu($('#as-agente'), { noPainel: true }); };
+    $('#as-modelo').onclick = (e) => { e.stopPropagation(); if (!menuDe('modelos')) this.menuModelos(); };
+    $('#as-uso').innerHTML = icone('relogio');
+    $('#as-uso').onclick = (e) => { e.stopPropagation(); this.mostrarUso(); };
     $('#as-nova').onclick = () => this.novaConversa();
     $('#as-enviar').onclick = () => (this.rodando ? this.parar() : this.enviar());
     this.entrada.addEventListener('keydown', (e) => {
@@ -187,10 +190,93 @@ export class Assistente {
     this._desenharModelo();
   }
 
+  _chaveModelo(agente = this.agente) { return agente === 'claude' ? 'assistente_modelo' : 'assistente_modelo_' + agente; }
+
   _desenharModelo() {
-    const cfg = this.app.cfg || {};
-    const m = this.agente === 'claude' ? MODELOS_CLAUDE[cfg.assistente_modelo] : cfg['assistente_modelo_' + this.agente];
-    $('.as-modelo', this.raiz).textContent = m ? (this._nomesModelos?.[m] || m) : '';
+    const cfg = this.app.cfg || {}, v = cfg[this._chaveModelo()] || '';
+    const nome = !v ? 'Padrão' : this.agente === 'claude' ? (MODELOS_CLAUDE[v] || v) : (this._nomesModelos?.[this.agente]?.[v] || v);
+    $('#as-modelo').innerHTML = `<span>${esc(nome)}</span>${icone('setaBaixo', 'seta')}`;
+    $('#as-modelo').title = `Modelo do ${this.nome}: ${nome}. Clique para trocar.`;
+    $('#as-uso').title = this.agente === 'agy' ? 'Situação do Antigravity' : `Uso do limite do ${this.nome}`;
+  }
+
+  // o modelo, escolhido ali mesmo (vale para os próximos pedidos e fica salvo, como nas Configurações)
+  async menuModelos() {
+    const ag = this.agente, k = this._chaveModelo(ag), atual = this.app.cfg?.[k] || '';
+    const r = $('#as-modelo').getBoundingClientRect();
+    let lista = ag === 'claude' ? Object.entries(MODELOS_CLAUDE) : null;
+    if (!lista) {
+      lista = await rpc('assistente_modelos', { agente: ag }).catch(() => []);
+      this._nomesModelos = { ...(this._nomesModelos || {}), [ag]: Object.fromEntries(lista) };
+    }
+    const sub = { haiku: 'o mais rápido e econômico', opus: 'mais caprichado, gasta mais do limite' };
+    menu(r.left, r.bottom + 4, [
+      { texto: 'Padrão', sub: `o mesmo do ${AGENTES[ag].programa} no terminal`, marcado: !atual, acao: () => this._escolherModelo(k, '') },
+      '-',
+      ...lista.map(([v, n]) => ({ texto: n, sub: ag === 'claude' ? sub[v] : undefined, marcado: v === atual, acao: () => this._escolherModelo(k, v) })),
+      ...(lista.length ? [] : [{ texto: ag === 'agy' ? 'Entre na conta para ver os modelos' : 'Faça um pedido para o Codex listar os modelos', classe: 'apagado' }]),
+    ], 'modelos');
+  }
+
+  async _escolherModelo(k, v) {
+    await this.app.mudarConfig({ [k]: v });
+    this._desenharModelo();
+  }
+
+  // ------------------------------------------------------------ uso do limite (ou situação, no Antigravity)
+  async mostrarUso() {
+    const velho = document.querySelector('.uso-caixa');
+    if (velho) { velho.remove(); if (velho.dataset.agente === this.agente) return; }
+    const ag = this.agente, bt = $('#as-uso');
+    const caixa = el(`<div class="uso-caixa" data-agente="${ag}"><div class="uso-carregando"><i class="as-girando"></i></div></div>`);
+    document.body.append(caixa);
+    const posicionar = () => {
+      const r = bt.getBoundingClientRect(), w = caixa.offsetWidth, h = caixa.offsetHeight;
+      caixa.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left - 8)) + 'px';
+      caixa.style.top = (r.bottom + 6 + h > innerHeight - 8 ? r.top - h - 6 : r.bottom + 6) + 'px';
+    };
+    posicionar();
+    const fechar = (e) => {
+      if (e && (caixa.contains(e.target) || bt.contains(e.target))) return;
+      caixa.remove(); removeEventListener('mousedown', fechar, true); removeEventListener('keydown', esc_, true);
+    };
+    const esc_ = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
+    addEventListener('mousedown', fechar, true);
+    addEventListener('keydown', esc_, true);
+    const desenhar = (u) => {
+      if (!caixa.isConnected) return;
+      const a = AGENTES[ag];
+      const quando = (t) => {
+        if (!t) return '';
+        const d = new Date(t * 1000), hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        if (d - Date.now() < 20 * 3600e3) return `renova às ${hora}`;
+        return `renova ${d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')}, ${hora}`;
+      };
+      let html;
+      if (u.tipo === 'situacao') {
+        const sit = !u.instalado ? 'não instalado' : !u.logado ? 'sem conta conectada' : `conectado${u.conta ? ` (${esc(u.conta)})` : ''}`;
+        html = `<div class="uso-cab"><b>${a.nome}</b><span>${sit}</span></div>
+          ${u.logado ? `<div class="uso-linha-texto">${u.modelos} ${u.modelos === 1 ? 'modelo disponível' : 'modelos disponíveis'}</div>` : ''}
+          <p class="uso-nota">${esc(u.texto || '')}</p>`;
+      } else {
+        const linhas = (u.janelas || []).map((j) => {
+          const pct = Math.round(j.usado * 100), cor = pct >= 95 ? 'var(--erro)' : pct >= 80 ? 'var(--aviso)' : 'var(--destaque)';
+          return `<div class="uso-linha"><span class="uso-rot">${esc(j.rotulo)}</span><span class="uso-barra"><i style="width:${Math.min(100, pct)}%;background:${cor}"></i></span><span class="uso-pct">${pct}%</span></div>
+            <div class="uso-renova">${quando(j.renova)}</div>`;
+        }).join('');
+        html = `<div class="uso-cab"><b>Uso do ${a.nome}</b>${u.plano ? `<span>plano ${esc(u.plano)}</span>` : ''}</div>
+          ${linhas || `<p class="uso-nota">${esc(u.texto || '')}</p>`}
+          <div class="uso-pe">${u.quando ? `<span>visto ${haQuanto(u.quando)}</span>` : '<span></span>'}${u.verificar ? '<button class="link">Verificar agora</button>' : ''}</div>`;
+      }
+      caixa.innerHTML = html;
+      const v = $('.uso-pe .link', caixa);
+      if (v) v.onclick = async () => {
+        v.disabled = true; v.textContent = 'verificando…';
+        try { desenhar(await rpc('assistente_verificar_uso')); } catch (e) { avisar(e.message, 'erro', { tempo: 6000 }); v.disabled = false; v.textContent = 'Verificar agora'; }
+      };
+      posicionar();
+    };
+    try { desenhar(await rpc('assistente_uso', { agente: ag })); } catch (e) { caixa.innerHTML = `<p class="uso-nota">${esc(e.message)}</p>`; posicionar(); }
   }
 
   // ------------------------------------------------------------ abrir e fechar
