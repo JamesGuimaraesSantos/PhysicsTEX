@@ -525,9 +525,10 @@ export function listaDependencias(app, d, comBotao) {
     if (d.comando) {
       caixa.append(el(`<p>Comando que será executado (o sistema vai pedir sua senha):</p>`));
       caixa.append(el(`<div class="comando">${esc(d.comando.join(' '))}</div>`));
-      const b = el(`<button class="botao primario" style="margin-top:12px">${icone('baixar')}Instalar o que falta</button>`);
+      const b = el(`<button class="botao primario" style="margin-top:12px">${icone('baixar')}Instalar o que falta<span class="dep-tam"></span></button>`);
       b.onclick = () => instalar(app, faltam.map((i) => i.id), d);
       caixa.append(b);
+      mostrarTamanho($('.dep-tam', b), faltam.map((i) => i.id), ' (%)');
     } else {
       caixa.append(el('<p>Não reconheci o gerenciador de pacotes. Instale o TeX Live (com latexmk) pelo gerenciador da sua distribuição.</p>'));
     }
@@ -554,21 +555,52 @@ export async function instalar(app, ids, d) {
   await p;
 }
 
+// "~670 MB" / "~2,7 GB" do que a instalação vai ocupar no disco (o núcleo pergunta ao gerenciador de pacotes)
+const textoTamanho = (b) => b >= 1024 ** 3 ? '~' + (b / 1024 ** 3).toFixed(1).replace('.', ',') + ' GB' : '~' + Math.max(1, Math.round(b / 1024 ** 2 / 10) * 10) + ' MB';
+async function mostrarTamanho(alvo, ids, molde = '%') {
+  try {
+    const b = await rpc('tamanho_instalacao', { ids });
+    if (b) alvo.textContent = molde.replace('%', textoTamanho(b));
+  } catch { /* sem o tamanho, a escolha continua valendo */ }
+}
+
 export async function avisoDependencias(app, d) {
-  const corpo = el(`<div><p>Para compilar, o PhysicsTEX precisa de alguns programas que não estão instalados neste computador.
-  Posso instalar agora, com a sua permissão.</p></div>`);
-  corpo.append(listaDependencias(app, d, false));
-  const cmd = d.comando_obrigatorios;
-  if (cmd) {
-    corpo.append(el('<p>Vou instalar só o necessário (os opcionais ficam em Configurações → Dependências). Comando — o sistema vai pedir sua senha:</p>'));
-    corpo.append(el(`<div class="comando">${esc(cmd.join(' '))}</div>`));
+  const necessarios = d.itens.filter((i) => !i.ok && i.obrigatorio).map((i) => i.id);
+  const todos = d.itens.filter((i) => !i.ok).map((i) => i.id);
+  const haOpcionais = todos.length > necessarios.length;
+  // primeiro a escolha (com o tamanho de cada uma), depois só o que falta: o que já está instalado não interessa aqui
+  const corpo = el(`<div class="dep-aviso"><p>Para compilar, o PhysicsTEX precisa de programas que não estão instalados neste computador.
+    Posso instalar agora, com a sua permissão (o sistema vai pedir sua senha).</p></div>`);
+  if (d.comando_obrigatorios) {
+    corpo.append(el(`<div class="dep-escolhas">
+      ${haOpcionais ? `<div class="dep-escolha"><b>Instalar tudo<span class="dep-tam" data-q="tudo"></span></b>
+        <span>O necessário e os opcionais abaixo: fontes dos modelos, XeLaTeX, corretor ortográfico, nuvem… Nada fica faltando depois.</span></div>` : ''}
+      <div class="dep-escolha"><b>${haOpcionais ? 'Só o necessário' : 'Instalar'}<span class="dep-tam" data-q="necessario"></span></b>
+        <span>${haOpcionais ? 'O que falta para compilar. Os opcionais podem ser instalados depois, em Configurações → Dependências (ou quando o app pedir).' : 'O que falta para compilar.'}</span></div>
+    </div>`));
+    mostrarTamanho($('[data-q=necessario]', corpo), necessarios, ' · %');
+    if (haOpcionais) mostrarTamanho($('[data-q=tudo]', corpo), todos, ' · %');
   }
-  const ok = await modal({
+  const lista = el('<div class="lista-dep compacta"></div>');
+  for (const i of d.itens.filter((x) => !x.ok)) {
+    lista.append(el(`<div class="dep falta${i.obrigatorio ? '' : ' opcional'}">${icone(i.obrigatorio ? 'erro' : 'aviso')}
+      <span class="rotulo">${esc(i.descricao)}</span><span class="tag">${i.obrigatorio ? 'necessário' : 'opcional'}</span></div>`));
+  }
+  corpo.append(lista);
+  if (d.comando_obrigatorios) {
+    corpo.append(el(`<details class="dep-comandos"><summary>Ver os comandos</summary>
+      ${haOpcionais ? `<p>Tudo:</p><div class="comando">${esc(d.comando.join(' '))}</div><p>Só o necessário:</p>` : ''}
+      <div class="comando">${esc(d.comando_obrigatorios.join(' '))}</div></details>`));
+  }
+  const escolha = await modal({
     titulo: 'Faltam programas para compilar',
     corpo,
-    botoes: [{ texto: 'Agora não', valor: false }, ...(cmd ? [{ texto: 'Instalar', icone: 'baixar', classe: 'primario', valor: true }] : [])],
+    botoes: [{ texto: 'Agora não', valor: false }, ...(!d.comando_obrigatorios ? [] : haOpcionais ? [
+      { texto: 'Só o necessário', valor: 'necessario' },
+      { texto: 'Instalar tudo', icone: 'baixar', classe: 'primario', valor: 'tudo' },
+    ] : [{ texto: 'Instalar', icone: 'baixar', classe: 'primario', valor: 'necessario' }])],
   });
-  if (ok) await instalar(app, d.itens.filter((i) => !i.ok && i.obrigatorio).map((i) => i.id), d);
+  if (escolha) await instalar(app, escolha === 'tudo' ? todos : necessarios, d);
 }
 
 // ---------------------------------------------------------------- novo projeto

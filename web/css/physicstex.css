@@ -1559,3 +1559,14 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .prob-instalar p { margin: 0 0 6px; }
 .prob-instalar .botao { margin-top: 4px; height: 32px; }
 .prob-instalar .terminal { margin-top: 8px; max-height: 160px; }
+.dep-aviso > p { margin: 0 0 12px; }
+.dep-escolhas { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.dep-escolha { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--borda); background: var(--fundo-campo); font-size: 12.5px; line-height: 1.45; color: var(--texto-2); }
+.dep-escolha b { font-size: 13.5px; color: var(--texto); }
+.dep-escolha .dep-tam { font-weight: 400; color: var(--texto-2); }
+.lista-dep.compacta { margin: 0; max-height: 240px; overflow-y: auto; }
+.lista-dep.compacta .dep { padding: 4px 10px; font-size: 12.5px; }
+.dep-comandos { margin-top: 10px; font-size: 12.5px; }
+.dep-comandos summary { cursor: pointer; color: var(--texto-2); }
+.dep-comandos p { margin: 8px 0 4px; color: var(--texto-2); }
+.dep-comandos .comando { display: block; height: auto; white-space: normal; font: 12px/1.5 'JetBrains Mono', monospace; word-break: normal; overflow-wrap: anywhere; padding: 8px 10px; }

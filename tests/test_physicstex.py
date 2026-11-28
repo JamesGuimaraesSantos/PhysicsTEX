@@ -1129,6 +1129,16 @@ class TesteInstalacao(unittest.TestCase):
         self.assertTrue(all(e['pedido'] == 'b' for e in ev2))
         self.assertEqual(ev1[-1]['estado'], 'ok')
 
+    def test_tamanho_da_instalacao(self):
+        self.d.gerenciador = self.orig[1]
+        self.assertEqual(self.d.tamanho([]), 0)
+        if self.d.gerenciador() == 'pacman':
+            n = self.d.tamanho(['git'])           # já instalado (ou só uma atualização): pequeno, nunca erro
+            self.assertIsInstance(n, int)
+            self.assertLess(n, 500 * 1024 ** 2)
+        self.d.gerenciador = lambda: 'apt'        # sem resposta rápida e sem senha: None (a janela não mostra tamanho)
+        self.assertIsNone(self.d.tamanho(['git']))
+
     def test_espera_outro_programa_e_destrava_trava_velha(self):
         self.d.comando = lambda ids: ['pkexec', 'echo', 'instalando']
         os.environ['PHYSICSTEX_INSTALAR_SECO'] = '1'

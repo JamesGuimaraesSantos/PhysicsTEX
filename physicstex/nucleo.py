@@ -1505,6 +1505,9 @@ class Nucleo:
             self._depend = dependencias.verificar()
         return self._depend
 
+    def rpc_tamanho_instalacao(self, ids):
+        return dependencias.tamanho(ids)
+
     def rpc_instalar(self, ids, pedido=None):
         def trabalho():
             dependencias.instalar(ids, self.emitir, pedido)

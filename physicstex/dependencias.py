@@ -178,6 +178,31 @@ def pacotes_para(ids):
     return pm, lista
 
 
+def tamanho(ids):
+    """Espaço em disco (bytes) que instalar `ids` vai ocupar, com as dependências; None quando não dá para saber
+    (por enquanto só o pacman responde rápido e sem senha). O que já está instalado não conta."""
+    import re
+    pm, lista = pacotes_para(ids)
+    if not lista:
+        return 0
+    if pm != 'pacman':
+        return None
+    env = dict(os.environ, LC_ALL='C')
+    try:
+        r = subprocess.run(['pacman', '-Sp', '--needed', '--print-format', '%n'] + lista, capture_output=True,
+                           text=True, env=env, timeout=30)
+        if r.returncode != 0:
+            return None
+        nomes = r.stdout.split()
+        if not nomes:
+            return 0
+        info = subprocess.run(['pacman', '-Si'] + nomes, capture_output=True, text=True, env=env, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    unidade = {'B': 1, 'KiB': 1024, 'MiB': 1024 ** 2, 'GiB': 1024 ** 3}
+    return int(sum(float(n) * unidade.get(u, 1) for n, u in re.findall(r'^Installed Size\s*:\s*([\d.]+)\s*(\w+)', info, re.M)))
+
+
 def comando(ids):
     pm, lista = pacotes_para(ids)
     if not pm or not lista:
