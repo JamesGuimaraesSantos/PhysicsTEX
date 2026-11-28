@@ -15,6 +15,11 @@ if args[:1] == ['authorize']:
     print('Paste the following into your remote machine --->\n%s\n<---End paste' % json.dumps(token)); sys.exit(0)
 # FALSO_ONEDRIVE: imita a parte do OneDrive que usa a internet (a lista de unidades e a conferência de cada uma).
 # FALSO_UNIDADES = "id|Nome (tipo),…" na ordem da lista; FALSO_UNIDADES_OK = os ids que abrem.
+# FALSO_PRONTO = um arquivo: enquanto ele não existe, a conta "nunca abriu o OneDrive" (nenhuma unidade abre); quando
+# existe (o teste o cria ao "abrir o OneDrive no navegador"), a lista passa a ser FALSO_UNIDADES_DEPOIS, e todas abrem.
+if os.environ.get('FALSO_PRONTO') and os.path.exists(os.environ['FALSO_PRONTO']):
+    os.environ['FALSO_UNIDADES'] = os.environ['FALSO_UNIDADES_DEPOIS']
+    os.environ['FALSO_UNIDADES_OK'] = ','.join(u.split('|')[0] for u in os.environ['FALSO_UNIDADES_DEPOIS'].split(','))
 if os.environ.get('FALSO_ONEDRIVE') and args[:2] == ['config', 'update'] and '--state' in args:
     estado, resultado = args[args.index('--state') + 1], args[args.index('--result') + 1]
     if estado == 'choose_type_done' and resultado == 'onedrive':

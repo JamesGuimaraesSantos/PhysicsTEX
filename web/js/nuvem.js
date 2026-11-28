@@ -287,6 +287,14 @@ export class Nuvem {
       const linha = el('<div class="nt-botoes"></div>');
       linha.append(de, cancelar);
       caixa.append(linha);
+    } else if (cx.passo === 'criar') {
+      // a conta nunca abriu o OneDrive: a Microsoft só o cria quando ele é aberto; o PhysicsTEX tenta sozinho até abrir
+      caixa.append(el(`<p><i class="as-girando"></i> Sua conta ainda não tem o ${esc(s.nome)}: a Microsoft só o cria na primeira vez que ele é aberto. Abri o ${esc(s.nome)} no navegador; quando a página dele carregar, o PhysicsTEX continua sozinho.</p>`));
+      const de = el(`<button class="botao">${icone('externo')}Abrir o ${esc(s.nome)} de novo</button>`);
+      de.onclick = () => rpc('abrir_url', { url: cx.url }).catch(() => {});
+      const linha = el('<div class="nt-botoes"></div>');
+      linha.append(de, cancelar);
+      caixa.append(linha);
     } else {
       caixa.append(el(`<p><i class="as-girando"></i> ${cx.passo === 'terminando' ? 'Autorizado. Terminando…' : 'Preparando…'}</p>`), cancelar);
     }

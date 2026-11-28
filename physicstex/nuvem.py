@@ -466,13 +466,14 @@ class Conexao:
     """Entrar numa conta pelo navegador. GitHub: o `gh auth login --web` dá um código de uso único, que a página mostra
     (a pessoa cola no site). Google Drive, OneDrive e Dropbox: o rclone abre um servidor local, o navegador vai à página
     de autorização do serviço e volta com o token. Uma conexão de cada vez; os passos chegam como eventos 'nuvem'
-    {estado: 'conexao', servico, passo: codigo|navegador|terminando|ok|erro|cancelado}."""
+    {estado: 'conexao', servico, passo: codigo|navegador|criar|terminando|ok|erro|cancelado}."""
     ESPERA = 600            # s para a pessoa autorizar no navegador
 
     def __init__(self, emitir, abrir_url, ao_conectar=None, registro=None):
         self.emitir, self.abrir_url, self.ao_conectar = emitir, abrir_url, ao_conectar
         self.qual, self.proc, self.cancelado, self.ultimo = None, None, False, None
         self.erros = {}                 # serviço -> o erro da última tentativa (fica no cartão até tentar de novo)
+        self._cancelou = threading.Event()
         self.registro = Path(registro) if registro else None      # passos e erros de cada tentativa (nunca token nem código)
         self._lock = threading.Lock()
 
@@ -506,6 +507,7 @@ class Conexao:
             if not programa('gh' if qual == 'github' else 'rclone'):
                 raise FileNotFoundError('Falta o %s (Configurações → Dependências).' % ('GitHub CLI (gh)' if qual == 'github' else 'rclone'))
             self.qual, self.cancelado, self.ultimo = qual, False, None
+            self._cancelou.clear()
             self.erros.pop(qual, None)
         self._log('começou (rclone %s)' % (self._versao_rclone() if qual != 'github' else '-'))
         alvo = self._github if qual == 'github' else self._rclone
@@ -514,6 +516,7 @@ class Conexao:
 
     def cancelar(self):
         self.cancelado = True
+        self._cancelou.set()
         proc = self.proc
         if proc and proc.poll() is None:
             try:
@@ -607,45 +610,31 @@ class Conexao:
         nome = SERVICOS[tipo]['remoto']
         _rodar(['rclone', 'config', 'delete', nome], timeout=30)           # sobra de uma conexão anterior que não terminou
         extra = list(SERVICOS[tipo]['args']) + (['client_id=' + client_id, 'client_secret=' + client_secret] if client_id else [])
-        unidades, estado_unidade, tentadas = None, None, []      # OneDrive: as unidades ainda por tentar
+        estado_tipo = None                                          # OneDrive: a pergunta do tipo (para listar as unidades de novo)
         try:
             r = self._config(['config', 'create', nome, tipo] + extra)
             for _ in range(40):                                             # as perguntas do rclone, uma por vez
                 estado, op = r.get('State') or '', r.get('Option') or {}
                 if r.get('Error'):
-                    if unidades:                                           # a unidade escolhida não abriu: a próxima
-                        self._log('a unidade %s não abriu: %s' % (tentadas[-1], r['Error'][:300]))
-                        valor, rotulo = unidades.pop(0)
-                        tentadas.append('%s [%s…]' % (rotulo, valor[:6]))
-                        r = self._config(['config', 'update', nome, '--continue', '--state', estado_unidade, '--result', valor])
-                        continue
-                    erro = r['Error']
-                    if len(tentadas) > 1:
-                        erro = 'nenhuma das %d unidades do OneDrive abriu (%s). Último erro: %s' % (len(tentadas), ', '.join(tentadas), erro)
-                    raise RuntimeError('O rclone respondeu: ' + erro[:1500])
+                    raise RuntimeError('O rclone respondeu: ' + r['Error'][:1500])
                 if not estado:
                     return
                 nome_op = op.get('Name')
-                if nome_op != 'config_driveid':
-                    unidades = None                                        # a unidade abriu (ou não era pergunta de unidade)
                 self._log('pergunta %s (estado %s)' % (nome_op, estado))
+                if nome_op == 'config_driveid':                            # OneDrive: qual unidade (e se ela existe)
+                    r = self._unidade(nome, estado, op.get('Examples') or [], estado_tipo)
+                    continue
                 if nome_op == 'config_shared_client_id':
                     resposta = 'true'            # o ID compartilhado do rclone (o aviso de que ele vai acabar aparece na tela)
                 elif nome_op == 'config_is_local':
                     resposta = 'false'           # o PhysicsTEX roda o "rclone authorize" ele mesmo
                 elif nome_op == 'config_token':
                     resposta = self._autorizar(op.get('Help') or '', tipo)
-                elif nome_op == 'config_driveid':
-                    unidades = ordenar_unidades(op.get('Examples') or [])
-                    self._log('unidades: ' + '; '.join('%s [%s…]' % (h, v[:6]) for v, h in unidades))
-                    if not unidades:
-                        raise RuntimeError('O OneDrive não mostrou nenhuma unidade.')
-                    estado_unidade = estado
-                    resposta, rotulo = unidades.pop(0)
-                    tentadas = ['%s [%s…]' % (rotulo, resposta[:6])]
-                else:                            # o resto (unidade do OneDrive, Shared Drive…) fica no padrão
+                else:                            # o resto (tipo de conta do OneDrive, Shared Drive…) fica no padrão
                     exemplos = op.get('Examples') or []
                     resposta = op.get('DefaultStr') or (exemplos[0].get('Value') if exemplos else '') or ''
+                    if nome_op == 'config_type':
+                        estado_tipo = estado
                 if self.cancelado:
                     raise InterruptedError
                 r = self._config(['config', 'update', nome, '--continue', '--state', estado, '--result', resposta])
@@ -653,6 +642,61 @@ class Conexao:
         except BaseException:
             _rodar(['rclone', 'config', 'delete', nome], timeout=30)       # nada pela metade fica configurado
             raise
+
+    # ---- OneDrive: escolher a unidade; se a conta nunca abriu o OneDrive, abrir e esperar a Microsoft criá-lo
+    ESPERA_CRIAR = 300      # s esperando o OneDrive novo ficar pronto
+    INTERVALO = 6           # s entre uma tentativa e outra
+
+    def _tentar_unidades(self, nome, estado, unidades):
+        """Tenta cada unidade, na ordem; devolve (resposta do rclone da que abriu, None) ou (None, o erro)."""
+        tentadas, erro = [], ''
+        for valor, rotulo in unidades:
+            r = self._config(['config', 'update', nome, '--continue', '--state', estado, '--result', valor])
+            if not r.get('Error'):
+                return r, None
+            tentadas.append('%s [%s…]' % (rotulo, valor[:6]))
+            erro = r['Error']
+            self._log('a unidade %s não abriu: %s' % (tentadas[-1], erro[:300]))
+        if len(tentadas) > 1:
+            erro = 'nenhuma das %d unidades do OneDrive abriu (%s). Último erro: %s' % (len(tentadas), ', '.join(tentadas), erro)
+        return None, erro
+
+    def _unidade(self, nome, estado, exemplos, estado_tipo):
+        unidades = ordenar_unidades(exemplos)
+        self._log('unidades: ' + '; '.join('%s [%s…]' % (h, v[:6]) for v, h in unidades))
+        r, erro = self._tentar_unidades(nome, estado, unidades) if unidades else (None, 'O OneDrive não mostrou nenhuma unidade.')
+        if r:
+            return r
+        if not (estado_tipo and re.search(UNIDADE_NAO_CRIADA, erro or '', re.I)):
+            raise RuntimeError('O rclone respondeu: ' + erro[:1500])
+        # A conta nunca abriu o OneDrive: a Microsoft só o cria na primeira vez que ele é aberto no navegador (a unidade
+        # aparece na lista, mas não abre). O PhysicsTEX abre o OneDrive (a pessoa acabou de entrar na conta, então ele
+        # carrega direto) e tenta de novo sozinho até a unidade abrir, sem pedir login outra vez.
+        empresa = any('(business)' in h for _, h in unidades)
+        url = 'https://www.office.com/launch/onedrive' if empresa else 'https://onedrive.live.com/'
+        self._log('a unidade não abre: o OneDrive ainda não foi criado? abrindo %s e tentando de novo' % url)
+        self._passo('criar', url=url)
+        try:
+            self.abrir_url(url)
+        except Exception:  # noqa: BLE001 — o cartão tem o botão para abrir à mão
+            pass
+        fim, tentativa = time.time() + self.ESPERA_CRIAR, 0
+        while time.time() < fim:
+            if self._cancelou.wait(self.INTERVALO):
+                raise InterruptedError
+            tentativa += 1
+            lista = self._config(['config', 'update', nome, '--continue', '--state', estado_tipo, '--result', 'onedrive'])
+            op = lista.get('Option') or {}
+            if lista.get('Error') or op.get('Name') != 'config_driveid':
+                self._log('tentativa %d: a lista de unidades não veio (%s)' % (tentativa, (lista.get('Error') or op.get('Name') or '')[:200]))
+                continue
+            unidades = ordenar_unidades(op.get('Examples') or [])
+            r, erro = self._tentar_unidades(nome, lista.get('State') or estado, unidades)
+            if r:
+                self._log('o OneDrive ficou pronto na tentativa %d (%s)' % (tentativa, '; '.join(h for _, h in unidades)))
+                self._passo('terminando')
+                return r
+        raise RuntimeError('O OneDrive não ficou pronto em %d minutos. Último erro: %s' % (self.ESPERA_CRIAR // 60, erro or ''))
 
     @staticmethod
     def _versao_rclone():
@@ -691,6 +735,10 @@ class Conexao:
         return token.group(1).strip()
 
 
+# a unidade aparece na lista, mas não abre: a conta ainda não tem o OneDrive criado (ou ele é de outra pessoa)
+UNIDADE_NAO_CRIADA = r'ObjectHandle is Invalid|Failed to query root for drive|itemNotFound|mysite not found|ResourceNotFound|nenhuma das \d+ unidades'
+
+
 def ordenar_unidades(exemplos):
     """As unidades que o OneDrive lista ([(id, 'Nome (tipo)')]) na ordem de tentar: a que se chama "OneDrive" (a principal
     da conta), depois a última da lista (o rclone acrescenta no fim a de /me/drive quando /me/drives não a traz), depois
@@ -716,9 +764,11 @@ def explicar_conexao(texto):
                'o rclone. Tente com uma conta pessoal da Microsoft ou peça ao suporte de TI para aprovar o app “rclone”.')
     elif re.search(r'access_denied|declined|user_cancel|cancell?ed by (the )?user', t, re.I):
         msg = 'A autorização foi recusada na página do serviço. Se foi sem querer, tente de novo e clique em Aceitar/Permitir.'
-    elif re.search(r'nenhuma das \d+ unidades|Failed to query root for drive|ObjectHandle is Invalid', t, re.I):
-        msg = ('Você entrou na conta, mas a unidade do OneDrive não abriu. Se a conta for de uma instituição, o OneDrive '
-               'dela pode precisar ser aberto uma vez pelo navegador antes; depois, tente de novo.')
+    elif re.search(r'não ficou pronto', t, re.I):
+        msg = ('A conta entrou, mas o OneDrive dela não ficou pronto. Abra o OneDrive no navegador (onedrive.live.com), espere '
+               'a página dele carregar e clique em “Tentar de novo”.')
+    elif re.search(UNIDADE_NAO_CRIADA, t, re.I):
+        msg = 'Você entrou na conta, mas a unidade do OneDrive não abriu.'
     elif re.search(r'query available drives|drive ID manually', t, re.I):
         msg = ('Você entrou na conta, mas o OneDrive não mostrou nenhuma unidade (acontece em contas de instituição em que o '
                'OneDrive ainda não foi aberto). Abra o OneDrive uma vez pelo navegador e tente de novo.')

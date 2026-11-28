@@ -672,16 +672,59 @@ class TesteConexao(unittest.TestCase):
             self.assertEqual(ev[-1]['passo'], 'ok', ev)
             registro = (self.tmp / 'conexoes.log').read_text()
             self.assertEqual(registro.count('não abriu'), 2)
-            # nenhuma abre: o erro diz quais foram tentadas e é explicado
+            # nenhuma abre (nem depois de abrir o OneDrive no navegador): desiste no fim da espera, dizendo quais tentou
             nuvem.desconectar('physicstex-onedrive')
             os.environ['FALSO_UNIDADES_OK'] = ''
-            ev, _ = self._conectar('onedrive')
+            nuvem.Conexao.INTERVALO, nuvem.Conexao.ESPERA_CRIAR = 0.2, 1
+            ev, abertos = self._conectar('onedrive')
             self.assertEqual(ev[-1]['passo'], 'erro')
-            self.assertIn('a unidade do OneDrive não abriu', ev[-1]['texto'])
+            self.assertIn('criar', [e['passo'] for e in ev])
+            self.assertEqual(abertos[-1], 'https://www.office.com/launch/onedrive')       # conta de instituição
+            self.assertIn('não ficou pronto', ev[-1]['texto'])
             self.assertIn('nenhuma das 3 unidades', ev[-1]['texto'])
             self.assertNotIn('physicstex-onedrive', self._remotos())
         finally:
+            nuvem.Conexao.INTERVALO, nuvem.Conexao.ESPERA_CRIAR = 6, 300
             for k in ('FALSO_ONEDRIVE', 'FALSO_UNIDADES', 'FALSO_UNIDADES_OK'):
+                os.environ.pop(k, None)
+
+    def test_onedrive_nunca_aberto(self):
+        # o caso dele: a conta nunca usou o OneDrive. A unidade aparece na lista, mas não abre ("ObjectHandle is Invalid")
+        # até alguém abrir o OneDrive no navegador; o app abre, espera e continua sozinho, sem pedir login de novo.
+        pronto = self.tmp / 'onedrive-aberto'
+        os.environ.update(FALSO_ONEDRIVE='1', FALSO_UNIDADES='b!86xH|OneDrive (personal)', FALSO_UNIDADES_OK='',
+                          FALSO_PRONTO=str(pronto), FALSO_UNIDADES_DEPOIS='b!nova|OneDrive (personal)')
+        antes = (nuvem.Conexao.INTERVALO, nuvem.Conexao.ESPERA_CRIAR)
+        nuvem.Conexao.INTERVALO, nuvem.Conexao.ESPERA_CRIAR = 0.3, 20
+        try:
+            eventos, fim, abertos = [], threading.Event(), []
+
+            def abrir(url):                           # "abrir o OneDrive": daqui a 1 s a Microsoft o terá criado
+                abertos.append(url)
+                if 'onedrive.live.com' in url:
+                    threading.Timer(1, pronto.touch).start()
+            c = nuvem.Conexao(lambda _n, d: (eventos.append(d), d.get('passo') in ('ok', 'erro', 'cancelado') and fim.set()), abrir,
+                              registro=self.tmp / 'conexoes.log')
+            c.iniciar('onedrive')
+            self.assertTrue(fim.wait(30), eventos)
+            self.assertEqual([e['passo'] for e in eventos], ['navegador', 'terminando', 'criar', 'terminando', 'ok'])
+            self.assertEqual(abertos[-1], 'https://onedrive.live.com/')
+            self.assertEqual(self._remotos()['physicstex-onedrive'].get('token') is not None, True)
+            self.assertIn('o OneDrive ficou pronto na tentativa', (self.tmp / 'conexoes.log').read_text())
+            # sem abrir o OneDrive: desiste no fim da espera, com a explicação e sem sobra
+            nuvem.desconectar('physicstex-onedrive')
+            pronto.unlink()
+            nuvem.Conexao.ESPERA_CRIAR = 2
+            eventos.clear(); fim.clear()
+            c2 = nuvem.Conexao(lambda _n, d: (eventos.append(d), d.get('passo') in ('ok', 'erro', 'cancelado') and fim.set()), lambda u: None)
+            c2.iniciar('onedrive')
+            self.assertTrue(fim.wait(30), eventos)
+            self.assertEqual(eventos[-1]['passo'], 'erro')
+            self.assertIn('não ficou pronto', eventos[-1]['texto'])
+            self.assertNotIn('physicstex-onedrive', self._remotos())
+        finally:
+            nuvem.Conexao.INTERVALO, nuvem.Conexao.ESPERA_CRIAR = antes
+            for k in ('FALSO_ONEDRIVE', 'FALSO_UNIDADES', 'FALSO_UNIDADES_OK', 'FALSO_PRONTO', 'FALSO_UNIDADES_DEPOIS'):
                 os.environ.pop(k, None)
 
     def test_explicar(self):
