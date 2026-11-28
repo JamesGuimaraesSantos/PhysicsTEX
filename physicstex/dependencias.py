@@ -8,6 +8,8 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 # id: (descrição, obrigatório, como verificar)
@@ -183,30 +185,135 @@ def comando(ids):
     return ['pkexec'] + COMANDOS[pm] + lista
 
 
-def instalar(ids, emitir):
-    """Roda a instalação (bloqueante) e manda a saída como eventos 'instalacao'."""
+# O sistema instala um pacote de cada vez: duas instalações juntas (a do aviso do início e a das Configurações, por
+# exemplo) davam "unable to lock database". As do app esperam numa fila; a de outro programa (atualização do sistema,
+# loja de aplicativos), o app espera terminar. Uma trava velha do pacman (de uma instalação interrompida, sem nenhum
+# programa instalando) é apagada no mesmo comando que pede a senha, como o próprio pacman sugere.
+_fila = threading.Lock()
+_em_curso = []
+TRAVA_PACMAN = os.environ.get('PHYSICSTEX_TRAVA_PACMAN', '/var/lib/pacman/db.lck')
+# programas que instalam pacotes: enquanto um deles roda, o gerenciador está ocupado
+INSTALANDO = {
+    'pacman': ('pacman', 'yay', 'paru', 'pamac', 'trizen', 'pikaur'),
+    'apt': ('apt', 'apt-get', 'aptitude', 'dpkg', 'unattended-upgr'),
+    'dnf': ('dnf', 'dnf5', 'yum', 'rpm'),
+    'zypper': ('zypper', 'rpm'),
+}
+# serviços que ficam abertos à toa, mas também podem estar instalando: com eles, a trava nunca é tida como velha
+SERVICOS = ('pamac-daemon', 'packagekitd')
+_TRAVADO = ('unable to lock database', 'could not lock database', 'Could not get lock', 'Unable to acquire the dpkg',
+            'is held by another process', 'System management is locked', 'Waiting for process with pid')
+ESPERA_MAX = 3600
+
+
+def _rodando(nomes):
+    achados = []
+    for n in nomes:
+        try:
+            if subprocess.run(['pgrep', '-x', n], capture_output=True).returncode == 0:
+                achados.append(n)
+        except OSError:
+            pass
+    return achados
+
+
+def _ocupado(pm):
+    """(o que está instalando agora, trava_velha): ([], False) = livre."""
+    if pm == 'pacman':
+        if not os.path.exists(TRAVA_PACMAN):
+            return [], False
+        quem = _rodando(INSTALANDO['pacman']) or _rodando(SERVICOS)
+        return (quem, False) if quem else (['pacman'], True)
+    return _rodando(INSTALANDO.get(pm, ())), False
+
+
+def _esperar_gerenciador(pm, ev):
+    """'livre', 'trava_velha' ou 'desistiu'. Espera (sem limite curto) quem estiver instalando."""
+    inicio = time.monotonic()
+    avisou = False
+    velha = 0
+    while True:
+        quem, trava_velha = _ocupado(pm)
+        if not quem:
+            if avisou:
+                ev('rodando', 'Pronto, terminou. Continuando.\n')
+            return 'livre'
+        if trava_velha:
+            velha += 1
+            if velha >= 3:                 # 3 s seguidos com a trava e nenhum programa instalando
+                ev('rodando', 'O banco de pacotes ficou travado por uma instalação interrompida, sem nenhum programa '
+                              'instalando agora. Vou destravar junto com a instalação.\n')
+                return 'trava_velha'
+        else:
+            velha = 0
+            if not avisou:
+                ev('esperando', 'Outro programa está instalando pacotes agora (%s), e o sistema só deixa um por vez. '
+                                'Espero ele terminar…\n' % ', '.join(quem))
+                avisou = True
+            if time.monotonic() - inicio > ESPERA_MAX:
+                return 'desistiu'
+        time.sleep(1)
+
+
+def instalar(ids, emitir, pedido=None):
+    """Roda a instalação (bloqueante) e manda a saída como eventos 'instalacao' (com o `pedido` de quem pediu)."""
+    def ev(estado, texto):
+        emitir('instalacao', {'estado': estado, 'texto': texto, 'pedido': pedido})
+    if not _fila.acquire(blocking=False):
+        ev('esperando', 'Esperando a outra instalação do PhysicsTEX (%s) terminar: o sistema instala um pacote de cada '
+                        'vez. Esta começa logo depois.\n' % ', '.join(_em_curso))
+        _fila.acquire()
+    try:
+        _em_curso[:] = ids
+        return _instalar(ids, ev)
+    finally:
+        _em_curso.clear()
+        _fila.release()
+
+
+def _instalar(ids, ev):
     cmd = comando(ids)
     if not cmd:
-        emitir('instalacao', {'estado': 'erro', 'texto': 'Não reconheci o gerenciador de pacotes desta distribuição. '
-                                                         'Instale o TeX Live e o latexmk pelo gerenciador do sistema.'})
+        ev('erro', 'Não reconheci o gerenciador de pacotes desta distribuição. '
+                   'Instale o TeX Live e o latexmk pelo gerenciador do sistema.')
         return False
-    if os.environ.get('PHYSICSTEX_INSTALAR_SECO'):
-        cmd = ['echo', '[simulação]'] + cmd
-    emitir('instalacao', {'estado': 'iniciada', 'texto': '$ ' + ' '.join(cmd) + '\n'})
-    try:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                text=True, errors='replace')
-    except FileNotFoundError as erro:
-        emitir('instalacao', {'estado': 'erro', 'texto': 'Não consegui iniciar a instalação: %s' % erro})
-        return False
-    for linha in proc.stdout:
-        emitir('instalacao', {'estado': 'rodando', 'texto': linha})
-    rc = proc.wait()
-    if rc == 126 or rc == 127:
-        emitir('instalacao', {'estado': 'erro', 'texto': 'Instalação cancelada (a senha não foi confirmada).'})
-        return False
-    if rc != 0:
-        emitir('instalacao', {'estado': 'erro', 'texto': 'A instalação terminou com erro (código %d).' % rc})
-        return False
-    emitir('instalacao', {'estado': 'ok', 'texto': 'Instalação concluída.'})
-    return True
+    pm = gerenciador()
+    for tentativa in range(2):
+        situacao = _esperar_gerenciador(pm, ev)
+        if situacao == 'desistiu':
+            ev('erro', 'Outro programa ficou mais de uma hora instalando pacotes. Espere ele terminar (ou reinicie o '
+                       'computador) e clique em Instalar de novo.')
+            return False
+        rodar = list(cmd)
+        if situacao == 'trava_velha':
+            rodar = ['pkexec', 'sh', '-c', 'rm -f "$0" && exec "$@"', TRAVA_PACMAN] + cmd[1:]
+        if os.environ.get('PHYSICSTEX_INSTALAR_SECO'):
+            rodar = ['echo', '[simulação]'] + rodar
+        ev('iniciada', '$ ' + ' '.join(rodar) + '\n')
+        try:
+            proc = subprocess.Popen(rodar, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                    text=True, errors='replace')
+        except FileNotFoundError as erro:
+            ev('erro', 'Não consegui iniciar a instalação: %s' % erro)
+            return False
+        travado = False
+        with proc:
+            for linha in proc.stdout:
+                travado = travado or any(t in linha for t in _TRAVADO)
+                ev('rodando', linha)
+            rc = proc.wait()
+        if rc == 126 or rc == 127:
+            ev('erro', 'Instalação cancelada (a senha não foi confirmada).')
+            return False
+        if rc != 0 and travado and tentativa == 0:
+            # outro programa começou a instalar entre a conferência e o comando: espera ele e tenta mais uma vez
+            ev('rodando', '\nOutro programa começou a instalar pacotes no mesmo instante. Espero ele terminar e tento '
+                          'de novo (o sistema vai pedir a senha mais uma vez).\n')
+            time.sleep(2)
+            continue
+        if rc != 0:
+            ev('erro', 'A instalação terminou com erro (código %d).' % rc)
+            return False
+        ev('ok', 'Instalação concluída.')
+        return True
+    return False

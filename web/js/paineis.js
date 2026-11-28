@@ -2,7 +2,7 @@
 import { icone, iconeArquivo, iconePasta, LOGO } from './icones.js';
 import { AGENTES, seletorAgente } from './assistente.js';
 import { $, $$, el, esc, menu, haQuanto, avisar, nomeDe, pastaDe, debounce } from './ui.js';
-import { rpc } from './ponte.js';
+import { rpc, instalarPacotes } from './ponte.js';
 import { gatoFrente } from './gato.js';
 import * as leitura from './leitura.js';
 
@@ -273,13 +273,11 @@ export function desenharProblemas(app) {
     bt.onclick = async () => {
       bt.disabled = true;
       term.classList.remove('oculto');
-      app._ouvinteInstalacao = (ev) => {
+      const ok = await instalarPacotes(faltas.map((f) => f.id), (ev) => {
         term.textContent += ev.texto + (ev.texto.endsWith('\n') ? '' : '\n');
         term.scrollTop = term.scrollHeight;
-        if (ev.estado === 'ok') { app._ouvinteInstalacao = null; avisar('Instalado. Compilando de novo…', 'ok', { tempo: 3000 }); app.compilar(); }
-        if (ev.estado === 'erro') { app._ouvinteInstalacao = null; bt.disabled = false; }
-      };
-      await rpc('instalar', { ids: faltas.map((f) => f.id) });
+      });
+      if (ok) { avisar('Instalado. Compilando de novo…', 'ok', { tempo: 3000 }); app.compilar(); } else bt.disabled = false;
     };
     corpo.append(caixa);
   }

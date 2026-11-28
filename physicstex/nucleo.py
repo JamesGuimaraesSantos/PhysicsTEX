@@ -1505,9 +1505,9 @@ class Nucleo:
             self._depend = dependencias.verificar()
         return self._depend
 
-    def rpc_instalar(self, ids):
+    def rpc_instalar(self, ids, pedido=None):
         def trabalho():
-            dependencias.instalar(ids, self.emitir)
+            dependencias.instalar(ids, self.emitir, pedido)
             self.corretor.reiniciar()          # dicionários novos só aparecem num processo novo da libenchant
             self._depend = dependencias.verificar()
             self.emitir('dependencias', self._depend)

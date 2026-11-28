@@ -1085,5 +1085,76 @@ class TesteCompilacao(unittest.TestCase):
         self.assertEqual((base / 'main.pdf').stat().st_mtime_ns, antes)
 
 
+class TesteInstalacao(unittest.TestCase):
+    """Fila das instalações e espera pelo gerenciador de pacotes (com comandos e trava falsos: nada é instalado)."""
+
+    def setUp(self):
+        from physicstex import dependencias
+        self.d = dependencias
+        self.orig = (dependencias.comando, dependencias.gerenciador, dependencias._rodando, dependencias.TRAVA_PACMAN)
+        self.path = os.environ['PATH']
+        self.trava = os.path.join(TMP, 'db.lck')
+        dependencias.TRAVA_PACMAN = self.trava
+        dependencias.gerenciador = lambda: 'pacman'
+        dependencias._rodando = lambda nomes: []
+        os.environ.pop('PHYSICSTEX_INSTALAR_SECO', None)
+
+    def tearDown(self):
+        self.d.comando, self.d.gerenciador, self.d._rodando, self.d.TRAVA_PACMAN = self.orig
+        os.environ['PATH'] = self.path
+        if os.path.exists(self.trava):
+            os.remove(self.trava)
+
+    def _rodar(self, ids, eventos):
+        return self.d.instalar(ids, lambda nome, dados: eventos.append(dados), ids[0])
+
+    def test_duas_instalacoes_viram_fila(self):
+        marca = os.path.join(TMP, 'rodando')
+        # cada "instalação" falha se encontrar outra rodando (como o pacman com o banco travado)
+        self.d.comando = lambda ids: ['pkexec', 'sh', '-c', 'test ! -e "$0" || exit 9; touch "$0"; sleep 0.6; rm "$0"; echo feito', marca]
+        os.environ['PATH'] = os.path.join(TMP, 'bin') + os.pathsep + os.environ['PATH']
+        os.makedirs(os.path.join(TMP, 'bin'), exist_ok=True)
+        falso = os.path.join(TMP, 'bin', 'pkexec')
+        Path(falso).write_text('#!/bin/sh\nexec "$@"\n')
+        os.chmod(falso, 0o755)
+        ev1, ev2, res = [], [], {}
+        t1 = threading.Thread(target=lambda: res.update(a=self._rodar(['a'], ev1)))
+        t1.start()
+        time.sleep(0.15)
+        res['b'] = self._rodar(['b'], ev2)
+        t1.join()
+        self.assertEqual(res, {'a': True, 'b': True})
+        self.assertEqual(ev2[0]['estado'], 'esperando')
+        self.assertIn('(a)', ev2[0]['texto'])
+        self.assertTrue(all(e['pedido'] == 'b' for e in ev2))
+        self.assertEqual(ev1[-1]['estado'], 'ok')
+
+    def test_espera_outro_programa_e_destrava_trava_velha(self):
+        self.d.comando = lambda ids: ['pkexec', 'echo', 'instalando']
+        os.environ['PHYSICSTEX_INSTALAR_SECO'] = '1'
+        Path(self.trava).write_text('')
+        # um pacman de verdade segura a trava por ~1,5 s: a instalação espera e roda o comando normal
+        inicio = time.monotonic()
+        threading.Timer(1.5, os.remove, (self.trava,)).start()
+        self.d._rodando = lambda nomes: ['pacman'] if 'pacman' in nomes and os.path.exists(self.trava) else []
+        ev = []
+        self.assertTrue(self._rodar(['x'], ev))
+        self.assertGreater(time.monotonic() - inicio, 1.4)
+        self.assertEqual(ev[0]['estado'], 'esperando')
+        self.assertIn('Pronto', ev[1]['texto'])
+        self.assertNotIn('rm -f', ev[2]['texto'])
+        # trava sem nenhum programa instalando (instalação interrompida): o comando apaga a trava antes
+        Path(self.trava).write_text('')
+        self.d._rodando = lambda nomes: []
+        ev = []
+        self.assertTrue(self._rodar(['x'], ev))
+        cmd = next(e['texto'] for e in ev if e['estado'] == 'iniciada')
+        self.assertIn('rm -f "$0" && exec "$@" ' + self.trava + ' echo instalando', cmd)
+        # trava com a loja de aplicativos aberta: nunca é tida como velha
+        self.d._rodando = lambda nomes: ['packagekitd'] if 'packagekitd' in nomes else []
+        self.assertEqual(self.d._ocupado('pacman'), (['packagekitd'], False))
+        os.environ.pop('PHYSICSTEX_INSTALAR_SECO')
+
+
 if __name__ == '__main__':
     unittest.main()

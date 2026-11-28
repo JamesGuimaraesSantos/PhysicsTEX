@@ -2,7 +2,7 @@
 import { ORDEM, AGENTES } from './assistente.js';
 import { icone, LOGO } from './icones.js';
 import { $, $$, el, esc, modal, fimModal, avisar, confirmar, perguntar } from './ui.js';
-import { rpc, ouvir } from './ponte.js';
+import { rpc, instalarPacotes } from './ponte.js';
 import { editarTemaPersonalizado } from './cores.js';
 import { secaoConfig as secaoNuvem } from './nuvem.js';
 
@@ -541,22 +541,17 @@ export async function instalar(app, ids, d) {
   const term = el('<div class="terminal"></div>');
   const corpo = el(`<div><p>Instalando: <b>${esc(ids.join(', '))}</b>. A janela de senha do sistema vai aparecer.</p></div>`);
   corpo.append(term);
-  let terminou = false;
   const botaoFechar = { texto: 'Fechar', valor: true };
   const p = modal({ titulo: 'Instalando dependências', corpo, botoes: [botaoFechar], fecharFora: false });
-  await rpc('instalar', { ids });
-  const ouvinte = (ev) => {
-    if (terminou) return;
+  // fechar a janela não interrompe a instalação: o aviso no fim chega do mesmo jeito
+  instalarPacotes(ids, (ev) => {
     term.textContent += ev.texto + (ev.texto.endsWith('\n') ? '' : '\n');
     term.scrollTop = term.scrollHeight;
     if (ev.estado === 'ok' || ev.estado === 'erro') {
-      terminou = true;
-      avisar(ev.estado === 'ok' ? 'Dependências instaladas.' : ev.texto, ev.estado === 'ok' ? 'ok' : 'erro', { tempo: 6000 });
+      avisar(ev.estado === 'ok' ? 'Dependências instaladas: ' + ids.join(', ') + '.' : ev.texto, ev.estado === 'ok' ? 'ok' : 'erro', { tempo: 6000 });
     }
-  };
-  app._ouvinteInstalacao = ouvinte;
+  });
   await p;
-  app._ouvinteInstalacao = null;
 }
 
 export async function avisoDependencias(app, d) {
@@ -610,13 +605,11 @@ export async function novoProjeto(app) {
     $('button', caixa).onclick = async () => {
       term.classList.remove('oculto');
       $('button', caixa).disabled = true;
-      app._ouvinteInstalacao = (ev) => {
+      const ok = await instalarPacotes([item.id], (ev) => {
         term.textContent += ev.texto + (ev.texto.endsWith('\n') ? '' : '\n');
         term.scrollTop = term.scrollHeight;
-        if (ev.estado === 'ok') { app._ouvinteInstalacao = null; depois(); }
-        if (ev.estado === 'erro') { app._ouvinteInstalacao = null; $('button', caixa).disabled = false; }
-      };
-      await rpc('instalar', { ids: [item.id] });
+      });
+      if (ok) depois(); else $('button', caixa).disabled = false;
     };
   };
   // fonte que precisa de um pacote ainda não instalado
@@ -683,4 +676,3 @@ export async function novoProjeto(app) {
   if (r) await app.abrirProjeto(r);
 }
 
-ouvir('instalacao', (ev) => { const app = window.ptex; if (app?._ouvinteInstalacao) app._ouvinteInstalacao(ev); });

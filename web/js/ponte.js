@@ -33,3 +33,20 @@ export async function escutar(inicio) {
     }
   }
 }
+
+// Instalação de pacotes do sistema. Cada pedido recebe só os próprios eventos: duas instalações pedidas juntas esperam
+// na fila do núcleo, e a segunda não rouba a saída da primeira. Resolve com true (instalado) ou false (erro/cancelada).
+const instalacoes = new Map();
+let pedidos = 0;
+ouvir('instalacao', (ev) => { instalacoes.get(ev.pedido)?.(ev); });
+export function instalarPacotes(ids, aoEvento) {
+  const pedido = 'i' + Date.now().toString(36) + '-' + (++pedidos);
+  return new Promise((resolver) => {
+    const fim = (ok) => { instalacoes.delete(pedido); resolver(ok); };
+    instalacoes.set(pedido, (ev) => {
+      try { aoEvento?.(ev); } catch (e) { console.error('instalacao', e); }
+      if (ev.estado === 'ok' || ev.estado === 'erro') fim(ev.estado === 'ok');
+    });
+    rpc('instalar', { ids, pedido }).catch((e) => { aoEvento?.({ estado: 'erro', texto: e.message }); fim(false); });
+  });
+}
