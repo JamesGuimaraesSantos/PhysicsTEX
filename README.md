@@ -4,7 +4,7 @@
 
 **Editor de LaTeX para Linux, feito para estudantes que querem escrever LaTeX de um jeito rápido e eficiente, e revisar os próprios trabalhos com calma.**
 
-Na tela ficam só o código `.tex` e o PDF. Você escreve, aperta **Ctrl+S** e o PDF se atualiza. Um clique no PDF leva ao trecho do código que o gerou. Todo o resto fica a um atalho de distância, e o programa incentiva o uso dos atalhos. Na primeira vez, o gato de Schrödinger mostra cada botão num tutorial de dois minutos.
+Na tela ficam só o código `.tex` e o PDF. Você escreve, aperta **Ctrl+S** e o PDF se atualiza. Um clique no PDF leva ao trecho do código que o gerou. Todo o resto fica a um atalho de distância, e o programa incentiva o uso dos atalhos. Na primeira vez, o gato de Schrödinger abre cada tela e mostra como ela funciona, num tutorial de uns quatro minutos.
 
 ![O código ocupando a tela, com a barra de comandos de Mecânica Quântica aberta](docs/captura-escura.png)
 
@@ -91,7 +91,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: **tudo
 | Projetos na nuvem (opcional) | `git` e GitHub CLI (`gh`) para o GitHub; `rclone` para o Google Drive e outros serviços |
 | Corretor ortográfico (opcional) | dicionários de português e inglês: `aspell-pt` e `aspell-en` (Arch) ou `hunspell-pt-br` e `hunspell-en-us` (Debian/Ubuntu) |
 
-**3. Abra.** Procure "PhysicsTEX" no menu, ou rode `physicstex` (ou `physicstex ~/pasta-do-projeto`). Na primeira vez, clique no cartão **Tutorial** da tela inicial: o gato mostra o que cada botão faz. Se faltar algum pacote do TeX, o próprio app mostra o que falta e instala com a sua permissão (Configurações → Dependências).
+**3. Abra.** Procure "PhysicsTEX" no menu, ou rode `physicstex` (ou `physicstex ~/pasta-do-projeto`). Na primeira vez, clique no cartão **Tutorial** da tela inicial: o gato abre cada tela e mostra como ela funciona. Se faltar algum pacote do TeX, o próprio app mostra o que falta e instala com a sua permissão (Configurações → Dependências).
 
 **Atualizar:** dentro da pasta, `git pull` e depois `./instalar.sh` de novo (ele não reinstala o que já está lá).
 
@@ -142,7 +142,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: **tudo
 - **Abas como no Code OSS:** prévia em itálico, duplo clique fixa, botão do meio fecha, arrastar reordena.
 - **Autocompletar com Tab:** comandos (inclusive os seus `\newcommand`), ambientes com o `\end` automático, rótulos em `\ref`/`\eqref` (mostrando a fórmula), citações em `\cite` (com título e autor do `.bib`), arquivos e pacotes.
 - **Tela limpa, um botão por função:** a janela abre maximizada, com uma barra de título fina na cor do tema (arraste para mover, duplo clique para maximizar). Logo abaixo fica uma faixa horizontal de ícones (início, arquivos, problemas, projetos, compilar, configurações), longe da árvore de arquivos e das barras de rolagem. O botão redondo com a seta, antes do minimizar, mostra e oculta essa faixa. O tipo de física e o **∑ Comandos** só aparecem com um projeto aberto.
-- **Tutorial guiado pelo gato** na primeira vez: um projeto de exemplo (só para olhar), a tela apagada menos o botão explicado, e o gato falando num balão e apontando. Pode ser visto de novo em Configurações → Sobre.
+- **Tutorial guiado pelo gato** na primeira vez: começa pela tela inicial e vai abrindo as telas (novo projeto, o projeto de exemplo, que é só para olhar, os painéis, os agentes de IA, a nuvem), com a tela apagada menos o que está sendo explicado e o gato falando num balão e apontando. Pode ser visto de novo em Configurações → Sobre.
 - **Tela inicial** com os projetos e as leituras (capa do PDF de cada um), "continuar de onde parei", busca e atalhos (**Ctrl+Shift+H**).
 - **15 temas, cada um com a sua paleta de código:** Grafite, Lousa, Meia-noite, Nord, Dracula, Gruvbox, Catppuccin, Tokyo Night, Solarized e Rosé Pine (escuros), além de Claro, Papel, Catppuccin Latte, Gruvbox Claro e Solarized Claro. Também há modo "sistema".
 - **Visuais personalizados:** escolha a cor de cada tipo de código (comandos, ambientes, matemática, rótulos, títulos, comentários, números, símbolos, chaves, texto e fundo) num seletor de cores em **quadrado**, **triângulo** ou **disco**, arrastando para variar o tom, com prévia ao vivo. Ao salvar, dê um nome (vem sugerido "Visual personalizado #1", #2…) e diga se ele é **escuro** ou **claro**: ele entra na lista daquele modo. Dá para ter vários; cada cartão tem um lápis para editar e uma lixeira para apagar.

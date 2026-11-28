@@ -156,8 +156,8 @@ export function desenharInicio(app) {
     grade.innerHTML = '';
     const f = filtro.toLowerCase();
     if (app.tutorialVisivel() && !f) {
-      const t = el(`<button class="cartao-projeto cartao-tutorial" title="O gato de Schrödinger mostra o que cada botão faz"><span class="selo-atual">comece aqui</span>
-        <div class="capa">${gatoFrente()}</div><div class="info"><div class="nome">Tutorial</div><div class="quando">O gato mostra cada botão · 2 min</div></div></button>`);
+      const t = el(`<button class="cartao-projeto cartao-tutorial" title="O gato de Schrödinger abre cada tela e mostra como ela funciona"><span class="selo-atual">comece aqui</span>
+        <div class="capa">${gatoFrente()}</div><div class="info"><div class="nome">Tutorial</div><div class="quando">O gato mostra cada tela · 4 min</div></div></button>`);
       t.onclick = () => app.iniciarTutorial();
       grade.append(t);
     }

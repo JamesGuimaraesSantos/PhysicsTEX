@@ -1570,3 +1570,6 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .dep-comandos summary { cursor: pointer; color: var(--texto-2); }
 .dep-comandos p { margin: 8px 0 4px; color: var(--texto-2); }
 .dep-comandos .comando { display: block; height: auto; white-space: normal; font: 12px/1.5 'JetBrains Mono', monospace; word-break: normal; overflow-wrap: anywhere; padding: 8px 10px; }
+/* sem lugar livre para o gato inteiro (uma janela grande na frente): fica só o balão */
+.tut-palco.compacto .tut-gato { display: none; }
+.tut-palco.compacto .tut-balao::after { display: none; }

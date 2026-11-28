@@ -1,7 +1,8 @@
-// Tutorial guiado pelo gato. A tela fica travada e apagada, menos o que está sendo explicado. O gato, no meio,
+// Tutorial guiado pelo gato: começa na tela inicial e vai abrindo as telas que explica. A tela fica travada e apagada,
+// menos o que está sendo explicado. O gato, no meio,
 // fala num balão (o texto aparece aos poucos, como se falasse); quando termina, ele vira de costas e aponta a pata
 // para o botão. Embaixo: Voltar, Próximo e Encerrar tutorial. Teclado: → / Enter próximo, ← voltar, Esc encerrar.
-import { $, el, esc } from './ui.js';
+import { $, el, esc, cancelarModal } from './ui.js';
 import { gatoFrente, gatoCostas, OMBRO } from './gato.js';
 import { rpc } from './ponte.js';
 
@@ -9,43 +10,94 @@ const VEL = 17;                 // ms por letra
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const quadros = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
 
+// Cada passo arruma a própria tela no `antes` (o gato vai abrindo as telas): a tela inicial, a janela de novo projeto,
+// o projeto de exemplo, os painéis e a tela da nuvem. `modal` = a janela que o passo usa (as outras são fechadas);
+// voltar com ← refaz a tela do passo anterior. As Configurações ficam de fora (só são citadas).
 function passos(app) {
   const nativa = app.janelaNativa && !app.cfg.barra_sistema;
   const z = app.cfg.escala_interface || 1;
+  // abre uma janela (sem esperar ela fechar) e espera ela aparecer
+  const abrir = async (sel, fn) => {
+    if (!document.querySelector(sel)) fn();
+    for (let t = 0; t < 80 && !document.querySelector(sel); t++) await espera(100);
+    await espera(200);
+  };
+  const casa = () => { if (!app.inicioVisivel) app.mostrarInicio(true); };
+  // no projeto de exemplo, com o layout de abas, sem a barra de comandos e sem o painel dos agentes
+  const projeto = ({ painel = 'arquivos', aberto = true, comandos = false, lado = false, agentes = false, pdf = false } = {}) => async () => {
+    if (app.inicioVisivel) app.mostrarInicio(false);
+    if (app.assistente?.visivel && !agentes) app.assistente.alternar(false);
+    app.definirLayout(lado ? 'lado' : 'abas');
+    app.mostrarComandos(comandos, false);
+    app.mostrarPainel(painel, aberto);
+    if (pdf) app.mostrarPdf(); else app.mostrarCodigo();
+    if (agentes && !app.assistente?.visivel) app.assistente.alternar(true);
+    // o projeto de exemplo compila ao abrir: o PDF pode ainda não estar pronto (no máximo 25 s)
+    if (pdf || lado) for (let t = 0; t < 250 && !app.visor.doc; t++) await espera(100);
+  };
   const lista = [
-    { texto: 'Oi! Eu sou o gato de Schrödinger, vivo e fora da caixa. Em dois minutinhos te mostro onde fica cada coisa. Use → para passar, ← para voltar e Esc para sair quando quiser.' },
-    { alvo: '#editor-area', antes: () => { app.mostrarComandos(false, false); app.mostrarPainel('arquivos', true); app.mostrarCodigo(); },
-      texto: 'Aqui você escreve o .tex. Ctrl+S salva e já compila o PDF, e o recuo das equações e dos ambientes é arrumado sozinho. Este projeto do tutorial é só para olhar.' },
-    { alvo: '.aba-pdf', antes: () => app.mostrarCodigo(), texto: 'O PDF fica nesta aba, sempre a primeira. Ctrl+3 alterna entre o código e o PDF.' },
-    { alvo: '#pdf-rolagem', antes: () => app.mostrarPdf(),
+    // ---------------------------------------------------------------- a tela inicial
+    { antes: casa,
+      texto: 'Oi! Eu sou o gato de Schrödinger, vivo e fora da caixa. Vou abrindo as telas e te mostrando como tudo funciona. Use → para passar, ← para voltar e Esc para sair quando quiser.' },
+    { alvo: '#inicio .ini-topo .acoes', antes: casa,
+      marcar: [['projeto novo', '[data-a=novo]'], ['pasta que já existe', '[data-a=abrir]'], ['PDF', '[data-a=ler]'], ['nuvem', '[data-a=nuvem]']],
+      texto: 'Esta é a tela inicial, onde tudo começa. Daqui você cria um projeto novo, adiciona a pasta de um projeto que já existe, abre um PDF para estudar ou baixa um projeto que está na nuvem.' },
+    { alvo: '.novo-projeto .modelos', modal: '.novo-projeto', antes: () => { casa(); return abrir('.novo-projeto', () => app.novoProjeto()); },
+      marcar: [['fonte', '#np-fonte'], ['tipo de física', '#np-tipo']],
+      texto: 'Novo projeto abre esta janela. Escolha o modelo: notas de estudo, artigo, dissertação, lista de exercícios, slides, pôster… Embaixo, a fonte do documento e o tipo de física, que decide os comandos prontos.' },
+    { alvo: '.novo-projeto .np-previa', modal: '.novo-projeto', antes: () => { casa(); return abrir('.novo-projeto', () => app.novoProjeto()); },
+      marcar: [['Pré-visualizar', '#np-ver']],
+      texto: 'Antes de criar, Pré-visualizar mostra como o modelo fica com a fonte escolhida. Se faltar algum pacote do TeX, ele oferece instalar ali mesmo.' },
+    { alvo: '#inicio [data-a=ler]', antes: casa,
+      texto: 'Ler um PDF abre qualquer PDF, um livro ou um artigo, para estudar: você marca trechos e pergunta a um agente de IA, que responde ali do lado. Dá também para arrastar o PDF para esta tela.' },
+    { alvo: '#inicio .continuar, #inicio .grade-projetos', antes: casa,
+      texto: 'Aqui ficam os seus projetos e leituras, do mais recente para o mais antigo, com a capa do PDF. O último aberto aparece grande, em Continuar. Botão direito num cartão mostra mais opções.' },
+    { alvo: '#inicio .ini-atalhos', antes: casa,
+      texto: 'E estes são os atalhos que mais valem a pena: com eles você quase não precisa do mouse.' },
+    // ---------------------------------------------------------------- o projeto de exemplo
+    { alvo: '#editor-area', antes: projeto(),
+      texto: 'Agora abri um projeto de exemplo, só para olhar. Aqui você escreve o .tex. Ctrl+S salva e já compila o PDF, e o recuo das equações e dos ambientes é arrumado sozinho.' },
+    { alvo: '.aba-pdf', antes: projeto(), texto: 'O PDF fica nesta aba, sempre a primeira. Ctrl+3 alterna entre o código e o PDF.' },
+    { alvo: '#pdf-rolagem', antes: projeto({ pdf: true }),
       texto: 'Clique num trecho do PDF e o cursor vai direto para a linha certa do código. Ctrl+Alt+J faz o caminho de volta.' },
-    { alvo: '#pdf-barra', antes: () => app.mostrarPdf(),
+    { alvo: '#pdf-barra', antes: projeto({ pdf: true }),
       marcar: [['zoom', '#bt-zoom-menos, #bt-zoom-mais, #bt-zoom-largura, #bt-zoom-pagina'], ['a página', '.pagina-campo'], ['duas páginas', '#bt-pdf-duas'], ['PDF escuro', '#bt-pdf-escuro']],
       texto: 'Na barra do PDF: zoom, a página (digite o número, ou Ctrl+G), duas páginas lado a lado e o PDF escuro para ler à noite.' },
-    app.cfg.revisao_ativa === false ? null : { alvo: '#bt-pdf-revisao', antes: () => app.mostrarPdf(),
+    app.cfg.revisao_ativa === false ? null : { alvo: '#bt-pdf-revisao', antes: projeto({ pdf: true }),
       texto: 'Revisar cria uma cópia fixa do PDF. Leia tudo de uma vez marcando com caneta, marca-texto, texto e notas, sem parar para editar. Depois ligue "Clicável" e vá de cada marca ao código.' },
-    { alvo: '#bt-lado', antes: () => app.mostrarCodigo(), texto: 'Código e PDF lado a lado (Ctrl+2). Arraste o divisor do meio para mudar a proporção.' },
-    { alvo: '#bt-assistente', antes: () => app.mostrarCodigo(),
-      texto: 'Agentes de IA: este botão mostra o Claude, o Antigravity (Gemini) e o Codex; escolha um e, embaixo do código, peça mudanças nos seus arquivos: corrigir um parágrafo, montar uma tabela… Cada um usa o programa dele neste computador, com a sua conta. Ctrl+K abre direto.' },
-    { alvo: '#painel', antes: () => app.mostrarPainel('arquivos', true),
-      texto: 'A árvore de arquivos: cada tipo tem o seu ícone. Um clique abre, duplo clique fixa a aba, botão direito mostra mais opções. Ctrl+B mostra e esconde.' },
-    { alvo: '#trilho', antes: () => app.mostrarComandos(false, false),
-      marcar: [['tela inicial', '#bt-inicio'], ['arquivos', '[data-painel=arquivos]'], ['problemas', '[data-painel=problemas]'], ['projetos', '[data-painel=projetos]'], ['compilar', '#bt-compilar'], ['configurações', '#bt-config']],
-      texto: 'A barra de ícones: tela inicial, arquivos, a estrutura do documento, problemas (os erros da compilação, explicados em português) e projetos. À direita, compilar e configurações.' },
-    { alvo: '#barra-comandos', antes: () => app.mostrarComandos(true, false), marcar: [['um clique', '.comandos-lista .comando:first-child']],
+    { alvo: '#area', antes: projeto({ lado: true }), marcar: [['divisor', '#divisor-pdf']],
+      texto: 'Código e PDF lado a lado (Ctrl+2). Arraste o divisor do meio para mudar a proporção; Ctrl+1 volta a mostrar só o código.' },
+    { alvo: '#assistente', antes: projeto({ agentes: true }), marcar: [['Claude', '#as-agente']],
+      texto: 'Este é o painel dos agentes de IA (Ctrl+K): Claude, Antigravity (Gemini) ou Codex. Peça mudanças nos seus arquivos, como corrigir um parágrafo ou montar uma tabela, e aceite ou recuse cada trecho. Cada um usa o programa dele neste computador, com a sua conta.' },
+    // ---------------------------------------------------------------- os painéis da barra de ícones
+    { alvo: '#painel', antes: projeto({ painel: 'arquivos' }), marcar: [['árvore de arquivos', '[data-painel=arquivos]']],
+      texto: 'Na barra de ícones, a árvore de arquivos: cada tipo tem o seu ícone. Um clique abre, duplo clique fixa a aba, botão direito mostra mais opções. Ctrl+B mostra e esconde.' },
+    { alvo: '#painel', antes: projeto({ painel: 'estrutura' }), marcar: [['estrutura', '[data-painel=estrutura]']],
+      texto: 'A estrutura do documento: capítulos, seções, figuras e equações, na ordem do PDF. Um clique leva até o lugar no código.' },
+    { alvo: '#painel', antes: projeto({ painel: 'problemas' }), marcar: [['Problemas', '[data-painel=problemas]']],
+      texto: 'Problemas: os erros e avisos da compilação, explicados em português, com o arquivo e a linha. Se faltar um pacote, ele oferece instalar; e um botão pede a solução a um agente de IA.' },
+    { alvo: '#painel', antes: projeto({ painel: 'projetos' }), marcar: [['Projetos', '[data-painel=projetos]']],
+      texto: 'Projetos: troque de projeto sem voltar à tela inicial, crie um novo ou adicione os que já existem.' },
+    { alvo: '#trilho', antes: projeto({ aberto: false }),
+      marcar: [['tela inicial', '#bt-inicio'], ['compilar', '#bt-compilar'], ['configurações', '#bt-config']],
+      texto: 'Na mesma barra ficam a tela inicial e, à direita, compilar e as configurações: temas, fontes, atalhos e este tutorial, se quiser ver de novo.' },
+    { alvo: '#barra-comandos', antes: projeto({ aberto: false, comandos: true }), marcar: [['um clique', '.comandos-lista .comando:first-child']],
       texto: 'Comandos prontos de física: um clique insere no cursor. Com o botão direito numa parte vazia, você cria os seus.' },
     nativa
-      ? { fora: { left: 8 / z, top: -30 / z, width: 250 / z, height: 26 / z }, antes: () => app.mostrarComandos(true, false),
+      ? { fora: { left: 8 / z, top: -30 / z, width: 250 / z, height: 26 / z }, antes: projeto({ aberto: false, comandos: true }),
           marcar: [['tipo de física', 'gtk:tipo'], ['∑ Comandos', 'gtk:comandos']],
           texto: 'Lá em cima, o tipo de física do projeto escolhe quais comandos aparecem, e o ∑ Comandos mostra e esconde esta barra.' }
-      : { alvo: '#bt-tipo-barra', antes: () => app.mostrarComandos(true, false), texto: 'O tipo de física do projeto escolhe quais comandos aparecem nesta barra.' },
-    nativa ? { fora: { left: innerWidth - 150 / z, top: -30 / z, width: 26 / z, height: 26 / z }, antes: () => app.mostrarComandos(false, false), marcar: [['setinha', 'gtk:trilho']],
+      : { alvo: '#bt-tipo-barra', antes: projeto({ aberto: false, comandos: true }), texto: 'O tipo de física do projeto escolhe quais comandos aparecem nesta barra.' },
+    nativa ? { fora: { left: innerWidth - 150 / z, top: -30 / z, width: 26 / z, height: 26 / z }, antes: projeto({ aberto: false }), marcar: [['setinha', 'gtk:trilho']],
       texto: 'E a setinha redonda, antes do minimizar, mostra e esconde a barra de ícones.' } : null,
-    { alvo: '[data-painel=nuvem]', antes: () => app.mostrarComandos(false, false),
-      texto: 'A nuvem guarda o projeto no GitHub ou no Google Drive: nada sai daqui antes de você escolher. Depois, ela envia sozinha pouco depois de você salvar.' },
-    { alvo: '#bt-config', antes: () => app.mostrarComandos(false, false),
-      texto: 'Em Configurações ficam os temas, as cores, os tamanhos, as fontes e a lista de atalhos. O tutorial também mora lá, se quiser ver de novo.' },
-    { antes: () => app.mostrarCodigo(), texto: 'Pronto! O segredo do PhysicsTEX são os atalhos: Ctrl+S, Ctrl+P, Ctrl+B e Ctrl+1, 2, 3. Agora é com você. Bons estudos!' },
+    // ---------------------------------------------------------------- a nuvem
+    { alvo: '.nt-modal .nt-como', modal: '.nt-modal', antes: async () => { await projeto({ aberto: false })(); return abrir('.nt-modal', () => app.nuvem.abrirTela()); },
+      texto: 'O botão da nuvem abre esta tela. A nuvem guarda o projeto no GitHub, no Google Drive, no OneDrive ou no Dropbox, em três passos: conecte uma conta (uma vez só), escolha onde o projeto fica e pronto.' },
+    { alvo: '.nt-modal .nt-grade > :first-child', modal: '.nt-modal', antes: async () => { await projeto({ aberto: false })(); return abrir('.nt-modal', () => app.nuvem.abrirTela()); },
+      texto: 'Cada serviço tem um cartão como este. Conectar abre o navegador para você entrar na sua conta, e nada sai daqui antes de você marcar o projeto. Depois, as mudanças sobem sozinhas pouco depois do último Ctrl+S e quando você fecha o projeto.' },
+    { alvo: '[data-painel=nuvem]', antes: projeto({ aberto: false }),
+      texto: 'Com o projeto guardado, este botão passa a abrir um painel ao lado: quando foi o último envio, Enviar agora e Trazer, que traz o que você mudou em outro computador. Para pegar o projeto num computador novo, use Baixar da nuvem, na tela inicial.' },
+    { antes: projeto(), texto: 'Pronto! O segredo do PhysicsTEX são os atalhos: Ctrl+S, Ctrl+P, Ctrl+B e Ctrl+1, 2, 3. Agora é com você. Bons estudos!' },
   ];
   return lista.filter(Boolean);
 }
@@ -106,7 +158,18 @@ export class Tutorial {
     $('.tut-prox', this.raiz).textContent = i === this.passos.length - 1 ? 'Concluir ✓' : 'Próximo ›';
     $('.tut-passo', this.raiz).textContent = `${i + 1} de ${this.passos.length}`;
     this._frente();
+    // a janela aberta que este passo não usa é fechada (a de novo projeto, a da nuvem)
+    const aberta = document.querySelector('#camada-modal.aberta .modal');
+    if (aberta && !(p.modal && aberta.matches(p.modal))) cancelarModal();
     try { await p.antes?.(); } catch (e) { /* segue o tutorial mesmo assim */ }
+    await quadros();
+    if (vez !== this._vez) return;
+    // o que está sendo explicado precisa estar à vista (na tela inicial, os atalhos podem estar lá embaixo)
+    const visto = p.alvo && document.querySelector(p.alvo), rv = visto?.getBoundingClientRect();
+    if (rv && (rv.top < 8 || rv.bottom > innerHeight - 8)) visto.scrollIntoView({ block: 'center' });
+    // o balão já com o tamanho do texto deste passo: o lugar do gato é escolhido pelo tamanho certo
+    $('.tut-texto', this.raiz).textContent = '';
+    $('.tut-fantasma', this.raiz).textContent = p.texto;
     await quadros();
     if (vez !== this._vez) return;
     this._posicionar(true);
@@ -142,22 +205,40 @@ export class Tutorial {
     foco.classList.toggle('vazio', !r || !!this.passos[this.i].fora);
     if (r) Object.assign(foco.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px', opacity: 1 });
     else Object.assign(foco.style, { left: innerWidth / 2 + 'px', top: innerHeight / 2 + 'px', width: '0px', height: '0px' });
-    // o gato fica no meio; se o meio cobre o que está sendo explicado, vai para o lado que estiver livre
+    // o gato fica no meio; se o meio cobre o que está sendo explicado, vai para o lado que estiver livre. Os primeiros
+    // lugares são os preferidos; os das pontas (mais acima, mais abaixo, nos cantos) só quando cobrem bem menos.
     const palco = $('.tut-palco', this.raiz);
-    const W = palco.offsetWidth || 420, H = palco.offsetHeight || 520;
-    const cands = [[innerWidth / 2, innerHeight / 2], [innerWidth * 0.27, innerHeight / 2], [innerWidth * 0.73, innerHeight / 2],
-      [innerWidth / 2, innerHeight * 0.62], [innerWidth * 0.27, innerHeight * 0.62], [innerWidth * 0.73, innerHeight * 0.62]];
-    const sobra = (cx, cy) => {
-      if (!r) return 0;
-      const a = { l: cx - W / 2, t: cy - H / 2, r: cx + W / 2, b: cy + H / 2 };
-      const x = Math.max(0, Math.min(a.r, r.right + 12) - Math.max(a.l, r.left - 12));
-      const y = Math.max(0, Math.min(a.b, r.bottom + 12) - Math.max(a.t, r.top - 12));
-      return x * y;
+    const lugares = [[0.5, 0.5], [0.27, 0.5], [0.73, 0.5], [0.5, 0.62], [0.27, 0.62], [0.73, 0.62],
+      [0.5, 0.78], [0.27, 0.78], [0.73, 0.78], [0.5, 0.3], [0.27, 0.3], [0.73, 0.3],
+      [0.14, 0.5], [0.86, 0.5], [0.14, 0.78], [0.86, 0.78], [0.14, 0.3], [0.86, 0.3],
+      [0.5, 0.1], [0.27, 0.1], [0.73, 0.1], [0.5, 0.92], [0.27, 0.92], [0.73, 0.92]];
+    const escolher = () => {
+      const W = palco.offsetWidth || 420, H = palco.offsetHeight || 520;
+      let melhor = null;
+      for (const [k, [fx, fy]] of lugares.entries()) {
+        const cx = Math.max(W / 2 + 10, Math.min(innerWidth - W / 2 - 10, innerWidth * fx));
+        const cy = Math.max(H / 2 + 10, Math.min(innerHeight - H / 2 - 10, innerHeight * fy));
+        let cobre = 0;
+        if (r) {
+          const x = Math.max(0, Math.min(cx + W / 2, r.right + 12) - Math.max(cx - W / 2, r.left - 12));
+          const y = Math.max(0, Math.min(cy + H / 2, r.bottom + 12) - Math.max(cy - H / 2, r.top - 12));
+          cobre = x * y;
+        }
+        const nota = cobre + k * W * H * 0.01;          // a preferência pelo meio pesa pouco perto de cobrir o alvo
+        if (!melhor || nota < melhor.nota) melhor = { cx, cy, cobre, nota, area: W * H };
+      }
+      return melhor;
     };
-    let melhor = cands[0], nota = Infinity;
-    for (const [k, c] of cands.entries()) { const n = sobra(...c) + k * 2000; if (n < nota) { nota = n; melhor = c; } }
-    const cx = Math.max(W / 2 + 10, Math.min(innerWidth - W / 2 - 10, melhor[0]));
-    const cy = Math.max(H / 2 + 10, Math.min(innerHeight - H / 2 - 10, melhor[1]));
+    // sem lugar livre para o gato inteiro: ele se recolhe e fica só o balão, se assim nada for coberto
+    palco.classList.remove('compacto');
+    let lugar = escolher();
+    if (r && lugar.cobre > 0.05 * lugar.area) {
+      palco.classList.add('compacto');
+      const so = escolher();
+      if (so.cobre < 0.01 * so.area) lugar = so; else palco.classList.remove('compacto');
+    }
+    this.compacto = palco.classList.contains('compacto');
+    const { cx, cy } = lugar;
     palco.classList.toggle('sem-anim', !animar);
     palco.style.left = cx + 'px';
     palco.style.top = cy + 'px';
@@ -173,6 +254,7 @@ export class Tutorial {
   }
 
   _virarEApontar() {
+    if (this.compacto) return;              // recolhido (só o balão): o destaque já mostra o alvo
     const g = this.gato;
     g.classList.remove('virando');
     void g.offsetWidth;
@@ -267,6 +349,10 @@ export class Tutorial {
     removeEventListener('resize', this._redim);
     this.raiz.classList.add('saindo');
     setTimeout(() => this.raiz.remove(), 260);
+    // desfaz o que o gato abriu: a janela, o painel dos agentes, o lado a lado
+    if (document.querySelector('#camada-modal.aberta')) cancelarModal();
+    if (this.app.assistente?.visivel) this.app.assistente.alternar(false);
+    if (this.app.layout !== 'abas') this.app.definirLayout('abas');
     await this.app.fimTutorial(concluido);
   }
 }

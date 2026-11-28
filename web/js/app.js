@@ -235,8 +235,8 @@ class App {
     this.mostrarPainel('arquivos', true);
     this.mostrarComandos(false, false);
     this.mostrarCodigo();
-    // espera o PDF ficar pronto (o projeto compila ao abrir), no máximo 25 s
-    for (let t = 0; t < 250 && !this.visor.doc; t++) await new Promise((ok) => setTimeout(ok, 100));
+    // o tutorial começa pela tela inicial (o projeto de exemplo fica aberto por trás; os passos do PDF esperam ele ficar pronto)
+    this.mostrarInicio(true);
     this.tutorial = new Tutorial(this);
     this.tutorial.iniciar(passo);
   }
