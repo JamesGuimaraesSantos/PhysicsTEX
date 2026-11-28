@@ -439,11 +439,11 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('nuvem', 'A tela da nuvem', 'O botão da nuvem (barra de ícones) abre uma tela com as contas: <b>GitHub</b>, <b>Google Drive</b>, <b>OneDrive</b> e <b>Dropbox</b>. Conecte uma vez e marque “Guardar este projeto aqui”. Depois disso, o mesmo botão abre o painel lateral, mais curto.')}
-    ${item('externo', 'Entrar sem terminal', 'Conectar uma conta abre a página do serviço no navegador; você autoriza e o PhysicsTEX percebe sozinho. No GitHub, o código de uso único aparece na tela, com um botão que copia e abre a página.')}
-    ${item('borracha', 'Borracha', 'Na revisão e na leitura, <b>Apagar</b> virou uma borracha: um toque apaga a marca inteira; passando por cima, apaga o que ela tocar (na caneta, só o pedaço). Ctrl+Z desfaz a passada inteira.')}
-    ${item('lerPdf', 'Livros escaneados', 'No modo leitura, PDFs escaneados (livros antigos, cópias de biblioteca) abriam com as páginas pretas. Agora aparecem certo.')}
-    ${item('estrutura', 'Um clique basta', 'Abrir e fechar pastas da árvore e blocos da Estrutura, trocar de aba e usar um comando pedia dois cliques quando a mão mexia um pouco durante o clique. Agora é um só.')}
+    ${item('baixar', 'Instalar tudo de uma vez', 'Na primeira vez (e em Configurações → Dependências), escolha <b>Instalar tudo</b> ou <b>Só o necessário</b>, com o espaço que cada um ocupa. Se faltar um pacote do TeX ao compilar, a prévia e o painel Problemas mostram um botão <b>Instalar</b>.')}
+    ${item('lerPdf', 'PDFs grandes sem travar', 'No modo leitura, livros escaneados usam bem menos memória: o PhysicsTEX não é mais fechado pelo sistema no meio da leitura.')}
+    ${item('assistente', 'Antigravity e Codex pelo app', 'No painel dos agentes (✦), <b>Instalar e entrar</b> instala o Antigravity e o Codex com o instalador oficial e já pede a conta, como no Claude.')}
+    ${item('info', 'Tutorial novo', 'O gato abre cada tela e mostra como ela funciona, da tela inicial à nuvem. Para ver: Configurações → Sobre → <b>Ver o tutorial de novo</b>.')}
+    ${item('config', 'Configurações mais simples', 'A tela não anda mais sozinha ao mudar uma opção, e o que não precisava ser escolhido virou padrão (só o Tab aceita sugestões). O PDF em <b>Sépia</b> agora amarela o papel de verdade.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });
