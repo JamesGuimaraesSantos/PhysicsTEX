@@ -385,6 +385,12 @@ export function iniciarBusca(app) {
     }
   }, 220);
   inp.addEventListener('input', rodar);
+  const fechar = () => { app.mostrarPainel('arquivos', false); app.editor.focar(); };
+  const btFechar = $('#bt-busca-fechar');
+  if (btFechar) { btFechar.innerHTML = icone('fechar'); btFechar.onclick = fechar; }
+  $('.vista[data-vista="busca"]')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); }
+  });
   $('#busca-maiusculas').onclick = (e) => { opc.maiusculas = !opc.maiusculas; e.currentTarget.classList.toggle('ligado', opc.maiusculas); rodar(); };
   $('#busca-regex').onclick = (e) => { opc.regex = !opc.regex; e.currentTarget.classList.toggle('ligado', opc.regex); rodar(); };
   return { focar: (texto) => { if (texto) inp.value = texto; inp.focus(); inp.select(); rodar(); } };

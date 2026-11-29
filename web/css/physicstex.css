@@ -425,8 +425,8 @@ kbd { font: 11px 'JetBrains Mono', monospace; padding: 1px 5px; border-radius: 4
 #editor .cm-gutter-lint { width: 7px; }
 #editor .cm-gutter-lint .cm-gutterElement { padding: 0; }
 #editor .cm-lint-marker { width: 6px; height: 6px; margin-top: .5em; }
-#editor .cm-lineNumbers .cm-gutterElement { padding: 0 8px 0 6px; min-width: 32px; font-size: .86em; }
-#editor .cm-activeLineGutter { background: transparent; color: var(--texto-2); }
+#editor .cm-lineNumbers .cm-gutterElement { padding: 0 8px 0 6px; min-width: 32px; font-size: .86em; opacity: .52; transition: opacity .12s, color .12s; }
+#editor .cm-activeLineGutter { background: transparent; color: var(--texto); opacity: 1 !important; font-weight: 500; }
 #editor .cm-activeLine { background: var(--linha-ativa); }
 #editor .cm-cursor { border-left: 2px solid var(--destaque) !important; }
 body.cursor-bloco #editor .cm-cursor { border-left: 0 !important; width: .62em; background: color-mix(in srgb, var(--destaque) 70%, transparent); }
@@ -1832,6 +1832,7 @@ select option { background: var(--fundo-elev); color: var(--texto); }
   background: linear-gradient(to bottom, transparent 78%, rgba(0, 0, 0, .14) 100%);
 }
 .cartao-projeto .selo-atual {
+  z-index: 2;
   background: color-mix(in srgb, var(--destaque) 84%, transparent);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
