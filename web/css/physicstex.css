@@ -1922,3 +1922,12 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 }
 .agente-seletor .as-modelo-inline:hover { border-color: var(--destaque); color: var(--texto); }
 .agente-seletor .as-modelo-inline .seta { width: 12px; height: 12px; opacity: .7; }
+
+/* feedback na home (3.12) */
+.ini-rodape { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.ini-rodape .link { color: var(--texto-3); font-size: inherit; }
+.ini-rodape .link:hover { color: var(--destaque); }
+.modal.modal-feedback { width: min(560px, 92vw); }
+.fb-modal { display: flex; flex-direction: column; gap: 11px; }
+.fb-dica { margin: 0; font-size: 12.5px; color: var(--texto-3); }
+.fb-sys { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--texto-2); cursor: pointer; }

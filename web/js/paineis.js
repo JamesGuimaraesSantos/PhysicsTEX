@@ -1,7 +1,7 @@
 // Painéis laterais: projetos, problemas e busca; abrir arquivo rápido (Ctrl+P).
 import { icone, iconeArquivo, iconePasta, LOGO } from './icones.js';
 import { AGENTES, seletorAgente } from './assistente.js';
-import { $, $$, el, esc, menu, haQuanto, avisar, nomeDe, pastaDe, debounce } from './ui.js';
+import { $, $$, el, esc, menu, modal, haQuanto, avisar, nomeDe, pastaDe, debounce } from './ui.js';
 import { rpc, instalarPacotes } from './ponte.js';
 import { gatoFrente } from './gato.js';
 import * as leitura from './leitura.js';
@@ -147,7 +147,7 @@ export function desenharInicio(app) {
       <span><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>J</kbd> código → PDF</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>H</kbd> tela inicial</span>
       <span><kbd>Ctrl</kbd><kbd>,</kbd> configurações</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd> buscar comandos e símbolos</span>
     </div>
-    <div class="ini-rodape">PhysicsTEX ${esc(app.versao || '')}</div>
+    <div class="ini-rodape"><span>PhysicsTEX ${esc(app.versao || '')}</span><span>·</span><button type="button" class="link" data-a="feedback" title="Relatar um bug ou enviar uma sugestão pelo GitHub">Feedback / Relatar bug</button></div>
   </div>`;
   const grade = $('.grade-projetos', ini);
   // o tutorial é um "projeto padrão": aparece na primeira vez e, pedido nas configurações, por 10 minutos
@@ -215,6 +215,7 @@ export function desenharInicio(app) {
   $('[data-a=novo]', ini).onclick = () => app.novoProjeto();
   $('[data-a=ler]', ini).onclick = () => app.lerPdf();
   $('[data-a=scan]', ini).onclick = () => app.transcreverScan();
+  $('[data-a=feedback]', ini).onclick = () => abrirFeedback(app);
   if (!ini._arraste) { ini._arraste = true; leitura.aceitarArraste(app, ini); }      // arrastar um PDF para a tela inicial abre
   const contL = $('.continuar-leitura', ini);
   if (contL) {
@@ -226,6 +227,61 @@ export function desenharInicio(app) {
     cont.onclick = () => app.abrirProjeto(destaque.caminho);
     cont.oncontextmenu = (e) => menuProjeto(app, destaque, e);
   }
+}
+
+async function abrirFeedback(app) {
+  const info = await rpc('info_sistema').catch(() => ({ versao: app.versao || '', distro: 'Linux', python: '', sessao: '' }));
+  const corpo = el(`<div class="fb-modal">
+    <p class="fb-dica">O envio abre o GitHub Issues já preenchido na sua conta (sem spam e sem enviar nenhum arquivo seu).</p>
+    <div class="scan-dest-modo" role="radiogroup" aria-label="Tipo de feedback">
+      <label class="ativo"><input type="radio" name="fb-tipo" value="bug" checked> Relatar um bug</label>
+      <label><input type="radio" name="fb-tipo" value="enhancement"> Sugestão de melhoria</label>
+    </div>
+    <label class="scan-campo"><span>Título</span><input class="entrada" id="fb-titulo" placeholder="Resumo curto do problema ou da ideia" maxlength="140"></label>
+    <label class="scan-campo"><span>Descrição</span><textarea class="tab-entrada" id="fb-desc" rows="6" placeholder="O que aconteceu? Quais passos levaram ao problema?"></textarea></label>
+    <label class="fb-sys"><input type="checkbox" id="fb-info" checked> Incluir dados do sistema (PhysicsTEX ${esc(info.versao)}, ${esc(info.distro)}${info.sessao ? ', ' + esc(info.sessao) : ''})</label>
+  </div>`);
+  const desc = $('#fb-desc', corpo);
+  $$('input[name="fb-tipo"]', corpo).forEach((rad) => {
+    rad.onchange = () => {
+      $$('.scan-dest-modo label', corpo).forEach((l) => l.classList.toggle('ativo', $('input', l).checked));
+      desc.placeholder = rad.value === 'bug'
+        ? 'O que aconteceu? Quais passos levaram ao problema?'
+        : 'Conte a sua ideia e como ela ajudaria no seu dia a dia.';
+    };
+  });
+  const ok = await modal({
+    titulo: 'Feedback / Relatar bug', corpo, classe: 'modal-feedback', fecharFora: false,
+    botoes: [
+      { texto: 'Cancelar', valor: false },
+      { texto: 'Abrir no GitHub', valor: true, classe: 'primario', acao: () => {
+        if (!$('#fb-titulo', corpo).value.trim()) { avisar('Escreva um título curto antes de enviar.', 'aviso'); $('#fb-titulo', corpo).focus(); return false; }
+        return true;
+      } },
+    ],
+    aoAbrir: () => $('#fb-titulo', corpo).focus(),
+  });
+  if (!ok) return;
+  const tipo = $('input[name="fb-tipo"]:checked', corpo)?.value || 'bug';
+  const titulo = $('#fb-titulo', corpo).value.trim();
+  const texto = desc.value.trim();
+  const partes = [texto || '(sem descrição adicional)'];
+  if ($('#fb-info', corpo).checked) {
+    partes.push(
+      '---\n**Ambiente**\n'
+      + `- PhysicsTEX: ${info.versao || '?'}\n`
+      + `- Sistema: ${info.distro || 'Linux'}${info.sessao ? ` (${info.sessao})` : ''}\n`
+      + (info.python ? `- Python: ${info.python}` : ''),
+    );
+  }
+  const params = new URLSearchParams({
+    title: (tipo === 'bug' ? '[Bug] ' : '[Sugestão] ') + titulo,
+    body: partes.join('\n\n').slice(0, 4000),
+    labels: tipo,
+  });
+  const url = 'https://github.com/JamesGuimaraesSantos/PhysicsTEX/issues/new?' + params.toString();
+  await rpc('abrir_url', { url }).catch(() => {});
+  avisar('Abrindo o relato preenchido no GitHub…', 'ok', { tempo: 5000 });
 }
 
 // ---------------------------------------------------------------- problemas

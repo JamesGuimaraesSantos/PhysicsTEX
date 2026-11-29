@@ -317,6 +317,20 @@ class Nucleo:
             'leituras': self.rpc_leituras(),
         }
 
+    def rpc_info_sistema(self):
+        """Informações básicas do ambiente para relatos de bug (sem dados pessoais nem caminhos)."""
+        import platform
+        distro = platform.system()
+        try:
+            for linha in Path('/etc/os-release').read_text(encoding='utf-8', errors='replace').splitlines():
+                if linha.startswith('PRETTY_NAME='):
+                    distro = linha.split('=', 1)[1].strip().strip('"')
+                    break
+        except OSError:
+            pass
+        sessao = ' / '.join(x for x in (os.environ.get('XDG_CURRENT_DESKTOP'), os.environ.get('XDG_SESSION_TYPE')) if x)
+        return {'versao': VERSAO, 'distro': distro, 'python': platform.python_version(), 'sessao': sessao}
+
     # ------------------------------------------------------------------ comandos personalizados
     def rpc_comandos(self):
         return comandos.mesclar(self.cfg.get('comandos'))
