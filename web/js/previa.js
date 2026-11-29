@@ -160,6 +160,18 @@ export function paraKatex(f) {
   return s.trim();
 }
 
+// as macros que a prévia usa (pacote physics + \newcommand do projeto), para outros desenhos (formulário, 3.13)
+export function macrosDe(app = window.ptex) { return { ...PHYSICS, ...(app?.comandosProjeto?.macros || {}) }; }
+
+// o LaTeX da fórmula como a pessoa escreveu (sem \label/\nonumber/\tag; align → aligned), sem expandir o physics
+export function fonteDe(f) {
+  let s = f.src.replace(/\\label\s*\{[^}]*\}/g, '').replace(/\\(nonumber|notag)\b/g, '').replace(/\\tag\*?\s*\{[^}]*\}/g, '');
+  const amb = f.ambiente || '';
+  if (/^(align|flalign|eqnarray|alignat)$/.test(amb)) s = `\\begin{aligned}${s}\\end{aligned}`;
+  else if (/^(gather|multline|dmath)$/.test(amb)) s = `\\begin{gathered}${s}\\end{gathered}`;
+  return s.trim().replace(/[ \t]*\n[ \t]*/g, '\n');
+}
+
 export function previaFormulas(app) {
   return CM.ViewPlugin.fromClass(class {
     constructor(view) {

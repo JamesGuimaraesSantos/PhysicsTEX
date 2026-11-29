@@ -91,7 +91,7 @@ function passos(app) {
           texto: 'Lá em cima, o botão Assuntos escolhe quais comandos aparecem: marque os assuntos do projeto (quantos quiser) e quais grupos ficam na barra. O ∑ Comandos mostra e esconde esta barra.' }
       : { alvo: '#bt-tipo-barra', antes: projeto({ aberto: false, comandos: true }), texto: 'Assuntos: marque os assuntos do projeto (Mecânica Quântica, Relatividade…, quantos quiser) e escolha quais grupos aparecem nesta barra.' },
     { alvo: '#bt-buscar-cmd', antes: projeto({ aberto: true, comandos: true }),
-      texto: 'A lupa (ou Ctrl+Shift+P) busca comandos, símbolos matemáticos e ações, mesmo sem lembrar o nome: "integral dupla", "seta", "alfa". Cole ali o DOI ou o número do arXiv de um artigo e ele vai para o seu .bib, já com o \\cite no cursor.' },
+      texto: 'A lupa (ou Ctrl+Shift+P) busca comandos, símbolos matemáticos e ações, mesmo sem lembrar o nome: "integral dupla", "seta", "alfa". Cole ali o DOI ou o número do arXiv de um artigo e ele vai para o seu .bib, já com o \\cite no cursor. As equações que você guarda no formulário (botão direito numa fórmula) também aparecem aqui.' },
     nativa ? { fora: { left: innerWidth - 150 / z, top: -30 / z, width: 26 / z, height: 26 / z }, antes: projeto({ aberto: false }), marcar: [['setinha', 'gtk:trilho']],
       texto: 'E a setinha redonda, antes do minimizar, mostra e esconde a barra de ícones.' } : null,
     // ---------------------------------------------------------------- a nuvem

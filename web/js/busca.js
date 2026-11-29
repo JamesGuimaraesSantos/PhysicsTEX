@@ -4,6 +4,7 @@
 // (comandos e símbolos) ou faz a ação.
 import { $, $$, el, esc } from './ui.js';
 import * as paineis from './paineis.js';
+import * as formulario from './formulario.js';
 import { mostrar as mostrarAtalho } from './atalhos.js';
 
 // [latex, palavras-chave] — a prévia é o próprio LaTeX desenhado pelo KaTeX
@@ -99,6 +100,9 @@ function acoes(app) {
     a('Itálico (\\emph)', 'italico enfase emph formatar selecao', 'Ctrl+Alt+I', () => app.editor.envolver('\\emph{', '}'), () => app.projeto && app.editor.atual),
     a('Sumário do PDF (capítulos e seções)', 'sumario indice capitulos secoes outline pdf livro', '', () => app.visor.alternarSumario(), () => !!app.visor?._outline?.length),
     a('Buscar no PDF', 'buscar procurar localizar pdf texto', 'Ctrl+F', () => app.visor.abrirBusca(), () => !!app.visor?.paginas?.length),
+    a('Meu formulário (equações guardadas)', 'formulario equacoes guardadas favoritas minhas formulas', '', () => app.abrirFormulario()),
+    a('Guardar a fórmula do cursor no formulário', 'guardar salvar formula equacao formulario favorita', '', () => app.guardarNoFormulario(), () => app.projeto),
+    a('Histórico do projeto (versões guardadas sozinhas)', 'historico versoes antigas restaurar voltar desfazer ontem copia backup', '', () => app.abrirHistorico(), () => app.projeto),
     a('Citar por DOI, arXiv, INSPIRE ou ISBN', 'citar referencia doi arxiv inspire inspirehep isbn livro bibtex bib artigo bibliografia cite', '', () => app.citarPorIdentificador(), () => app.projeto && !app.projeto.somenteLeitura),
     a('Novo comando deste projeto', 'novo comando criar projeto macro', '', () => app.novoComandoProjeto(), () => app.projeto && !app.projeto.somenteLeitura),
     a('Configurações', 'configuracoes preferencias opcoes temas', 'Ctrl+,', () => import('./config.js').then((c) => c.abrirConfiguracoes(app))),
@@ -117,12 +121,13 @@ export function abrir(app) {
   for (const c of app.comandos?.comuns || []) todos.push({ tipo: 'comando', c, grupo: 'Comuns', ordem: 0 });
   for (const c of app._comandosProjeto()) todos.push({ tipo: 'comando', c, grupo: c.detectado ? 'Seu \\newcommand' : 'Deste projeto', ordem: 0 });
   for (const t of app.comandos?.tipos || []) for (const c of t.comandos) todos.push({ tipo: 'comando', c, grupo: t.nome, ordem: ativos.includes(t) ? 0 : 2 });
+  for (const f of app.formulario || []) todos.push({ tipo: 'formula', f, ordem: 0 });         // Meu formulário (3.13)
   for (const [latex, chaves] of SIMBOLOS) todos.push({ tipo: 'simbolo', latex, chaves, ordem: 1 });
   for (const a of acoes(app)) if (a.quando()) todos.push({ ...a, ordem: 3 });
   for (const it of todos) {
-    it.texto = norm(it.tipo === 'comando' ? `${it.c.rotulo} ${it.c.nome} ${it.c.modelo} ${it.grupo}` : it.tipo === 'simbolo' ? `${it.latex} ${it.chaves} simbolo` : `${it.rotulo} ${it.chaves} acao`);
+    it.texto = norm(it.tipo === 'comando' ? `${it.c.rotulo} ${it.c.nome} ${it.c.modelo} ${it.grupo}` : it.tipo === 'formula' ? `${it.f.nome} ${it.f.assunto} ${it.f.latex} formulario equacao` : it.tipo === 'simbolo' ? `${it.latex} ${it.chaves} simbolo` : `${it.rotulo} ${it.chaves} acao`);
     it.palavras = it.texto.split(/[^a-z0-9\\]+/).filter(Boolean);
-    it.titulo = norm(it.tipo === 'comando' ? `${it.c.rotulo} ${it.c.nome}` : it.tipo === 'simbolo' ? it.chaves.split(' ').slice(0, 3).join(' ') : it.rotulo);
+    it.titulo = norm(it.tipo === 'comando' ? `${it.c.rotulo} ${it.c.nome}` : it.tipo === 'formula' ? it.f.nome : it.tipo === 'simbolo' ? it.chaves.split(' ').slice(0, 3).join(' ') : it.rotulo);
   }
   let itens = [], foco = 0;
   const pontos = (it, termos, q) => {
@@ -142,6 +147,7 @@ export function abrir(app) {
       try { return window.katex.renderToString(it.latex, { throwOnError: false, output: 'html' }); } catch { return esc(it.latex); }
     }
     if (it.tipo === 'comando') return esc(it.c.rotulo);
+    if (it.tipo === 'formula') return formulario.desenhar(it.f.latex, false);
     return '›';
   };
   const desenhar = () => {
@@ -156,8 +162,8 @@ export function abrir(app) {
     foco = Math.min(foco, Math.max(0, itens.length - 1));
     lista.innerHTML = itens.length ? '' : '<div class="busca-vazio">Nada encontrado. Tente outra palavra (em português ou inglês), parte do código LaTeX ou o nome do símbolo.</div>';
     itens.forEach((it, k) => {
-      const nome = it.tipo === 'comando' ? (it.c.nome || it.c.rotulo) : it.tipo === 'simbolo' ? it.chaves.split(' ').slice(0, 4).join(' ') : it.rotulo;
-      const detalhe = it.tipo === 'simbolo' ? it.latex : it.tipo === 'comando' ? it.grupo : 'Ação';
+      const nome = it.tipo === 'comando' ? (it.c.nome || it.c.rotulo) : it.tipo === 'formula' ? it.f.nome : it.tipo === 'simbolo' ? it.chaves.split(' ').slice(0, 4).join(' ') : it.rotulo;
+      const detalhe = it.tipo === 'simbolo' ? it.latex : it.tipo === 'comando' ? it.grupo : it.tipo === 'formula' ? `Formulário${it.f.assunto ? ' · ' + it.f.assunto : ''}` : 'Ação';
       const atalho = it.tipo === 'comando' ? mostrarAtalho(it.c.atalho) : it.atalho;
       const linha = el(`<div class="paleta-item busca-item${k === foco ? ' foco' : ''}"><span class="busca-previa ${it.tipo}">${previa(it)}</span>
         <span class="busca-nome">${esc(nome)}</span><span class="busca-detalhe">${esc(detalhe)}</span>${atalho ? `<kbd>${esc(atalho)}</kbd>` : ''}</div>`);
@@ -180,6 +186,7 @@ export function abrir(app) {
     app.editor.focar();
     if (it.tipo === 'comando') app.usarComando(it.c);
     else if (!app.projeto) avisarSemProjeto(app);
+    else if (it.tipo === 'formula') formulario.inserir(app, it.f.latex);
     else app.usarComando({ modelo: it.latex });
   };
   inp.addEventListener('input', () => { foco = 0; desenhar(); });

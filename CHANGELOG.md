@@ -1,5 +1,12 @@
 # Mudanças
 
+## 3.13 — 2026-11-29
+
+Meu formulário e histórico automático.
+
+- **Meu formulário.** Botão direito dentro de uma fórmula → **Guardar no formulário…**: dê um nome e um assunto, e a equação fica guardada para todos os projetos. A **lupa** (Ctrl+Shift+P) acha pelo nome, pelo assunto ou pelo LaTeX, com a equação desenhada, e Enter insere (dentro de uma fórmula, só o LaTeX; fora, um `equation`). Marque **Também na barra de comandos** para ela virar um comando (Universais, um assunto ou Deste projeto). A lupa → **Meu formulário** mostra tudo por assunto, para inserir, pôr na barra, editar ou remover.
+- **Histórico automático, sem git.** A cada compilação que dá certo, o PhysicsTEX guarda uma cópia leve dos arquivos de texto do projeto, fora da pasta dele (não vai para a nuvem nem para o git; uma versão igual à anterior não é gravada). Lupa → **Histórico do projeto**, ou botão direito no código → **Histórico deste arquivo**: as versões por dia, o que cada uma tem de diferente do arquivo de agora (vermelho e verde) e **Restaurar este arquivo** ou **Restaurar tudo desta versão**. Antes de restaurar, o estado de agora também é guardado. Fica tudo dos últimos 2 dias e, antes disso, uma versão por dia, por 120 dias. Desliga em Configurações → Compilação.
+
 ## 3.12 — 2026-11-28
 
 Transcrever scans (PDF escaneado ou fotos de caderno) direto para um novo projeto LaTeX com um agente de IA.

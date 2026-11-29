@@ -77,6 +77,7 @@ class Compilador:
         self._proc = None
         self._geracao = 0
         self.versoes = {}       # raiz -> contador do PDF do visor
+        self.ao_sucesso = None  # (projeto, raiz relativa): chamado depois de cada compilação que deu certo (histórico)
         self.rodando = None
 
     def parar(self):
@@ -186,6 +187,11 @@ class Compilador:
             except OSError as erro:
                 problemas.append({'tipo': 'aviso', 'arquivo': None, 'linha': None, 'dica': '',
                                   'mensagem': 'Não consegui copiar o PDF para a pasta do projeto: %s' % erro})
+        if sucesso and self.ao_sucesso:
+            try:
+                self.ao_sucesso(projeto, rel)
+            except Exception:                   # o histórico nunca atrapalha a compilação
+                pass
         self.emitir('compilacao', {
             'estado': 'ok' if sucesso else 'erro', 'raiz': rel, 'duracao': duracao, 'motor': motor,
             'problemas': [self._relativo(p, projeto) for p in problemas],

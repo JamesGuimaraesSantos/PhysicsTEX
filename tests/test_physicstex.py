@@ -1155,6 +1155,76 @@ class TesteReferencias(unittest.TestCase):
             pacote.arquivos(pasta, raiz)
 
 
+class TesteHistoricoFormulario(unittest.TestCase):
+    """3.13: histórico automático (cópias fora do projeto) e o formulário de equações."""
+
+    def _projeto(self):
+        pasta = Path(tempfile.mkdtemp(dir=TMP)) / 'Notas'
+        pasta.mkdir()
+        (pasta / 'main.tex').write_text('linha 1\nlinha 2\n', encoding='utf-8')
+        (pasta / 'img.png').write_bytes(b'png')
+        return pasta
+
+    def test_versoes_comparar_restaurar_e_limpar(self):
+        from physicstex import historico
+        pasta = self._projeto()
+        n = Nucleo()
+        n.cfg['compilar_ao_abrir'] = False
+        n.rpc_abrir_projeto(str(pasta))
+        t0 = time.time() - 10 * 86400
+        v1 = historico.tirar(pasta, 'main.tex', agora=t0)
+        self.assertIsNotNone(v1)
+        self.assertIsNone(historico.tirar(pasta, 'main.tex', agora=t0 + 60))          # nada mudou: não repete
+        (pasta / 'main.tex').write_text('linha 1\nlinha DOIS\n', encoding='utf-8')
+        (pasta / 'cap.tex').write_text('novo', encoding='utf-8')
+        v2 = historico.tirar(pasta, 'main.tex', agora=t0 + 120)
+        lista = n.rpc_historico()
+        self.assertEqual([x['id'] for x in lista], [v2, v1])
+        self.assertEqual(lista[0]['mudados'], ['cap.tex', 'main.tex'])
+        self.assertTrue(lista[1]['primeira'])
+        self.assertFalse(any(p.name.endswith('.gz') for p in pasta.rglob('*')))      # nada dentro do projeto
+        (pasta / 'main.tex').write_text('linha 1\nlinha TRES\n', encoding='utf-8')
+        c = n.rpc_historico_comparar(v1, 'main.tex')
+        self.assertIn(['-', 'linha 2'], c['linhas'])
+        self.assertIn(['+', 'linha TRES'], c['linhas'])
+        self.assertEqual(n.rpc_historico_arquivos(v1), ['main.tex'])
+        r = n.rpc_historico_restaurar(v1, ['main.tex'])
+        self.assertEqual(r['restaurados'], ['main.tex'])
+        self.assertEqual((pasta / 'main.tex').read_text(encoding='utf-8'), 'linha 1\nlinha 2\n')
+        # o estado de antes da restauração ficou guardado
+        antes = n.rpc_historico()[0]['id']
+        self.assertEqual(historico.ler(pasta, antes, 'main.tex'), 'linha 1\nlinha TRES\n')
+        # limpeza: de dias antigos fica uma por dia
+        historico.limpar(pasta, agora=time.time())
+        ids = [x['id'] for x in n.rpc_historico()]
+        self.assertNotIn(v1, ids)
+        self.assertIn(v2, ids)
+
+    def test_compilacao_certa_tira_versao(self):
+        pasta = self._projeto()
+        n = Nucleo()
+        n.cfg['compilar_ao_abrir'] = False
+        n.rpc_abrir_projeto(str(pasta))
+        n.compilador.ao_sucesso(pasta, 'main.tex')
+        self.assertEqual(len(n.rpc_historico()), 1)
+        n.cfg['historico'] = False
+        (pasta / 'main.tex').write_text('mudou', encoding='utf-8')
+        n.compilador.ao_sucesso(pasta, 'main.tex')
+        self.assertEqual(len(n.rpc_historico()), 1)
+
+    def test_formulario(self):
+        n = Nucleo()
+        antes = len(n.rpc_formulario())
+        lista = n.rpc_formulario_salvar({'nome': 'Schrödinger', 'assunto': 'Mecânica Quântica', 'latex': 'i\\hbar\\pdv{t}\\psi = \\hat H\\psi'})
+        self.assertEqual(len(lista), antes + 1)
+        f = [x for x in lista if x['nome'] == 'Schrödinger'][0]
+        lista = n.rpc_formulario_salvar(dict(f, nome='Schrödinger (tempo)'))           # mesmo id: edita
+        self.assertEqual(len(lista), antes + 1)
+        self.assertEqual(n.rpc_formulario_remover(f['id']), [x for x in lista if x['id'] != f['id']])
+        with self.assertRaises(ValueError):
+            n.rpc_formulario_salvar({'nome': 'vazia', 'latex': '  '})
+
+
 class TesteRascunhos(unittest.TestCase):
     """3.9: o texto não salvo vai para uma cópia fora do projeto; ao abrir de novo, só os diferentes do disco voltam."""
 

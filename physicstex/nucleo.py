@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estatisticas, estrutura, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, scan, sincronia, vigia
+from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estatisticas, estrutura, historico, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, scan, sincronia, vigia
 from .eventos import Eventos
 
 PADRAO = {
@@ -23,6 +23,7 @@ PADRAO = {
     'tamanho_fonte': 14,
     'altura_linha': 1.6,
     'quebra_linha': True,
+    'historico': True,                   # 3.13: cópia leve do projeto a cada compilação que dá certo
     'inicio_aba': 'projetos',            # 3.9: a aba da tela inicial (projetos ou leituras)
     'previa_formulas': True,             # 3.9: balão com a fórmula desenhada (KaTeX) sob o cursor
     'numeros_linha': True,
@@ -168,6 +169,7 @@ class Nucleo:
         self.abertos = []
         self.mtimes = {}
         self.compilador = compilacao.Compilador(self.emitir)
+        self.compilador.ao_sucesso = self._historico_tirar
         self.corretor = ortografia.Corretor(locais.pasta_config())
         self.assistente = assistente.Assistente(self.emitir)
         self.leitura = None            # modo leitura: {'chave', 'nome', 'caminho', 'pasta'} do PDF aberto
@@ -852,6 +854,80 @@ class Nucleo:
         r = pacote.montar(self.projeto, p, destino)
         self._assinatura = None
         return dict(r, zip=self._rel(destino))
+
+    # ------------------------------------------------------------------ meu formulário (3.13)
+    # As equações que a pessoa guarda para reusar, em todos os projetos: <config>/formulario.json
+    def _arq_formulario(self):
+        return locais.pasta_config() / 'formulario.json'
+
+    def rpc_formulario(self):
+        try:
+            lista = json.loads(self._arq_formulario().read_text(encoding='utf-8'))
+            return [f for f in lista if isinstance(f, dict) and f.get('latex')]
+        except (OSError, ValueError):
+            return []
+
+    def rpc_formulario_salvar(self, item):
+        """Cria ou atualiza (mesmo id) uma equação: {id, nome, assunto, latex}."""
+        latex = str((item or {}).get('latex') or '').strip()
+        if not latex:
+            raise ValueError('A equação está vazia.')
+        limpo = {'id': re.sub(r'[^\w-]', '', str(item.get('id') or ''))[:40] or 'f' + str(int(time.time() * 1000)),
+                 'nome': str(item.get('nome') or '').strip()[:120], 'assunto': str(item.get('assunto') or '').strip()[:60],
+                 'latex': latex[:8000], 'quando': time.time()}
+        lista = [f for f in self.rpc_formulario() if f.get('id') != limpo['id']]
+        lista.append(limpo)
+        arq = self._arq_formulario()
+        tmp = arq.with_suffix('.tmp')
+        tmp.write_text(json.dumps(lista, ensure_ascii=False, indent=1), encoding='utf-8')
+        os.replace(tmp, arq)
+        return lista
+
+    def rpc_formulario_remover(self, id):
+        lista = [f for f in self.rpc_formulario() if f.get('id') != id]
+        arq = self._arq_formulario()
+        tmp = arq.with_suffix('.tmp')
+        tmp.write_text(json.dumps(lista, ensure_ascii=False, indent=1), encoding='utf-8')
+        os.replace(tmp, arq)
+        return lista
+
+    # ------------------------------------------------------------------ histórico automático (3.13)
+    def _historico_tirar(self, projeto, raiz=None):
+        if self.cfg.get('historico', True) and Path(projeto) != self._pasta_tutorial():
+            historico.tirar(projeto, raiz)
+
+    def rpc_historico(self):
+        """As versões guardadas deste projeto (da mais nova para a mais antiga)."""
+        if not self.projeto:
+            return []
+        return historico.listar(self.projeto)
+
+    def rpc_historico_arquivos(self, versao):
+        return historico.arquivos(self.projeto, versao) if self.projeto else []
+
+    def rpc_historico_diferentes(self, versao):
+        return historico.diferentes(self.projeto, versao) if self.projeto else []
+
+    def rpc_historico_comparar(self, versao, c):
+        self._p(c)
+        return historico.comparar(self.projeto, versao, c)
+
+    def rpc_historico_restaurar(self, versao, arquivos):
+        """Volta os arquivos à versão escolhida. Antes, guarda o estado de agora como uma versão (nada se perde)."""
+        self._gravavel()
+        # lê tudo da versão ANTES de guardar o estado de agora (guardar faz a limpeza, que poderia levar esta versão)
+        textos = {c: historico.ler(self.projeto, versao, c) for c in arquivos or []}
+        for c in textos:
+            self._p(c)
+        historico.tirar(self.projeto, None)
+        feitos = []
+        for c, texto in textos.items():
+            if texto is None:
+                continue
+            self._gravar(c, texto)
+            feitos.append(c)
+        self._assinatura = None
+        return {'restaurados': feitos, 'arvore': self.rpc_arvore()}
 
     # ------------------------------------------------------------------ rascunhos (3.9)
     # O texto ainda não salvo de cada arquivo vai, a cada poucos segundos, para uma cópia fora do projeto

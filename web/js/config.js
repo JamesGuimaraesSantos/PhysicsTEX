@@ -305,6 +305,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       h('Quando compilar');
       corpo.append(chave('compilar_ao_salvar', 'Compilar ao salvar', 'Ctrl+S salva todos os arquivos alterados e já gera o PDF. Desligado, só salva (compile com Ctrl+Enter).'));
       corpo.append(chave('compilar_ao_abrir', 'Compilar ao abrir um projeto', 'Compila logo ao abrir um projeto que o PhysicsTEX ainda não compilou. Isso deixa pronto o clique no PDF que leva ao código.'));
+      corpo.append(chave('historico', 'Histórico automático', 'A cada compilação que dá certo, o PhysicsTEX guarda uma cópia leve dos arquivos de texto do projeto (fora da pasta dele: não vai para a nuvem nem para o git). Lupa → Histórico do projeto, ou botão direito no código → Histórico deste arquivo, para ver, comparar e restaurar.'));
       h('Como compilar');
       corpo.append(lista('motor', 'Motor padrão', 'O programa que transforma o .tex em PDF. Em "Automático", um comentário % !TEX program = xelatex no arquivo principal decide, e os pacotes fontspec/unicode-math escolhem XeLaTeX; senão, pdfLaTeX.', [['auto', 'Automático'], ['pdflatex', 'pdfLaTeX'], ['xelatex', 'XeLaTeX'], ['lualatex', 'LuaLaTeX']]));
       corpo.append(chave('pdf_na_pasta', 'Guardar o PDF na pasta do projeto', 'O PDF pronto é copiado para junto do .tex. Os temporários (.aux, .log…) nunca vão para o projeto: ficam em ~/.cache/physicstex.'));
@@ -489,6 +490,8 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
+    ${item('estrela', 'Meu formulário', 'Botão direito dentro de uma fórmula → <b>Guardar no formulário…</b>. Ela fica para todos os projetos: a <b>lupa</b> (Ctrl+Shift+P) acha pelo nome e insere, e ela pode virar um comando da barra.')}
+    ${item('relogio', 'Histórico automático', 'A cada compilação que dá certo, uma cópia dos seus .tex fica guardada (fora do projeto). Lupa → <b>Histórico do projeto</b>, ou botão direito no código → <b>Histórico deste arquivo</b>, para comparar e restaurar.')}
     ${item('sigma', 'Prévia das fórmulas', 'Com o cursor dentro de uma fórmula (<b>$…$</b>, <b>\\[ … \\]</b>, <b>equation</b>, <b>align</b>…), um balão mostra ela desenhada, com os seus <b>\\newcommand</b>. Um erro de chave ou de comando aparece na hora. Desliga em Configurações → Editor.')}
     ${item('registro', 'Citar por DOI, arXiv, INSPIRE ou ISBN', 'Cole um DOI, arXiv, link do INSPIRE-HEP ou ISBN na <b>lupa</b> (Ctrl+Shift+P), ou botão direito no código → <b>Citar…</b>: a referência vai para o seu .bib e o <b>\\cite</b> entra no cursor.')}
     ${item('enviar', 'Pacote para enviar', 'Na barra do PDF, o botão com a seta para cima monta um .zip só com o que o documento usa (com a bibliografia pronta), para o arXiv, a revista ou o orientador.')}

@@ -120,6 +120,8 @@ Na tela inicial, **Transcrever scan** aceita um grupo de fotos (caderno, quadro)
 - **Estatísticas e contagem de palavras:** conta palavras reais (ignorando comandos, comentários e fórmulas), equações, figuras, tabelas e citações — ideal para resumos de congresso e relatórios com limite.
 - **Nuvem segura nos dois sentidos:** sincronize com **GitHub, Google Drive, OneDrive e Dropbox** automaticamente, sem nunca sobrescrever alterações feitas em outro computador (com tela visual de comparação e resolução de conflitos).
 - **Nada se perde sem salvar:** rascunhos automáticos recuperam qualquer texto não salvo em caso de queda, e o vigia de arquivos via `inotify` reage na hora a mudanças externas gastando ~0% de CPU em repouso.
+- **Meu formulário:** botão direito dentro de uma fórmula → Guardar no formulário. As equações que você reusa ficam guardadas para todos os projetos, com nome e assunto; a lupa (`Ctrl+Shift+P`) acha e insere, e cada uma pode virar um comando da barra.
+- **Histórico automático, mesmo sem git:** a cada compilação que dá certo, uma cópia leve dos arquivos de texto fica guardada fora do projeto. Compare qualquer versão com o arquivo de agora (vermelho e verde) e restaure um arquivo ou a versão inteira; o estado de antes também fica guardado.
 - **Modelos, fontes e temas:** 12 modelos prontos com prévia, 20 fontes científicas, 15 temas (escuros e claros) e editor visual de temas personalizados.
 
 ---

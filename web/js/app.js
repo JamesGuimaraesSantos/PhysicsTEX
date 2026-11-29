@@ -21,6 +21,8 @@ import * as atalhos from './atalhos.js';
 import * as busca from './busca.js';
 import { abrirTabela } from './tabela.js';
 import { abrirScan } from './scan.js';
+import * as formulario from './formulario.js';
+import * as historico from './historico.js';
 
 class App {
   constructor() {
@@ -70,6 +72,7 @@ class App {
     this.cfg = ini.cfg;
     this.projetos = ini.projetos;
     this.leituras = ini.leituras || [];
+    formulario.carregar(this);                // Meu formulário (3.13), para a lupa
     this.modelos = ini.modelos;
     this.comandos = ini.comandos || { tipos: [], comuns: [] };
     this.limites = ini.limites || {};
@@ -535,6 +538,10 @@ class App {
       botoes: [{ texto: 'Fechar', valor: true, classe: 'primario' }],
     });
   }
+
+  abrirFormulario() { return formulario.abrir(this); }
+  abrirHistorico(c = null) { return historico.abrir(this, c); }
+  guardarNoFormulario() { return formulario.guardar(this); }
 
   async atualizarDadosCompletar() {
     if (!this.projeto) return;
@@ -1446,6 +1453,8 @@ class App {
       '-',
       { texto: 'Ir para o PDF', icone: 'sincronizar', atalho: 'Ctrl+Alt+J', acao: () => this.sincronizarParaPdf() },
       this.projeto && !this.projeto.somenteLeitura ? { texto: 'Citar por DOI, arXiv, INSPIRE ou ISBN…', icone: 'registro', acao: () => this.citarPorIdentificador() } : null,
+      formulario.formulaNoCursor(this) ? { texto: 'Guardar no formulário…', icone: 'estrela', acao: () => formulario.guardar(this) } : null,
+      this.projeto ? { texto: 'Histórico deste arquivo…', icone: 'relogio', acao: () => historico.abrir(this, this.editor.atual) } : null,
       this.projeto && !this.projeto.somenteLeitura ? { texto: 'Colar como tabela LaTeX…', icone: 'quebra', acao: () => this.colarComoTabela() } : null,
       { texto: 'Comentar / descomentar', atalho: 'Ctrl+/', acao: () => cm.toggleComment(v) },
       { texto: 'Buscar e substituir', icone: 'busca', atalho: 'Ctrl+F', acao: () => cm.openSearchPanel(v) },
