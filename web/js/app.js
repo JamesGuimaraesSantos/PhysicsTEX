@@ -1417,6 +1417,12 @@ class App {
   async menuEditor(e) {
     e.preventDefault();
     const v = this.editor.view;
+    // o botão direito leva o cursor até onde clicou (menos dentro de uma seleção, que continua valendo): assim as
+    // opções do menu (guardar a fórmula no formulário, citar, histórico…) valem para o que está sob o mouse
+    {
+      const sel = v.state.selection.main, pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
+      if (pos != null && (sel.empty || pos < sel.from || pos > sel.to)) v.dispatch({ selection: { anchor: pos } });
+    }
     const temSel = !v.state.selection.main.empty;
     const cm = window.CM;
     const x = e.clientX, y = e.clientY;
