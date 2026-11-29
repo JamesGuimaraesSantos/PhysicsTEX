@@ -100,8 +100,8 @@ function acoes(app) {
     a('Itálico (\\emph)', 'italico enfase emph formatar selecao', 'Ctrl+Alt+I', () => app.editor.envolver('\\emph{', '}'), () => app.projeto && app.editor.atual),
     a('Sumário do PDF (capítulos e seções)', 'sumario indice capitulos secoes outline pdf livro', '', () => app.visor.alternarSumario(), () => !!app.visor?._outline?.length),
     a('Buscar no PDF', 'buscar procurar localizar pdf texto', 'Ctrl+F', () => app.visor.abrirBusca(), () => !!app.visor?.paginas?.length),
-    a('Meu formulário (equações guardadas)', 'formulario equacoes guardadas favoritas minhas formulas', '', () => app.abrirFormulario()),
-    a('Guardar a fórmula do cursor no formulário', 'guardar salvar formula equacao formulario favorita', '', () => app.guardarNoFormulario(), () => app.projeto),
+    a('Minhas equações (as que você salvou)', 'minhas equacoes salvas guardadas favoritas formulas formulario', '', () => app.abrirFormulario()),
+    a('Salvar a equação do cursor em Minhas equações', 'salvar guardar formula equacao minhas equacoes favorita formulario', '', () => app.guardarNoFormulario(), () => app.projeto),
     a('Histórico do projeto (versões guardadas sozinhas)', 'historico versoes antigas restaurar voltar desfazer ontem copia backup', '', () => app.abrirHistorico(), () => app.projeto),
     a('Citar por DOI, arXiv, INSPIRE ou ISBN', 'citar referencia doi arxiv inspire inspirehep isbn livro bibtex bib artigo bibliografia cite', '', () => app.citarPorIdentificador(), () => app.projeto && !app.projeto.somenteLeitura),
     a('Novo comando deste projeto', 'novo comando criar projeto macro', '', () => app.novoComandoProjeto(), () => app.projeto && !app.projeto.somenteLeitura),
@@ -121,7 +121,7 @@ export function abrir(app) {
   for (const c of app.comandos?.comuns || []) todos.push({ tipo: 'comando', c, grupo: 'Comuns', ordem: 0 });
   for (const c of app._comandosProjeto()) todos.push({ tipo: 'comando', c, grupo: c.detectado ? 'Seu \\newcommand' : 'Deste projeto', ordem: 0 });
   for (const t of app.comandos?.tipos || []) for (const c of t.comandos) todos.push({ tipo: 'comando', c, grupo: t.nome, ordem: ativos.includes(t) ? 0 : 2 });
-  for (const f of app.formulario || []) todos.push({ tipo: 'formula', f, ordem: 0 });         // Meu formulário (3.13)
+  for (const f of app.formulario || []) todos.push({ tipo: 'formula', f, ordem: 0 });         // Minhas equações (3.13)
   for (const [latex, chaves] of SIMBOLOS) todos.push({ tipo: 'simbolo', latex, chaves, ordem: 1 });
   for (const a of acoes(app)) if (a.quando()) todos.push({ ...a, ordem: 3 });
   for (const it of todos) {
@@ -163,7 +163,7 @@ export function abrir(app) {
     lista.innerHTML = itens.length ? '' : '<div class="busca-vazio">Nada encontrado. Tente outra palavra (em português ou inglês), parte do código LaTeX ou o nome do símbolo.</div>';
     itens.forEach((it, k) => {
       const nome = it.tipo === 'comando' ? (it.c.nome || it.c.rotulo) : it.tipo === 'formula' ? it.f.nome : it.tipo === 'simbolo' ? it.chaves.split(' ').slice(0, 4).join(' ') : it.rotulo;
-      const detalhe = it.tipo === 'simbolo' ? it.latex : it.tipo === 'comando' ? it.grupo : it.tipo === 'formula' ? `Formulário${it.f.assunto ? ' · ' + it.f.assunto : ''}` : 'Ação';
+      const detalhe = it.tipo === 'simbolo' ? it.latex : it.tipo === 'comando' ? it.grupo : it.tipo === 'formula' ? `Minhas equações${it.f.assunto ? ' · ' + it.f.assunto : ''}` : 'Ação';
       const atalho = it.tipo === 'comando' ? mostrarAtalho(it.c.atalho) : it.atalho;
       const linha = el(`<div class="paleta-item busca-item${k === foco ? ' foco' : ''}"><span class="busca-previa ${it.tipo}">${previa(it)}</span>
         <span class="busca-nome">${esc(nome)}</span><span class="busca-detalhe">${esc(detalhe)}</span>${atalho ? `<kbd>${esc(atalho)}</kbd>` : ''}</div>`);

@@ -72,7 +72,7 @@ class App {
     this.cfg = ini.cfg;
     this.projetos = ini.projetos;
     this.leituras = ini.leituras || [];
-    formulario.carregar(this);                // Meu formulário (3.13), para a lupa
+    formulario.carregar(this);                // Minhas equações (3.13), para a lupa
     this.modelos = ini.modelos;
     this.comandos = ini.comandos || { tipos: [], comuns: [] };
     this.limites = ini.limites || {};
@@ -1418,7 +1418,7 @@ class App {
     e.preventDefault();
     const v = this.editor.view;
     // o botão direito leva o cursor até onde clicou (menos dentro de uma seleção, que continua valendo): assim as
-    // opções do menu (guardar a fórmula no formulário, citar, histórico…) valem para o que está sob o mouse
+    // opções do menu (salvar a equação em Minhas equações, citar, histórico…) valem para o que está sob o mouse
     {
       const sel = v.state.selection.main, pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
       if (pos != null && (sel.empty || pos < sel.from || pos > sel.to)) v.dispatch({ selection: { anchor: pos } });
@@ -1455,7 +1455,7 @@ class App {
       v.focus();
       try { const t = await navigator.clipboard.readText(); v.dispatch(v.state.replaceSelection(t)); } catch { document.execCommand('paste'); }
     } };
-    const guardar = ehFormula ? { texto: 'Guardar no formulário…', icone: 'estrela', acao: () => formulario.guardar(this) } : null;
+    const guardar = ehFormula ? { texto: 'Salvar em Minhas equações…', icone: 'estrela', acao: () => formulario.guardar(this) } : null;
     const selecionarTudo = { texto: 'Selecionar tudo', atalho: 'Ctrl+A', acao: () => { v.dispatch({ selection: { anchor: 0, head: v.state.doc.length } }); v.focus(); } };
     const itens = temSel ? [
       { texto: 'Recortar', atalho: 'Ctrl+X', acao: () => { v.focus(); document.execCommand('cut'); } },

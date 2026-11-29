@@ -490,7 +490,7 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('estrela', 'Meu formulário', 'Botão direito dentro de uma fórmula → <b>Guardar no formulário…</b>. Ela fica para todos os projetos: a <b>lupa</b> (Ctrl+Shift+P) acha pelo nome e insere, e ela pode virar um comando da barra.')}
+    ${item('estrela', 'Minhas equações', 'Botão direito em cima de uma equação → <b>Salvar em Minhas equações…</b>. Ela fica para todos os projetos: a <b>lupa</b> (Ctrl+Shift+P) acha pelo nome e insere, e ela pode virar um comando da barra. Equações com erro não são salvas.')}
     ${item('relogio', 'Histórico automático', 'A cada compilação que dá certo, uma cópia dos seus .tex fica guardada (fora do projeto). Lupa → <b>Histórico do projeto</b>, ou botão direito no código → <b>Histórico deste arquivo</b>, para comparar e restaurar.')}
     ${item('sigma', 'Prévia das fórmulas', 'Com o cursor dentro de uma fórmula (<b>$…$</b>, <b>\\[ … \\]</b>, <b>equation</b>, <b>align</b>…), um balão mostra ela desenhada, com os seus <b>\\newcommand</b>. Um erro de chave ou de comando aparece na hora. Desliga em Configurações → Editor.')}
     ${item('registro', 'Citar por DOI, arXiv, INSPIRE ou ISBN', 'Cole um DOI, arXiv, link do INSPIRE-HEP ou ISBN na <b>lupa</b> (Ctrl+Shift+P), ou botão direito no código → <b>Citar…</b>: a referência vai para o seu .bib e o <b>\\cite</b> entra no cursor.')}

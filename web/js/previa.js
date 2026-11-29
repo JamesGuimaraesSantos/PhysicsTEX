@@ -247,6 +247,8 @@ export function previaFormulas(app) {
 
 function $(raiz, sel) { return raiz.querySelector(sel); }
 
+export function traduzirErro(msg) { return traduzir(msg); }
+
 function traduzir(msg) {
   msg = msg.replace(/^KaTeX parse error:\s*/, '');
   return msg

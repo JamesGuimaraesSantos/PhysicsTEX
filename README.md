@@ -50,6 +50,8 @@ physicstex ~/meu-projeto      # abre direto um projeto
 physicstex artigo.pdf         # abre direto no Modo Leitura
 ```
 
+Na primeira vez, o **gato de Schrödinger** abre um tutorial que passa por cada tela, num projeto de exemplo só para olhar (dá para rever em *Configurações → Sobre*).
+
 <details>
 <summary>Pacotes usados (todos gerenciados pelo instalador)</summary>
 
@@ -111,7 +113,7 @@ Na tela inicial, **Transcrever scan** aceita um grupo de fotos (caderno, quadro)
 ## Produtividade no dia a dia (especialmente para exatas)
 
 - **Prévia da fórmula enquanto digita:** com o cursor dentro de `$…$`, `\[…\]`, `equation`, `align`, etc., um balão acima mostra a fórmula renderizada em tempo real via KaTeX — já entendendo seus `\newcommand` e comandos do pacote `physics` (`\dv[2]{y}{x}`, `\pdv{f}{x}{y}`, `\ket`, `\braket`, `\expval`…), com erros apontados na hora em português.
-- **131 comandos prontos por área da física + seus `\newcommand`:** Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística e Teoria Quântica de Campos, além de leitura automática dos seus `\newcommand` e criação de **atalhos personalizados** (até 3 teclas em sequência).
+- **131 comandos prontos por área da física + seus `\newcommand`:** Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística e Teoria Quântica de Campos, além de leitura automática dos seus `\newcommand`, comandos **só deste projeto** (que viajam com a pasta pela nuvem e pelo git) e **atalhos personalizados** (Ctrl ou Alt + até 3 letras, sem conflito com os atalhos existentes). Cada projeto marca **quantos assuntos quiser** (ou nenhum), e você escolhe quais grupos aparecem na barra: universais, por assunto e deste projeto.
 - **Colar planilha/CSV como tabela LaTeX:** copie dados do Calc, Excel, Google Planilhas ou CSV e converta na hora em `table` + `tabular` formatado com `booktabs`, alinhamento automático de números e prévia ao vivo.
 - **Colar print vira `figure`:** `Ctrl+V` com uma imagem (ou arrastar para o editor) salva na pasta de figuras e insere o ambiente `figure` completo; passar o mouse sobre `\includegraphics{…}` mostra a prévia da imagem (PNG, JPG, SVG, PDF e EPS).
 - **Escrita fluida:** envolver seleção automaticamente com `$`, `(`, `[`, `{`, `"`, negrito (`Ctrl+Alt+B`) e itálico (`Ctrl+Alt+I`); autocompletar inteligente com `Tab` (comandos, `\ref`/`\eqref` mostrando a fórmula, `\cite` com título/autor); recuo automático ao salvar; e corretor ortográfico que ignora fórmulas e comandos (com dicionário extra de termos de física).
@@ -120,8 +122,10 @@ Na tela inicial, **Transcrever scan** aceita um grupo de fotos (caderno, quadro)
 - **Estatísticas e contagem de palavras:** conta palavras reais (ignorando comandos, comentários e fórmulas), equações, figuras, tabelas e citações — ideal para resumos de congresso e relatórios com limite.
 - **Nuvem segura nos dois sentidos:** sincronize com **GitHub, Google Drive, OneDrive e Dropbox** automaticamente, sem nunca sobrescrever alterações feitas em outro computador (com tela visual de comparação e resolução de conflitos).
 - **Nada se perde sem salvar:** rascunhos automáticos recuperam qualquer texto não salvo em caso de queda, e o vigia de arquivos via `inotify` reage na hora a mudanças externas gastando ~0% de CPU em repouso.
-- **Meu formulário:** botão direito dentro de uma fórmula → Guardar no formulário. As equações que você reusa ficam guardadas para todos os projetos, com nome e assunto; a lupa (`Ctrl+Shift+P`) acha e insere, e cada uma pode virar um comando da barra.
+- **Minhas equações:** botão direito em cima de uma equação → Salvar em Minhas equações. As equações que você reusa ficam salvas para todos os projetos, com nome e assunto; com um trecho selecionado, o app pega só a parte que é equação, e equações com erro não são salvas. A lupa (`Ctrl+Shift+P`) acha e insere, e cada uma pode virar um comando da barra.
 - **Histórico automático, mesmo sem git:** a cada compilação que dá certo, uma cópia leve dos arquivos de texto fica guardada fora do projeto. Compare qualquer versão com o arquivo de agora (vermelho e verde) e restaure um arquivo ou a versão inteira; o estado de antes também fica guardado.
+- **Tela inicial organizada:** projetos e leituras em abas separadas, com a capa do PDF, e o último aberto em destaque em *Continuar*.
+- **`-shell-escape` por projeto:** para pacotes como `minted`, ligue só no projeto que precisa (*Configurações → Compilação*); fica desligado por padrão, por segurança.
 - **Modelos, fontes e temas:** 12 modelos prontos com prévia, 20 fontes científicas, 15 temas (escuros e claros) e editor visual de temas personalizados.
 
 ---
@@ -153,6 +157,7 @@ Na tela inicial, **Transcrever scan** aceita um grupo de fotos (caderno, quadro)
 | Código em tela cheia · lado a lado · PDF em tela cheia | `Ctrl+1` · `Ctrl+2` · `Ctrl+3` |
 | Código → PDF (SyncTeX) | `Ctrl+Alt+J` |
 | Pedir ao agente de IA (Claude, Antigravity ou Codex) | `Ctrl+K` |
+| Salvar a equação em Minhas equações · Histórico do arquivo | botão direito no código |
 | Barra de comandos de física | `Ctrl+Alt+C` |
 | Envolver seleção em `\textbf{…}` · `\emph{…}` | `Ctrl+Alt+B` · `Ctrl+Alt+I` |
 | Digitar página do PDF · Voltar de link no PDF | `Ctrl+G` · `Alt+←` |
@@ -163,6 +168,8 @@ Na tela inicial, **Transcrever scan** aceita um grupo de fotos (caderno, quadro)
 ## Sobre
 
 Criado por **James Guimaraes Santos**. Projeto **100% criado utilizando o Claude (Anthropic) e o Gemini (Google)**.
+
+Achou um problema ou tem uma sugestão? Na tela inicial, **Feedback / Relatar bug** (no rodapé) abre uma *issue* no GitHub.
 
 A janela é GTK 4 + WebKitGTK servida por um esquema interno `physicstex://` (nenhuma porta de rede é aberta). O núcleo em Python (`physicstex/`) cuida da compilação (`latexmk`), SyncTeX, estatísticas, referências, nuvem e agentes CLI; a interface usa CodeMirror 6, pdf.js e KaTeX empacotados localmente em `web/vendor/`.
 

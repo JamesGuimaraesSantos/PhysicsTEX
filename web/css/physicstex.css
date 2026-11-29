@@ -1992,3 +1992,6 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .form-modal { width: min(760px, 92vw); }
 .modal.hist-modal { width: min(1120px, 94vw); max-width: none; }
 .hist-modal .hist { width: 100%; }
+.form-previa.invalida { border-color: color-mix(in srgb, var(--erro) 60%, transparent); }
+.form-erro { min-height: 0; margin-top: -6px; font-size: 12.5px; color: var(--erro); }
+.form-erro:empty { display: none; }

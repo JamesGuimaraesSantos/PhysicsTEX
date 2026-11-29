@@ -872,6 +872,9 @@ class Nucleo:
         latex = str((item or {}).get('latex') or '').strip()
         if not latex:
             raise ValueError('A equação está vazia.')
+        sem_esc = re.sub(r'\\[{}]', '', re.sub(r'\\\\', '', latex))      # \\{ e \\} são chaves escritas, não grupos
+        if sem_esc.count('{') != sem_esc.count('}') or len(re.findall(r'\\begin\b', latex)) != len(re.findall(r'\\end\b', latex)):
+            raise ValueError('Esta equação está incompleta (chaves ou \\begin/\\end sem par) e não pode ser salva.')
         limpo = {'id': re.sub(r'[^\w-]', '', str(item.get('id') or ''))[:40] or 'f' + str(int(time.time() * 1000)),
                  'nome': str(item.get('nome') or '').strip()[:120], 'assunto': str(item.get('assunto') or '').strip()[:60],
                  'latex': latex[:8000], 'quando': time.time()}
