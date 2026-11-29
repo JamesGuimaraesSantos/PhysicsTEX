@@ -6,8 +6,6 @@
 
 Feito para **estudantes de qualquer área**, mas pensado especialmente para **estudantes de exatas** (física, matemática, engenharia) que escrevem notas de aula, listas, relatórios, TCC, dissertações e artigos — e que também leem livros e artigos em PDF todos os dias.
 
-Na tela ficam apenas o código `.tex` e o PDF. Você escreve, aperta **Ctrl+S** e o PDF se atualiza; um clique no PDF leva direto à linha do código que o gerou. Na primeira vez, o gato de Schrödinger guia você pelas telas em um tutorial rápido.
-
 ![Editor no tema escuro com a barra de comandos de Mecânica Quântica aberta](docs/captura-escura.png)
 
 ---
