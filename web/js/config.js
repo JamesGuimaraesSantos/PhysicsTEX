@@ -464,7 +464,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(tut);
       corpo.append(el(`<div class="sobre-texto">
         <p>Criado por <b>James Guimaraes Santos</b>.</p>
-        <div class="sobre-selo">✦ Projeto 100% criado utilizando o Claude, da Anthropic.</div>
+        <div class="sobre-selo">✦ Projeto 100% criado utilizando o Claude (Anthropic) e o Gemini (Google).</div>
         <p>A intenção do PhysicsTEX é ser <b>minimalista</b>. O programa incentiva o uso dos atalhos de teclado: Ctrl+S para compilar, Ctrl+P para abrir arquivos, Ctrl+B para a barra lateral, Ctrl+1/2/3
         para escolher o que fica na tela (a lista completa está em <b>Atalhos</b>).</p>
         <p>Por dentro: compila com <b>latexmk</b>, desenha o PDF com <b>pdf.js</b>, liga PDF e código com <b>SyncTeX</b> e edita

@@ -1,6 +1,6 @@
 // Leitor de PDF (pdf.js): rolagem contínua, zoom, recarga sem piscar, clique → código (SyncTeX), texto
 // selecionável (camada de texto do pdf.js) e links do PDF (\ref, \cite, sumário, URLs).
-import { $, el, avisar, menu } from './ui.js';
+import { $, el, esc, avisar, menu } from './ui.js';
 import { icone } from './icones.js';
 import { rpc } from './ponte.js';
 
@@ -110,6 +110,7 @@ export class Visor {
     this.raiz = raiz;
     this.versao = versao;
     this._limparResultadosBusca();
+    this._carregarSumario(doc);
     this.lado.classList.remove('sem-pdf');
     $('#pdf-vazio').classList.add('oculto');
     // reaproveita as divs das páginas: só troca o desenho quando o novo estiver pronto
@@ -160,6 +161,7 @@ export class Visor {
     this.historico = [];
     this._botaoVoltar();
     this.fecharBusca();
+    this._limparSumario();
     this.lado.classList.add('sem-pdf');
     $('#pdf-vazio').classList.remove('oculto');
     $('#pdf-pagina-total').textContent = '–';
@@ -750,6 +752,15 @@ export class Visor {
       t = setTimeout(() => barra.classList.remove('visivel'), 2200);
     });
     $('#pdf-voltar').onclick = () => { this.voltarLink(); this.focar(); };
+    const btSum = $('#bt-pdf-sumario');
+    if (btSum) {
+      btSum.innerHTML = icone('estrutura');
+      btSum.onclick = (e) => { e.stopPropagation(); this.alternarSumario(); };
+    }
+    document.addEventListener('mousedown', (e) => {
+      const box = $('#pdf-sumario');
+      if (box && !box.classList.contains('oculto') && !box.contains(e.target) && !e.target.closest?.('#bt-pdf-sumario')) this.fecharSumario();
+    });
     $('#bt-zoom-menos').onclick = () => this.definirZoom(this.escala / 1.15);
     $('#bt-zoom-mais').onclick = () => this.definirZoom(this.escala * 1.15);
     $('#bt-zoom-largura').onclick = () => this.definirZoom('largura');
@@ -968,5 +979,77 @@ export class Visor {
     const longe = Math.abs(y - this.rolagem.scrollTop) > this.rolagem.clientHeight * 5;
     this.rolagem.scrollTo({ top: Math.max(0, y), behavior: longe ? 'auto' : 'smooth' });
     this._desenharBusca(o.pagina);
+  }
+
+  // ------------------------------------------------------------ sumário do PDF (3.11)
+  _limparSumario() {
+    this._outline = null;
+    this.fecharSumario();
+    $('#bt-pdf-sumario')?.classList.add('oculto');
+  }
+
+  _carregarSumario(doc) {
+    this._limparSumario();
+    doc.getOutline().then((lista) => {
+      if (this.doc !== doc || !Array.isArray(lista) || !lista.length) return;
+      this._outline = lista;
+      $('#bt-pdf-sumario')?.classList.remove('oculto');
+    }).catch(() => {});
+  }
+
+  fecharSumario() {
+    const box = $('#pdf-sumario');
+    if (box) box.classList.add('oculto');
+    $('#bt-pdf-sumario')?.classList.remove('ligado');
+  }
+
+  alternarSumario() {
+    const box = $('#pdf-sumario');
+    if (!box || !this._outline?.length) return;
+    if (!box.classList.contains('oculto')) { this.fecharSumario(); return; }
+    this._montarSumario();
+    box.classList.remove('oculto');
+    $('#bt-pdf-sumario')?.classList.add('ligado');
+    box.querySelector('input')?.focus();
+  }
+
+  _montarSumario() {
+    const box = $('#pdf-sumario');
+    if (!box || !this._outline) return;
+    const planos = [];
+    const achatar = (itens, nivel) => {
+      for (const it of itens || []) {
+        if (it?.title) planos.push({ titulo: it.title.trim(), dest: it.dest, url: it.url, nivel: Math.min(nivel, 4) });
+        if (it?.items?.length) achatar(it.items, nivel + 1);
+      }
+    };
+    achatar(this._outline, 0);
+    box.innerHTML = `<div class="sum-topo"><span>Sumário (${planos.length})</span><button class="bt-mini" title="Fechar (Esc)">${icone('fechar')}</button></div>
+      ${planos.length > 10 ? '<input class="sum-filtro" placeholder="Filtrar capítulos e seções…" spellcheck="false">' : ''}
+      <div class="sum-lista"></div>`;
+    box.querySelector('.sum-topo button').onclick = () => this.fecharSumario();
+    const listaEl = box.querySelector('.sum-lista');
+    const desenhar = (filtro = '') => {
+      const q = filtro.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      listaEl.innerHTML = '';
+      const mostrados = q ? planos.filter((p) => p.titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(q)) : planos;
+      if (!mostrados.length) { listaEl.innerHTML = '<div class="sum-vazio">Nenhum item encontrado.</div>'; return; }
+      for (const it of mostrados) {
+        const b = el(`<button class="sum-item" style="padding-left:${10 + (q ? 0 : it.nivel * 14)}px" title="${esc(it.titulo)}">${esc(it.titulo)}</button>`);
+        b.onclick = async () => {
+          this.fecharSumario();
+          if (it.dest) await this._seguir({ dest: it.dest });
+          else if (it.url) await this._seguir({ url: it.url });
+          this.focar();
+        };
+        listaEl.append(b);
+      }
+    };
+    desenhar();
+    const inp = box.querySelector('.sum-filtro');
+    if (inp) {
+      inp.oninput = () => desenhar(inp.value);
+      inp.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.fecharSumario(); this.focar(); } };
+    }
   }
 }

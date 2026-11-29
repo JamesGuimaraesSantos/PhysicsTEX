@@ -6,19 +6,57 @@ Todos os arquivos intermediários ficam em ~/.cache/physicstex/diffs/; na pasta 
 projeto vai apenas `<documento>-diff.pdf`.
 """
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 from . import compilacao, locais
 
+RE_REF_GIT = re.compile(r'^(?:HEAD(?:~\d{1,3})?|[0-9a-fA-F]{4,40})$')
 
-def _git_anterior(projeto, raiz):
-    """Conteúdo de `raiz` no último commit (HEAD), ou None se não estiver no Git."""
+
+def listar_origens(projeto, raiz):
+    """Lista commits recentes do Git e outros arquivos .tex do projeto para comparar no latexdiff (3.11)."""
+    projeto = Path(projeto).resolve()
+    raiz = Path(raiz).resolve()
+    rel_raiz = os.path.relpath(raiz, projeto).replace(os.sep, '/')
+    commits = []
+    try:
+        r = subprocess.run(
+            ['git', 'log', '-n', '15', '--format=%h\t%cr\t%s', '--', rel_raiz],
+            cwd=str(projeto), capture_output=True, text=True, errors='replace', timeout=10,
+        )
+        if r.returncode == 0:
+            for linha in r.stdout.splitlines():
+                partes = linha.split('\t', 2)
+                if len(partes) == 3:
+                    commits.append({'hash': partes[0], 'quando': partes[1], 'msg': partes[2]})
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        pass
+    arquivos = []
+    for base, pastas, arqs in os.walk(projeto):
+        pastas[:] = sorted(p for p in pastas if not p.startswith('.'))
+        for nome in sorted(arqs):
+            if not nome.lower().endswith('.tex'):
+                continue
+            p = (Path(base) / nome).resolve()
+            if p != raiz:
+                arquivos.append(os.path.relpath(p, projeto).replace(os.sep, '/'))
+            if len(arquivos) >= 80:
+                break
+    return {'commits': commits, 'arquivos': arquivos}
+
+
+def _git_anterior(projeto, raiz, ref='HEAD'):
+    """Conteúdo de `raiz` no commit `ref`, ou None se não estiver no Git."""
+    ref = (ref or 'HEAD').strip()
+    if not RE_REF_GIT.fullmatch(ref):
+        raise ValueError('Referência Git inválida.')
     rel = os.path.relpath(raiz, projeto).replace(os.sep, '/')
     try:
         r = subprocess.run(
-            ['git', 'show', f'HEAD:{rel}'],
+            ['git', 'show', f'{ref}:{rel}'],
             cwd=str(projeto), capture_output=True, text=True, errors='replace', timeout=15,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -28,7 +66,7 @@ def _git_anterior(projeto, raiz):
     return r.stdout
 
 
-def gerar_diff(projeto, raiz, antigo_caminho=None, motor='auto', shell_escape=False):
+def gerar_diff(projeto, raiz, antigo_caminho=None, ref_git=None, motor='auto', shell_escape=False):
     """Gera `<raiz>-diff.pdf` na pasta do projeto e devolve {pdf, origem}."""
     if not shutil.which('latexdiff'):
         raise LookupError(
@@ -52,14 +90,15 @@ def gerar_diff(projeto, raiz, antigo_caminho=None, motor='auto', shell_escape=Fa
         shutil.copyfile(p_ant, antigo_tex)
         origem = p_ant.name
     else:
-        texto_git = _git_anterior(projeto, raiz)
+        ref = (ref_git or 'HEAD').strip()
+        texto_git = _git_anterior(projeto, raiz, ref=ref)
         if texto_git is None:
             raise LookupError(
                 'Não encontrei uma versão anterior no Git para comparar. '
                 'Salve uma versão no Git/GitHub antes ou escolha outro arquivo .tex.'
             )
         antigo_tex.write_text(texto_git, encoding='utf-8')
-        origem = 'último commit (HEAD)'
+        origem = 'último commit (HEAD)' if ref == 'HEAD' else f'commit {ref}'
 
     diff_tex = pasta / (raiz.stem + '-diff.tex')
     try:

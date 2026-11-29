@@ -215,6 +215,8 @@ export class Editor {
       { key: 'Mod-/', run: CM.toggleComment },
       { key: 'Mod-d', run: CM.selectNextOccurrence, preventDefault: true },
       { key: 'Mod-Alt-j', run: () => { this.app.sincronizarParaPdf(); return true; } },
+      { key: 'Mod-Alt-b', run: () => { this.envolver('\\textbf{', '}'); return true; }, preventDefault: true },
+      { key: 'Mod-Alt-i', run: () => { this.envolver('\\emph{', '}'); return true; }, preventDefault: true },
       { key: 'Mod-Enter', run: () => { this.app.compilar(); return true; } },
       { key: 'Mod-Shift-i', run: (v) => this.reindentar(v), preventDefault: true },
     ]));
@@ -249,6 +251,18 @@ export class Editor {
           'to': 'até', 'folded code': 'código dobrado', 'unfold': 'desdobrar', 'Fold line': 'Dobrar a linha', 'Unfold line': 'Desdobrar a linha',
         }),
         previaFormulas(this.app), CM.lintGutter(), campoPiscar, campoClaude, extensaoOrtografia(this), dicaFiguras(this.app),
+        // Selecionar uma expressão e apertar $, (, [, { ou " envolve o trecho em vez de apagar (3.11)
+        Prec.high(EditorView.inputHandler.of((v, from, to, text) => {
+          const par = { '$': '$', '(': ')', '[': ']', '{': '}', '"': '"' }[text];
+          if (!par || from >= to || !/\.(tex|ltx|sty|cls)$/i.test(this.atual || '')) return false;
+          const sel = v.state.sliceDoc(from, to);
+          v.dispatch({
+            changes: { from, to, insert: text + sel + par },
+            selection: { anchor: from + 1, head: to + 1 },
+            userEvent: 'input',
+          });
+          return true;
+        })),
         keymap.of([...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap, ...CM.foldKeymap, ...CM.lintKeymap]),
         EditorView.updateListener.of((u) => this._atualizou(u)),
         EditorView.domEventHandlers({
@@ -579,6 +593,21 @@ export class Editor {
 
   // Insere um comando da barra de comandos. Texto selecionado entra no primeiro lugar do modelo
   // (ou, se tiver várias linhas, na primeira linha que é só um ${}).
+  envolver(antes, depois = '') {
+    if (!this.atual || this.travado) return;
+    const v = this.view;
+    const sel = v.state.selection.main;
+    const texto = v.state.sliceDoc(sel.from, sel.to);
+    v.dispatch({
+      changes: { from: sel.from, to: sel.to, insert: antes + texto + depois },
+      selection: sel.empty
+        ? { anchor: sel.from + antes.length }
+        : { anchor: sel.from + antes.length, head: sel.from + antes.length + texto.length },
+      userEvent: 'input',
+    });
+    v.focus();
+  }
+
   inserirModelo(modelo) {
     const d = this.docs.get(this.atual);
     if (!d || d.tipo !== 'texto') return false;

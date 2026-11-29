@@ -1608,5 +1608,58 @@ class TestVersao310(unittest.TestCase):
             roteador.LIMITE_BINARIO = orig
 
 
+class TestVersao311(unittest.TestCase):
+    def setUp(self):
+        self.proj = Path(tempfile.mkdtemp(prefix='ptex-311-'))
+        self.addCleanup(shutil.rmtree, self.proj, True)
+        (self.proj / 'cap1.tex').write_text(
+            '\\section{Introdução}\n'
+            'A energia cinética é dada por $T = \\frac{1}{2}mv^2$.\n'
+            '% este comentário não entra na contagem\n'
+            '\\begin{equation} E = mc^2 \\end{equation}\n'
+            'Veja \\cite{einstein1905,dirac1928}.\n',
+            encoding='utf-8',
+        )
+        (self.proj / 'main.tex').write_text(
+            '\\documentclass{article}\n'
+            '\\usepackage{amsmath}\n'
+            '\\begin{document}\n'
+            '\\textbf{Resumo} curto.\n'
+            '\\input{cap1}\n'
+            '\\begin{figure}\\caption{Gráfico}\\end{figure}\n'
+            '\\begin{table}\\caption{Dados}\\end{table}\n'
+            '\\end{document}\n',
+            encoding='utf-8',
+        )
+
+    def test_estatisticas_arquivo_e_documento(self):
+        n = Nucleo()
+        n.rpc_abrir_projeto(str(self.proj))
+        r = n.rpc_estatisticas(c='cap1.tex', raiz='main.tex')
+        self.assertEqual(r['arquivo']['equacoes'], 1)
+        self.assertEqual(r['arquivo']['citacoes'], 2)
+        self.assertEqual(r['arquivo']['secoes'], 1)
+        # não contou palavras do comentário nem da equação
+        self.assertGreaterEqual(r['arquivo']['palavras'], 7)
+        self.assertLessEqual(r['arquivo']['palavras'], 12)
+        doc = r['documento']
+        self.assertEqual(doc['arquivos'], 2)
+        self.assertEqual(doc['figuras'], 1)
+        self.assertEqual(doc['tabelas'], 1)
+        self.assertEqual(doc['equacoes'], 1)
+        self.assertEqual(doc['citacoes'], 2)
+        self.assertGreater(doc['palavras'], r['arquivo']['palavras'])
+
+    def test_comparar_origens_e_ref_invalida(self):
+        from physicstex import comparacao
+        n = Nucleo()
+        n.rpc_abrir_projeto(str(self.proj))
+        orig = n.rpc_comparar_origens('main.tex')
+        self.assertIn('cap1.tex', orig['arquivos'])
+        self.assertNotIn('main.tex', orig['arquivos'])
+        with self.assertRaises(ValueError):
+            comparacao._git_anterior(self.proj, self.proj / 'main.tex', ref='HEAD;rm -rf /')
+
+
 if __name__ == '__main__':
     unittest.main()

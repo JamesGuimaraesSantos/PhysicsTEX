@@ -224,7 +224,7 @@ Ele verifica o que falta e **pergunta antes de instalar qualquer coisa**: **tudo
 
 ## Sobre
 
-Criado por **James Guimaraes Santos**. Projeto **100% criado utilizando o Claude, da Anthropic**.
+Criado por **James Guimaraes Santos**. Projeto **100% criado utilizando o Claude (Anthropic) e o Gemini (Google)**.
 
 A intenção do PhysicsTEX é ser minimalista: o criador queria deixar na tela somente o código `.tex` e o PDF, com o resto a um atalho de distância, e nunca dois botões fazendo a mesma coisa. O ícone é o gato de Schrödinger — vivo e fora da caixa, sentado, olhando para cima e esticando a pata.
 

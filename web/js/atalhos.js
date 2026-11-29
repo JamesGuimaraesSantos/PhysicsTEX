@@ -24,7 +24,7 @@ const DO_APP = {
   'Ctrl+Shift+E': 'arquivos', 'Ctrl+Shift+M': 'problemas', 'Ctrl+Shift+O': 'projetos', 'Ctrl+Shift+H': 'tela inicial', 'Ctrl+B': 'barra lateral',
   'Ctrl+W': 'fechar aba', 'Ctrl+1': 'código', 'Ctrl+2': 'lado a lado', 'Ctrl+3': 'PDF', 'Ctrl+Alt+C': 'barra de comandos', 'Ctrl+G': 'página do PDF',
   'Ctrl+,': 'configurações', 'Ctrl+Q': 'fechar o PhysicsTEX', 'Ctrl+=': 'aumentar', 'Ctrl+-': 'diminuir', 'Ctrl+0': 'tamanho normal',
-  'Ctrl+Alt+J': 'código → PDF', 'Ctrl+K': 'agentes de IA', 'F11': 'tela cheia', 'Ctrl+Shift+I': 'refazer o recuo', 'Ctrl+D': 'próxima ocorrência',
+  'Ctrl+Alt+J': 'código → PDF', 'Ctrl+Alt+B': 'negrito (\\textbf)', 'Ctrl+Alt+I': 'itálico (\\emph)', 'Ctrl+K': 'agentes de IA', 'F11': 'tela cheia', 'Ctrl+Shift+I': 'refazer o recuo', 'Ctrl+D': 'próxima ocorrência',
   'Ctrl+/': 'comentar linhas', 'Ctrl+Alt+G': 'ir para a linha', 'Ctrl+F': 'buscar', 'Ctrl+H': 'substituir', 'Ctrl+Z': 'desfazer',
   'Ctrl+Y': 'refazer', 'Ctrl+Shift+Z': 'refazer', 'Ctrl+A': 'selecionar tudo', 'Ctrl+C': 'copiar', 'Ctrl+V': 'colar', 'Ctrl+X': 'recortar',
   'Ctrl+Shift+V': 'colar sem formatação',

@@ -19,6 +19,7 @@ import { Estrutura } from './estrutura.js';
 import * as leitura from './leitura.js';
 import * as atalhos from './atalhos.js';
 import * as busca from './busca.js';
+import { abrirTabela } from './tabela.js';
 
 class App {
   constructor() {
@@ -460,17 +461,71 @@ class App {
       { tempo: 10000, clique: () => rpc('mostrar_na_pasta', { c: r.zip }) });
   }
 
-  // Comparar versões com latexdiff (3.10): gera <doc>-diff.pdf comparando com o último commit do Git
+  // Comparar versões com latexdiff (3.10 / 3.11): escolhe commit do Git ou outro .tex e gera <doc>-diff.pdf
   async compararVersoes() {
     if (!this.projeto || this.projeto.somenteLeitura) return;
     if (this.editor.sujos().length) await this.salvar({ compilar: false });
+    let origens;
+    try { origens = await rpc('comparar_origens', { raiz: this.raizAtiva }); } catch (e) { avisar(e.message, 'erro', { tempo: 8000 }); return; }
+    const commits = origens.commits || [], arquivos = origens.arquivos || [];
+    if (!commits.length && !arquivos.length) {
+      avisar('Não encontrei commits no Git nem outro arquivo .tex neste projeto para comparar.', 'aviso', { tempo: 8000 });
+      return;
+    }
+    const opcoes = [
+      ...commits.map((c, idx) => `<option value="git:${esc(c.hash)}">${idx === 0 ? 'Último commit — ' : ''}${esc(c.hash)} (${esc(c.quando)}): ${esc(c.msg.slice(0, 70))}</option>`),
+      ...arquivos.map((a) => `<option value="arq:${esc(a)}">Arquivo: ${esc(a)}</option>`),
+    ].join('');
+    const corpo = el(`<div class="diff-modal">
+      <p>Escolha a versão anterior para comparar com o documento atual:</p>
+      <select class="entrada" id="diff-origem" style="width:100%;margin-top:8px">${opcoes}</select>
+    </div>`);
+    const ok = await modal('Comparar versões (latexdiff)', corpo, { ok: 'Gerar PDF de diferenças', cancelar: 'Cancelar', largura: 540 });
+    if (!ok) return;
+    const escVal = $('#diff-origem', corpo).value || '';
+    const args = { raiz: this.raizAtiva };
+    if (escVal.startsWith('git:')) args.ref_git = escVal.slice(4);
+    else if (escVal.startsWith('arq:')) args.arquivo_antigo = escVal.slice(4);
     const sair = avisar('Gerando PDF com as diferenças (latexdiff)…', 'info', { tempo: 60000 });
     let r;
-    try { r = await rpc('comparar_versoes', { raiz: this.raizAtiva }); } catch (e) { sair(); avisar(e.message, 'erro', { tempo: 9000 }); return; }
+    try { r = await rpc('comparar_versoes', args); } catch (e) { sair(); avisar(e.message, 'erro', { tempo: 9000 }); return; }
     sair();
     this.arvore.definir(await rpc('arvore'));
     avisar(`${r.pdf} pronto (comparado com ${r.origem}). Clique para abrir.`, 'ok',
       { tempo: 10000, clique: () => this.abrirArquivo(r.pdf) });
+  }
+
+  // Colar planilha / CSV como tabela LaTeX (3.11)
+  colarComoTabela() {
+    if (!this.projeto || this.projeto.somenteLeitura) return;
+    abrirTabela(this);
+  }
+
+  // Estatísticas e contagem de palavras do documento (3.11)
+  async mostrarEstatisticas() {
+    if (!this.projeto) return;
+    if (this.editor.sujos().length) await this.salvar({ compilar: false });
+    let r;
+    try { r = await rpc('estatisticas', { c: this.editor.atual, raiz: this.raizAtiva }); } catch (e) { avisar(e.message, 'erro'); return; }
+    const bloco = (titulo, st) => !st ? '' : `<div class="est-bloco">
+      <h4>${esc(titulo)}${st.arquivos > 1 ? ` <span>(${st.arquivos} arquivos .tex)</span>` : ''}</h4>
+      <div class="est-grade">
+        <div><b>${st.palavras.toLocaleString('pt-BR')}</b><span>palavras</span></div>
+        <div><b>${st.caracteres.toLocaleString('pt-BR')}</b><span>caracteres</span></div>
+        <div><b>${st.minutos ? `~${st.minutos} min` : '0 min'}</b><span>leitura</span></div>
+        <div><b>${st.equacoes}</b><span>equações</span></div>
+        <div><b>${st.figuras}</b><span>figuras</span></div>
+        <div><b>${st.tabelas}</b><span>tabelas</span></div>
+        <div><b>${st.citacoes}</b><span>citações</span></div>
+        <div><b>${st.secoes}</b><span>seções</span></div>
+      </div>
+    </div>`;
+    const mesmo = r.arquivo && r.documento && r.arquivo.nome === r.documento.nome && (r.documento.arquivos || 1) === 1;
+    const html = (r.documento ? bloco(`Documento inteiro (${r.documento.nome})`, r.documento) : '')
+      + (r.arquivo && !mesmo ? bloco(`Arquivo aberto (${r.arquivo.nome})`, r.arquivo) : '');
+    if (!html) { avisar('Abra um arquivo .tex para ver as estatísticas.', 'aviso'); return; }
+    const corpo = el(`<div class="est-modal">${html}<p class="est-nota">A contagem considera apenas palavras do texto real (comandos, comentários e fórmulas ficam de fora).</p></div>`);
+    await modal('Estatísticas do documento', corpo, { ok: 'Fechar', cancelar: null, largura: 520 });
   }
 
   async atualizarDadosCompletar() {
@@ -1383,6 +1438,7 @@ class App {
       '-',
       { texto: 'Ir para o PDF', icone: 'sincronizar', atalho: 'Ctrl+Alt+J', acao: () => this.sincronizarParaPdf() },
       this.projeto && !this.projeto.somenteLeitura ? { texto: 'Citar por DOI, arXiv, INSPIRE ou ISBN…', icone: 'registro', acao: () => this.citarPorIdentificador() } : null,
+      this.projeto && !this.projeto.somenteLeitura ? { texto: 'Colar como tabela LaTeX…', icone: 'quebra', acao: () => this.colarComoTabela() } : null,
       { texto: 'Comentar / descomentar', atalho: 'Ctrl+/', acao: () => cm.toggleComment(v) },
       { texto: 'Buscar e substituir', icone: 'busca', atalho: 'Ctrl+F', acao: () => cm.openSearchPanel(v) },
       temSel ? { texto: 'Buscar no projeto', icone: 'busca', atalho: 'Ctrl+Shift+F', acao: () => { this.mostrarPainel('busca'); this.busca.focar(v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to)); } } : null,

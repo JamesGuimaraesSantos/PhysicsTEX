@@ -1,5 +1,15 @@
 # Mudanças
 
+## 3.11 — 2026-11-28
+
+Sumário clicável do PDF, colar planilha/CSV como tabela LaTeX, estatísticas e contagem de palavras, envolver seleção com `$`/negrito/itálico e seletor de versões no `latexdiff`.
+
+- **Sumário clicável do PDF (capítulos e seções).** Em livros e artigos com marcadores internos (`getOutline`), um botão discreto na barra do PDF (e na lupa `Ctrl+Shift+P`) abre o sumário com filtro de busca — clicar leva direto ao capítulo, com `Alt+←` para voltar.
+- **Colar planilha ou CSV como tabela LaTeX.** Pela lupa (`Ctrl+Shift+P`) ou botão direito no editor → **Colar como tabela LaTeX…**: detecta automaticamente Tab (Calc/Excel/Google Planilhas), vírgula ou `;`, alinha colunas numéricas à direita, preserva fórmulas entre `$…$`, escapa caracteres especiais e gera `table` + `tabular` com `booktabs` (ou `\hline`) e prévia ao vivo.
+- **Estatísticas e contagem de palavras.** Pela lupa (`Ctrl+Shift+P`) → **Estatísticas e contagem de palavras**: mostra palavras do texto real (ignorando comandos, comentários e fórmulas), caracteres, tempo estimado de leitura, equações, figuras, tabelas, citações e seções — tanto do arquivo aberto quanto do documento inteiro (seguindo `\input`/`\include`).
+- **Envolver seleção com `$`, `(`, `[`, `{`, `"`, negrito e itálico.** Selecionar uma expressão num `.tex` e apertar `$`, `(`, `[`, `{` ou `"` envolve o trecho automaticamente em vez de apagá-lo; `Ctrl+Alt+B` envolve em `\textbf{…}` e `Ctrl+Alt+I` em `\emph{…}` (também disponíveis na lupa).
+- **Escolher a versão no `latexdiff`.** Ao chamar **Comparar versões**, um seletor lista os últimos commits do Git e os outros arquivos `.tex` do projeto para escolher contra qual versão gerar `<documento>-diff.pdf`.
+
 ## 3.10 — 2026-11-28
 
 Busca no PDF, abertura instantânea de livros grandes, prévia `physics` completa, INSPIRE-HEP/ISBN, `-shell-escape` por projeto, `latexdiff` e vigia por `inotify`.
@@ -12,6 +22,7 @@ Busca no PDF, abertura instantânea de livros grandes, prévia `physics` complet
 - **Comparar versões com `latexdiff`.** Na lupa (`Ctrl+Shift+P`), "Comparar versões (PDF com diferenças / latexdiff)" gera `<documento>-diff.pdf` comparando o `.tex` atual com o último commit do Git, com os temporários isolados em `~/.cache/physicstex/diffs/`.
 - **Vigia de arquivos via `inotify` do Linux.** Substitui a varredura contínua (`os.walk`) a cada 1,5 s por eventos nativos do kernel (`physicstex/vigia.py`), mantendo ~0% de CPU em repouso e reagindo imediatamente a mudanças externas (com recuo automático se o limite de watches for atingido).
 - **Pacote para envio mais completo.** Agora encontra arquivos `.bib` declarados em qualquer `.tex` incluído (como `preambulo.tex`) e no `.bcf`, não apenas no arquivo raiz.
+- **Polimento visual (3.10).** Abas em formato *pill* suave com indicador discreto na base, itens da árvore lateral respirados com marcação no arquivo aberto, *fade* suave nas bordas da barra de comandos, sombras multicamada de papel nas páginas do PDF, acabamento das capas na tela inicial, vidro fosco (`backdrop-filter`) nos elementos flutuantes e barras de rolagem finas.
 - **Segurança e robustez contra arquivos e pastas problemáticos.** A verificação de caminhos resolve symlinks antes de liberar leitura/escrita; links simbólicos circulares de pastas (`ln -s . loop`) não entram em recursão na árvore; pastas com milhares de itens paginam a exibição em blocos de 400; arquivos `.tex` que começam com hífen (`-nome.tex`) compilam sem ser confundidos com flags; PDFs corrompidos/truncados ou com senha mostram aviso claro em português; e há limite de tamanho para binários (250 MB) e uploads (100 MB) para evitar picos de memória.
 
 ## 3.9 — 2026-11-28

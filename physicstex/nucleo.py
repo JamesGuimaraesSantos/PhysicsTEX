@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estrutura, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, sincronia, vigia
+from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estatisticas, estrutura, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, sincronia, vigia
 from .eventos import Eventos
 
 PADRAO = {
@@ -959,8 +959,26 @@ class Nucleo:
         self._gravar_projeto(self.projeto, {'shell_escape': bool(ativo)})
         return bool(ativo)
 
-    def rpc_comparar_versoes(self, raiz=None, arquivo_antigo=None):
-        """Gera <documento>-diff.pdf com latexdiff comparando com o último commit do Git ou outro .tex (3.10)."""
+    def rpc_estatisticas(self, c=None, raiz=None):
+        """Contagem de palavras, equações, figuras, tabelas e citações (3.11)."""
+        if not self.projeto:
+            raise LookupError('Nenhum projeto aberto.')
+        arq = self._p(c, existir=True) if c else None
+        r = raiz or self._principal()
+        p_raiz = self._p(r, existir=True) if r else None
+        return estatisticas.contar(self.projeto, raiz=p_raiz, arquivo=arq)
+
+    def rpc_comparar_origens(self, raiz=None):
+        """Commits recentes do Git e outros .tex do projeto para escolher no latexdiff (3.11)."""
+        if not self.projeto:
+            raise LookupError('Nenhum projeto aberto.')
+        raiz = raiz or self._principal()
+        if not raiz:
+            raise LookupError('Este projeto não tem um documento principal (.tex com \\documentclass).')
+        return comparacao.listar_origens(self.projeto, self._p(raiz, existir=True))
+
+    def rpc_comparar_versoes(self, raiz=None, arquivo_antigo=None, ref_git=None):
+        """Gera <documento>-diff.pdf com latexdiff comparando com um commit do Git ou outro .tex (3.10 / 3.11)."""
         self._gravavel()
         raiz = raiz or self._principal()
         if not raiz:
@@ -969,7 +987,7 @@ class Nucleo:
         ant = self._p(arquivo_antigo, existir=True) if arquivo_antigo else None
         op = self._opcoes()
         res = comparacao.gerar_diff(
-            self.projeto, p, antigo_caminho=ant,
+            self.projeto, p, antigo_caminho=ant, ref_git=ref_git,
             motor=op.get('motor', 'auto'), shell_escape=op.get('shell_escape', False),
         )
         self._assinatura = None
