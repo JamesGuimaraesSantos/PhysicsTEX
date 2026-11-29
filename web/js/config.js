@@ -490,12 +490,8 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('estrela', 'Minhas equações', 'Botão direito em cima de uma equação → <b>Salvar em Minhas equações…</b>. Ela fica para todos os projetos: a <b>lupa</b> (Ctrl+Shift+P) acha pelo nome e insere, e ela pode virar um comando da barra. Equações com erro não são salvas.')}
-    ${item('relogio', 'Histórico automático', 'A cada compilação que dá certo, uma cópia dos seus .tex fica guardada (fora do projeto). Lupa → <b>Histórico do projeto</b>, ou botão direito no código → <b>Histórico deste arquivo</b>, para comparar e restaurar.')}
-    ${item('sigma', 'Prévia das fórmulas', 'Com o cursor dentro de uma fórmula (<b>$…$</b>, <b>\\[ … \\]</b>, <b>equation</b>, <b>align</b>…), um balão mostra ela desenhada, com os seus <b>\\newcommand</b>. Um erro de chave ou de comando aparece na hora. Desliga em Configurações → Editor.')}
-    ${item('registro', 'Citar por DOI, arXiv, INSPIRE ou ISBN', 'Cole um DOI, arXiv, link do INSPIRE-HEP ou ISBN na <b>lupa</b> (Ctrl+Shift+P), ou botão direito no código → <b>Citar…</b>: a referência vai para o seu .bib e o <b>\\cite</b> entra no cursor.')}
-    ${item('enviar', 'Pacote para enviar', 'Na barra do PDF, o botão com a seta para cima monta um .zip só com o que o documento usa (com a bibliografia pronta), para o arXiv, a revista ou o orientador.')}
-    ${item('salvar', 'Nada se perde sem salvar', 'O que você digita e ainda não salvou fica guardado numa cópia à parte. Se o app ou o computador cair, ao abrir o projeto de novo ele oferece <b>Recuperar</b>.')}
+    ${item('estrela', 'Cartões de estudo', 'Cada dúvida respondida no <b>modo leitura</b> vira um cartão: na frente o trecho ou a sua pergunta, no verso a resposta. Na tela inicial, <b>Revisar cartões</b>: tente lembrar, veja a resposta e diga como foi. O app agenda quando cada cartão volta.')}
+    ${item('lerPdf', 'Quanto mais dúvidas, mais cartões', 'Marque um trecho (explique isto) ou deixe uma nota com uma pergunta, peça ao agente, e a dúvida já entra nos cartões. Botão direito num livro da aba Leituras revisa só os cartões dele.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

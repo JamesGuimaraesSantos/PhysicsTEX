@@ -1,5 +1,11 @@
 # Mudanças
 
+## 3.14 — 2026-11-29
+
+Cartões de estudo: as dúvidas do modo leitura viram revisão espaçada.
+
+- **Cartões de estudo.** Cada dúvida respondida no modo leitura vira um cartão: na frente, o trecho que você marcou (com o recorte do PDF) ou a sua pergunta; no verso, a resposta do agente, com as fórmulas desenhadas. Na tela inicial, **Revisar cartões** (com quantos há para hoje); também pela lupa ou com o botão direito num livro da aba Leituras (só os cartões daquele PDF). Tente lembrar, **Mostrar resposta** (Espaço) e diga como foi: **Não lembrei**, **Difícil** ou **Lembrei** (teclas 1, 2, 3). O app agenda a volta de cada cartão (repetição espaçada): o que você lembra bem volta em dias ou semanas; o que esquece volta ainda na mesma sessão e no dia seguinte. Cada botão mostra quando o cartão volta. **Ver no PDF** abre o livro na página do trecho; **Tirar dos cartões** tira só da revisão (a marca e a resposta continuam no PDF).
+
 ## 3.13 — 2026-11-29
 
 Minhas equações e histórico automático.

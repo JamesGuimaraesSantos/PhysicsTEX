@@ -23,6 +23,7 @@ import { abrirTabela } from './tabela.js';
 import { abrirScan } from './scan.js';
 import * as formulario from './formulario.js';
 import * as historico from './historico.js';
+import * as estudo from './estudo.js';
 
 class App {
   constructor() {
@@ -73,6 +74,7 @@ class App {
     this.projetos = ini.projetos;
     this.leituras = ini.leituras || [];
     formulario.carregar(this);                // Minhas equações (3.13), para a lupa
+    this.atualizarCartoes();                  // cartões de estudo (3.14), para a tela inicial
     this.modelos = ini.modelos;
     this.comandos = ini.comandos || { tipos: [], comuns: [] };
     this.limites = ini.limites || {};
@@ -310,6 +312,7 @@ class App {
     this._botoesComandos();
     requestAnimationFrame(() => this._altComandos());
     this.registrarAtividade();                  // ir e voltar da tela inicial é uma ação (e fecha a conta do que corria)
+    if (ver) this.atualizarCartoes();           // dúvidas respondidas desde a última vez viram cartões
     if (ver) {
       if (this.leitura) leitura.salvarPosicao(this);
       paineis.desenharInicio(this);
@@ -537,6 +540,15 @@ class App {
       titulo: 'Estatísticas do documento', corpo,
       botoes: [{ texto: 'Fechar', valor: true, classe: 'primario' }],
     });
+  }
+
+  // cartões de estudo (3.14): as dúvidas respondidas no modo leitura, em revisão espaçada
+  revisarCartoes(leitura = null, nome = '') { return estudo.revisar(this, leitura, nome); }
+  async atualizarCartoes() {
+    const r = await estudo.resumo();
+    const mudou = JSON.stringify(r) !== JSON.stringify(this.cartoes);
+    this.cartoes = r;
+    if (mudou && this.inicioVisivel) paineis.desenharInicio(this);
   }
 
   abrirFormulario() { return formulario.abrir(this); }

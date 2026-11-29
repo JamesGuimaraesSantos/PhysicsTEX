@@ -100,6 +100,7 @@ function acoes(app) {
     a('Itálico (\\emph)', 'italico enfase emph formatar selecao', 'Ctrl+Alt+I', () => app.editor.envolver('\\emph{', '}'), () => app.projeto && app.editor.atual),
     a('Sumário do PDF (capítulos e seções)', 'sumario indice capitulos secoes outline pdf livro', '', () => app.visor.alternarSumario(), () => !!app.visor?._outline?.length),
     a('Buscar no PDF', 'buscar procurar localizar pdf texto', 'Ctrl+F', () => app.visor.abrirBusca(), () => !!app.visor?.paginas?.length),
+    a('Revisar cartões de estudo', 'cartoes estudo revisar estudar flashcards anki memorizar duvidas leitura', '', () => app.revisarCartoes()),
     a('Minhas equações (as que você salvou)', 'minhas equacoes salvas guardadas favoritas formulas formulario', '', () => app.abrirFormulario()),
     a('Salvar a equação do cursor em Minhas equações', 'salvar guardar formula equacao minhas equacoes favorita formulario', '', () => app.guardarNoFormulario(), () => app.projeto),
     a('Histórico do projeto (versões guardadas sozinhas)', 'historico versoes antigas restaurar voltar desfazer ontem copia backup', '', () => app.abrirHistorico(), () => app.projeto),

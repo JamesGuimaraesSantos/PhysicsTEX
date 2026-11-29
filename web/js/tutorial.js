@@ -49,7 +49,7 @@ function passos(app) {
       marcar: [['Pré-visualizar', '#np-ver']],
       texto: 'Antes de criar, Pré-visualizar mostra como o modelo fica com a fonte escolhida. Se faltar algum pacote do TeX, ele oferece instalar ali mesmo.' },
     { alvo: '#inicio [data-a=ler]', antes: casa,
-      texto: 'Ler um PDF abre qualquer PDF, um livro ou um artigo, para estudar: você marca trechos e pergunta a um agente de IA, que responde ali do lado. Dá também para arrastar o PDF para esta tela.' },
+      texto: 'Ler um PDF abre qualquer PDF, um livro ou um artigo, para estudar: você marca trechos e pergunta a um agente de IA, que responde ali do lado. Cada dúvida respondida vira um cartão de estudo: Revisar cartões, aqui na tela inicial, mostra os de hoje para você fixar o que estudou. Dá também para arrastar o PDF para esta tela.' },
     { alvo: '#inicio [data-a=scan]', antes: casa,
       texto: 'Transcrever scan: fotos de um caderno ou do quadro, ou um PDF escaneado, viram um projeto LaTeX inteiro, escrito por um agente de IA. Você escolhe o modelo e o estilo: fiel ao original, conectando melhor os argumentos, no estilo de outro projeto seu ou reescrito.' },
     { alvo: '#inicio .continuar, #inicio .grade-projetos', antes: casa,

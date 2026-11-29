@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estatisticas, estrutura, historico, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, scan, sincronia, vigia
+from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estudo, estatisticas, estrutura, historico, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, scan, sincronia, vigia
 from .eventos import Eventos
 
 PADRAO = {
@@ -854,6 +854,22 @@ class Nucleo:
         r = pacote.montar(self.projeto, p, destino)
         self._assinatura = None
         return dict(r, zip=self._rel(destino))
+
+    # ------------------------------------------------------------------ cartões de estudo (3.14)
+    def rpc_estudo_resumo(self):
+        return estudo.resumo()
+
+    def rpc_estudo_cartoes(self, leitura=None):
+        return estudo.para_revisar(leitura)
+
+    def rpc_estudo_responder(self, id, nota):
+        return estudo.responder(str(id), nota)
+
+    def rpc_estudo_esconder(self, id):
+        return estudo.esconder(str(id))
+
+    def rpc_estudo_mostrar_escondidos(self):
+        return estudo.mostrar_escondidos()
 
     # ------------------------------------------------------------------ meu formulário (3.13)
     # As equações que a pessoa guarda para reusar, em todos os projetos: <config>/formulario.json

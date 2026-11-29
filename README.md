@@ -90,7 +90,8 @@ Abra qualquer artigo ou livro em PDF (*Ler um PDF* na tela inicial, arraste o ar
 - Cada dúvida vai com o texto **e um recorte em imagem** (para o agente enxergar fórmulas e gráficos perfeitamente), além de acesso ao PDF inteiro para entender notação e referências anteriores (`"pela eq. (2.14)..."`);
 - O agente **só lê** (não modifica nenhum arquivo) e responde discutindo o conteúdo contigo como um professor paciente;
 - Cada resposta fica presa à própria marca na margem (`M1`, `M2`…) em balões com **fórmulas desenhadas via KaTeX**, com botão **Perguntar mais** para aprofundar a conversa;
-- Tudo fica salvo automaticamente pelo conteúdo do arquivo (reabrir o PDF traz suas marcas, respostas e página de volta) e pode ser exportado como `livro — anotado.pdf`.
+- Tudo fica salvo automaticamente pelo conteúdo do arquivo (reabrir o PDF traz suas marcas, respostas e página de volta) e pode ser exportado como `livro — anotado.pdf`;
+- **Cartões de estudo:** cada dúvida respondida vira um cartão de revisão espaçada (frente: o trecho ou a pergunta, com o recorte do PDF; verso: a resposta). Em **Revisar cartões**, na tela inicial, você tenta lembrar, vê a resposta e diz como foi (*Não lembrei*, *Difícil*, *Lembrei*): o app agenda quando cada cartão volta, para fixar o que estudou.
 
 ![Modo leitura com dúvida respondida em balão com fórmulas KaTeX e painel do agente ao lado](docs/captura-leitura.png)
 

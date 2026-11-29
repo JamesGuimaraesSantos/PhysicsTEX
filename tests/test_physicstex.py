@@ -1155,6 +1155,52 @@ class TesteReferencias(unittest.TestCase):
             pacote.arquivos(pasta, raiz)
 
 
+class TesteCartoes(unittest.TestCase):
+    """3.14: as dúvidas respondidas no modo leitura viram cartões de revisão espaçada."""
+
+    def test_cartoes_e_agendamento(self):
+        from physicstex import estudo, leitura
+        cfg = Path(tempfile.mkdtemp(dir=TMP))
+        with mock.patch.dict(os.environ, {'PHYSICSTEX_CONFIG': str(cfg)}):
+            pdf = Path(tempfile.mkdtemp(dir=TMP)) / 'livro.pdf'
+            pdf.write_bytes(PDF_MINIMO)
+            info = leitura.abrir(str(pdf))
+            chave = info['chave']
+            pasta = leitura.pasta(chave)
+            revisao.salvar_itens(pasta, [
+                {'id': 'a1', 'tipo': 'marca', 'pagina': 2, 'quads': [[1, 2, 3, 4]], 'texto': 'o comutador [x,p]', 'resposta': 'Porque $[x,p]=i\\hbar$.', 'rotulo': 'M1', 'agente': 'claude'},
+                {'id': 'a2', 'tipo': 'nota', 'pagina': 0, 'x': 1, 'y': 2, 'texto': 'O que é spin?', 'resposta': 'Momento angular intrínseco.', 'rotulo': 'M2'},
+                {'id': 'a3', 'tipo': 'nota', 'pagina': 0, 'x': 1, 'y': 2, 'texto': 'sem resposta ainda'},
+            ])
+            (pasta / 'marcas').mkdir(exist_ok=True)
+            (pasta / 'marcas' / 'M1.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'x' * 20)
+            r = estudo.resumo()
+            self.assertEqual((r['total'], r['hoje'], r['novos']), (2, 2, 2))      # só as respondidas viram cartão
+            cs = {c['id'].split(':')[1]: c for c in estudo.para_revisar()}
+            self.assertEqual(cs['a1']['frente'], {'tipo': 'trecho', 'texto': 'o comutador [x,p]', 'pergunta': ''})
+            self.assertTrue(cs['a1']['imagem'].startswith('data:image/png;base64,'))
+            self.assertEqual(cs['a2']['frente']['tipo'], 'pergunta')
+            # o recorte fica guardado mesmo se a pasta marcas/ for refeita
+            shutil.rmtree(pasta / 'marcas')
+            self.assertTrue(estudo.para_revisar()[0]['imagem'] or estudo.para_revisar()[1]['imagem'])
+            agora = time.time()
+            id1 = cs['a1']['id']
+            a = estudo.responder(id1, 2, agora)                                     # lembrei: amanhã
+            self.assertAlmostEqual(a['intervalo'], 86400)
+            a = estudo.responder(id1, 2, agora + 86400)                             # de novo: 3 dias
+            self.assertAlmostEqual(a['intervalo'], 3 * 86400)
+            a = estudo.responder(id1, 2, agora + 4 * 86400)                         # depois: × facilidade
+            self.assertGreater(a['intervalo'], 7 * 86400)
+            a = estudo.responder(id1, 0, agora + 20 * 86400)                        # esqueceu: volta já e recomeça
+            self.assertEqual(a['intervalo'], 600)
+            self.assertEqual(a['lapsos'], 1)
+            self.assertEqual(estudo.resumo(agora)['novos'], 1)
+            estudo.esconder(cs['a2']['id'])
+            self.assertEqual(estudo.resumo()['total'], 1)
+            self.assertEqual(estudo.mostrar_escondidos(), 1)
+            self.assertEqual(estudo.resumo()['total'], 2)
+
+
 class TesteHistoricoFormulario(unittest.TestCase):
     """3.13: histórico automático (cópias fora do projeto) e o formulário de equações."""
 

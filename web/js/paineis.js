@@ -87,6 +87,7 @@ function menuLeitura(app, l, e) {
   e.preventDefault();
   menu(e.clientX, e.clientY, [
     { texto: 'Abrir', icone: 'lerPdf', acao: () => app.abrirLeitura({ chave: l.chave }) },
+    l.respondidas ? { texto: `Revisar os cartões deste PDF (${l.respondidas})`, icone: 'estrela', acao: () => app.revisarCartoes(l.chave, l.nome) } : null,
     l.original_existe ? { texto: 'Mostrar o PDF na pasta', icone: 'externo', acao: () => rpc('mostrar_na_pasta', { c: l.caminho }) } : null,
     '-',
     { texto: 'Esquecer esta leitura (apaga as marcas e as respostas)', icone: 'lixeira', perigo: true, acao: () => leitura.esquecer(app, l) },
@@ -138,6 +139,7 @@ export function desenharInicio(app) {
     <div class="ini-secao ini-abas"><div class="ini-aba-botoes" role="tablist">
         <button role="tab" data-aba="projetos">${icone('projetos')}Projetos <i>${projetos.length}</i></button>
         <button role="tab" data-aba="leituras">${icone('lerPdf')}Leituras <i>${leituras.length}</i></button></div><span class="linha"></span>
+      ${app.cartoes?.total ? `<button class="ini-cartoes${app.cartoes.hoje ? ' tem' : ''}" title="Cartões de estudo: as dúvidas respondidas no modo leitura, para revisar e fixar">${icone('estrela')}${app.cartoes.hoje ? `Revisar cartões <i>${app.cartoes.hoje}</i>` : 'Cartões em dia'}</button>` : ''}
       <input class="ini-busca" placeholder="Buscar…" spellcheck="false"></div>
     <div class="grade-projetos"></div>
     <div class="ini-secao"><h3>Atalhos</h3><span class="linha"></span></div>
@@ -214,6 +216,8 @@ export function desenharInicio(app) {
   $('[data-a=nuvem]', ini).onclick = () => app.baixarDaNuvem();
   $('[data-a=novo]', ini).onclick = () => app.novoProjeto();
   $('[data-a=ler]', ini).onclick = () => app.lerPdf();
+  const bCartoes = $('.ini-cartoes', ini);
+  if (bCartoes) bCartoes.onclick = () => app.revisarCartoes();
   $('[data-a=scan]', ini).onclick = () => app.transcreverScan();
   $('[data-a=feedback]', ini).onclick = () => abrirFeedback(app);
   if (!ini._arraste) { ini._arraste = true; leitura.aceitarArraste(app, ini); }      // arrastar um PDF para a tela inicial abre
