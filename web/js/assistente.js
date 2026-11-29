@@ -91,15 +91,38 @@ export function linkMarcas(html, rotulos) {
 const PASSO_ICONE = { Lendo: 'arquivos', Editando: 'lapis', Criando: 'novoArquivo', 'Procurando arquivos': 'busca', Buscando: 'busca',
   'Pesquisando na internet': 'externo', 'Lendo a página': 'externo', Rodando: 'agCodex' };
 
-// Seletor pequeno de agente (Problemas, Revisão…): três botões, o atual marcado. Trocar aqui troca o do painel.
-export function seletorAgente(app, { rotulo = 'Agente:' } = {}) {
+const ESFORCOS = [
+  ['low', 'Low', 'rápido e econômico'],
+  ['medium', 'Medium', 'equilibrado'],
+  ['high', 'High', 'raciocínio profundo'],
+];
+
+// Seletor de agente + modelo/esforço (Problemas, Revisão, Leitura, Scan…): trocar aqui sincroniza com o painel.
+export function seletorAgente(app, { rotulo = 'Agente:', comModelo = true } = {}) {
   const s = el(`<div class="agente-seletor" role="radiogroup" aria-label="Agente de IA">${rotulo ? `<span>${esc(rotulo)}</span>` : ''}${ORDEM.map((id) => {
     const est = app.assistente.agentes?.[id];
     const falta = est && (!est.instalado || !est.logado) ? (est.instalado ? ' (sem conta)' : ' (não instalado)') : '';
-    return `<button data-ag="${id}" role="radio" title="${esc(AGENTES[id].nome + ', ' + AGENTES[id].empresa + falta)}">${icone(AGENTES[id].icone)}${AGENTES[id].nome}</button>`;
-  }).join('')}</div>`);
-  const marcar = () => s.querySelectorAll('button').forEach((b) => { const sim = b.dataset.ag === app.assistente.agente; b.classList.toggle('ativo', sim); b.setAttribute('aria-checked', sim); });
-  s.querySelectorAll('button').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); app.assistente.trocar(b.dataset.ag); marcar(); }; });
+    return `<button type="button" data-ag="${id}" role="radio" title="${esc(AGENTES[id].nome + ', ' + AGENTES[id].empresa + falta)}">${icone(AGENTES[id].icone)}${AGENTES[id].nome}</button>`;
+  }).join('')}${comModelo ? '<button type="button" class="as-modelo-inline" title="Escolher modelo e esforço (Low, Medium, High)"></button>' : ''}</div>`);
+  const btMod = s.querySelector('.as-modelo-inline');
+  const marcar = () => {
+    s.querySelectorAll('button[data-ag]').forEach((b) => {
+      const sim = b.dataset.ag === app.assistente.agente;
+      b.classList.toggle('ativo', sim);
+      b.setAttribute('aria-checked', sim);
+    });
+    if (btMod) {
+      const txt = app.assistente.rotuloModelo();
+      btMod.innerHTML = `<span>${esc(txt)}</span>${icone('setaBaixo', 'seta')}`;
+      btMod.title = `Modelo e esforço do ${app.assistente.nome}: ${txt}. Clique para trocar.`;
+    }
+  };
+  s.querySelectorAll('button[data-ag]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); app.assistente.trocar(b.dataset.ag); marcar(); }; });
+  if (btMod) {
+    btMod.onclick = (e) => { e.stopPropagation(); app.assistente.menuModelos(btMod, marcar); };
+    const ouvinte = () => { if (s.isConnected) marcar(); else app.assistente.aoTrocar.delete(ouvinte); };
+    app.assistente.aoTrocar.add(ouvinte);
+  }
   marcar();
   return s;
 }
@@ -198,35 +221,53 @@ export class Assistente {
 
   _chaveModelo(agente = this.agente) { return agente === 'claude' ? 'assistente_modelo' : 'assistente_modelo_' + agente; }
 
-  _desenharModelo() {
-    const cfg = this.app.cfg || {}, v = cfg[this._chaveModelo()] || '';
-    const nome = !v ? 'Padrão' : this.agente === 'claude' ? (MODELOS_CLAUDE[v] || v) : (this._nomesModelos?.[this.agente]?.[v] || v);
-    $('#as-modelo').innerHTML = `<span>${esc(nome)}</span>${icone('setaBaixo', 'seta')}`;
-    $('#as-modelo').title = `Modelo do ${this.nome}: ${nome}. Clique para trocar.`;
-    $('#as-uso').title = this.agente === 'agy' ? 'Situação do Antigravity' : `Uso do limite do ${this.nome}`;
+  _esforco() {
+    const e = this.app.cfg?.assistente_esforco || 'medium';
+    return ESFORCOS.some(([id]) => id === e) ? e : 'medium';
   }
 
-  // o modelo, escolhido ali mesmo (vale para os próximos pedidos e fica salvo, como nas Configurações)
-  async menuModelos() {
+  rotuloModelo() {
+    const cfg = this.app.cfg || {}, v = cfg[this._chaveModelo()] || '';
+    const nome = !v ? 'Padrão' : this.agente === 'claude' ? (MODELOS_CLAUDE[v] || v) : (this._nomesModelos?.[this.agente]?.[v] || v);
+    const esf = ESFORCOS.find(([id]) => id === this._esforco())?.[1] || 'Medium';
+    return `${nome} · ${esf}`;
+  }
+
+  _desenharModelo() {
+    const txt = this.rotuloModelo();
+    $('#as-modelo').innerHTML = `<span>${esc(txt)}</span>${icone('setaBaixo', 'seta')}`;
+    $('#as-modelo').title = `Modelo e esforço do ${this.nome}: ${txt}. Clique para trocar.`;
+    $('#as-uso').title = this.agente === 'agy' ? 'Situação do Antigravity' : `Uso do limite do ${this.nome}`;
+    for (const f of this.aoTrocar) f();
+  }
+
+  // modelo e esforço (Low / Medium / High), escolhido no painel ou em qualquer tela com IA
+  async menuModelos(ancora = null, aoMudar = null) {
     const ag = this.agente, k = this._chaveModelo(ag), atual = this.app.cfg?.[k] || '';
-    const r = $('#as-modelo').getBoundingClientRect();
+    const esfAtual = this._esforco();
+    const r = (ancora || $('#as-modelo')).getBoundingClientRect();
     let lista = ag === 'claude' ? Object.entries(MODELOS_CLAUDE) : null;
     if (!lista) {
       lista = await rpc('assistente_modelos', { agente: ag }).catch(() => []);
       this._nomesModelos = { ...(this._nomesModelos || {}), [ag]: Object.fromEntries(lista) };
     }
     const sub = { haiku: 'o mais rápido e econômico', opus: 'mais caprichado, gasta mais do limite' };
+    const aplicar = async (mud) => {
+      await this.app.mudarConfig(mud);
+      this._desenharModelo();
+      if (aoMudar) aoMudar();
+    };
     menu(r.left, r.bottom + 4, [
-      { texto: 'Padrão', sub: `o mesmo do ${AGENTES[ag].programa} no terminal`, marcado: !atual, acao: () => this._escolherModelo(k, '') },
+      { texto: 'Padrão', sub: `o mesmo do ${AGENTES[ag].programa} no terminal`, marcado: !atual, acao: () => aplicar({ [k]: '' }) },
       '-',
-      ...lista.map(([v, n]) => ({ texto: n, sub: ag === 'claude' ? sub[v] : undefined, marcado: v === atual, acao: () => this._escolherModelo(k, v) })),
+      ...lista.map(([v, n]) => ({ texto: n, sub: ag === 'claude' ? sub[v] : undefined, marcado: v === atual, acao: () => aplicar({ [k]: v }) })),
       ...(lista.length ? [] : [{ texto: ag === 'agy' ? 'Entre na conta para ver os modelos' : 'Faça um pedido para o Codex listar os modelos', classe: 'apagado' }]),
+      '-',
+      ...ESFORCOS.map(([id, rot, desc]) => ({
+        texto: `Esforço: ${rot}`, sub: desc, marcado: id === esfAtual,
+        acao: () => aplicar({ assistente_esforco: id }),
+      })),
     ], 'modelos');
-  }
-
-  async _escolherModelo(k, v) {
-    await this.app.mudarConfig({ [k]: v });
-    this._desenharModelo();
   }
 
   // ------------------------------------------------------------ uso do limite (ou situação, no Antigravity)

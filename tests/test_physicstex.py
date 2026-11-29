@@ -1711,6 +1711,43 @@ class TestVersao312(unittest.TestCase):
             n.rpc_criar_de_scan(str(self.base), 'Falha', [{'caminho': str(txt)}])
         self.assertFalse((self.base / 'Falha').exists())
 
+    def test_incorporar_scan_em_projeto_existente(self):
+        proj = self.base / 'Existente'
+        proj.mkdir()
+        (proj / 'main.tex').write_text('\\documentclass{article}\n\\begin{document}\nConteudo antigo.\n\\end{document}\n', encoding='utf-8')
+        n = Nucleo()
+        r = n.rpc_incorporar_scan(str(proj), [{'caminho': str(self.img1)}], estilo='didatico')
+        self.assertEqual(Path(r['caminho']), proj.resolve())
+        self.assertEqual(r['paginas'], 1)
+        self.assertIn('INCORPORANDO', r['prompt']['contexto'])
+        self.assertTrue((proj / '.physicstex' / 'scan' / 'pagina-01.png').is_file())
+
+    def test_scan_recusa_pdf_gigante_muitas_paginas(self):
+        from physicstex import scan
+        # PDF sintético indicando 50 páginas (acima do limite de 30)
+        falso_pdf = self.base / 'livro.pdf'
+        falso_pdf.write_bytes(b'%PDF-1.4\n' + b'/Type /Page\n' * 50 + b'%%EOF\n')
+        orig = scan.shutil.which
+        scan.shutil.which = lambda _n: None   # força fallback de contagem sem pdfinfo
+        try:
+            with self.assertRaises(ValueError) as ctx:
+                scan.inspecionar_arquivo(falso_pdf)
+            self.assertIn('50 páginas', str(ctx.exception))
+            self.assertIn('Ler um PDF', str(ctx.exception))
+        finally:
+            scan.shutil.which = orig
+
+    def test_esforco_nos_tres_agentes(self):
+        from physicstex import assistente
+        args_c, _ = assistente.Claude().argumentos('claude', 'oi', None, 'haiku', False, esforco='high')
+        self.assertIn('--effort', args_c)
+        self.assertEqual(args_c[args_c.index('--effort') + 1], 'high')
+        args_a, _ = assistente.Antigravity().argumentos('agy', 'oi', None, '', False, esforco='low')
+        self.assertIn('--effort', args_a)
+        self.assertEqual(args_a[args_a.index('--effort') + 1], 'low')
+        args_x, _ = assistente.Codex().argumentos('codex', 'oi', None, '', False, esforco='medium')
+        self.assertIn('model_reasoning_effort="medium"', args_x)
+
 
 if __name__ == '__main__':
     unittest.main()

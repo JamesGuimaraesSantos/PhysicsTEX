@@ -584,6 +584,16 @@ class Nucleo:
             )
         return []
 
+    def rpc_inspecionar_scan(self, caminhos):
+        """Valida arquivos escolhidos para scan (tipo, tamanho e nº de páginas de PDF) antes de iniciar (3.12)."""
+        aceitos, avisos = [], []
+        for c in (caminhos or []):
+            try:
+                aceitos.append(scan.inspecionar_arquivo(c))
+            except Exception as e:
+                avisos.append(str(e))
+        return {'aceitos': aceitos, 'avisos': avisos}
+
     def rpc_criar_de_scan(self, pasta, nome, entradas, modelo='auto', estilo='fiel', projeto_ref=None, instrucoes='', fonte='latin-modern', tipo=None, autor=''):
         """Cria um projeto novo a partir de um scan (imagens ou PDF) e prepara o prompt para o agente (3.12)."""
         nome = (nome or '').strip()
@@ -611,6 +621,26 @@ class Nucleo:
             projeto_ref_nome=nome_ref, amostra_ref=amostra, instrucoes=instrucoes,
         )
         self._registrar(destino)
+        return {'caminho': str(destino), 'paginas': len(imagens), 'prompt': prompt}
+
+    def rpc_incorporar_scan(self, projeto, entradas, estilo='fiel', projeto_ref=None, instrucoes=''):
+        """Prepara um scan para ser incorporado em um projeto existente (3.12)."""
+        destino = Path(projeto).expanduser().resolve()
+        if not destino.is_dir():
+            raise FileNotFoundError('Projeto não encontrado: %s' % projeto)
+        if destino == self._pasta_tutorial():
+            raise LookupError('O projeto do tutorial é só para olhar: escolha outro projeto.')
+        if not entradas:
+            raise ValueError('Adicione pelo menos uma imagem ou um PDF escaneado.')
+        imagens = scan.preparar(destino, entradas)
+        amostra, nome_ref = '', None
+        if estilo == 'projeto' and projeto_ref:
+            amostra = scan.amostra_projeto(projeto_ref)
+            nome_ref = Path(projeto_ref).name
+        prompt = scan.montar_prompt(
+            imagens, modelo='existente', estilo=estilo,
+            projeto_ref_nome=nome_ref, amostra_ref=amostra, instrucoes=instrucoes, incorporar=True,
+        )
         return {'caminho': str(destino), 'paginas': len(imagens), 'prompt': prompt}
 
     def rpc_escolher_pasta(self, titulo='Escolha uma pasta', inicial=None):
@@ -1321,9 +1351,15 @@ class Nucleo:
                                                        (m.get('resposta') or m.get('erro') or '(sem resposta)')[:1500]))
             texto = ('[Conversa até aqui neste projeto, com outro agente de IA; continue a partir dela]\n'
                      + '\n\n'.join(linhas) + '\n\n[Novo pedido]\n' + texto)
-        imagens = [str(i) for i in imagens or [] if re.fullmatch(r'marcas/M\d{1,4}\.png', str(i))] if modo == 'leitura' else []
+        if modo == 'leitura':
+            imagens = [str(i) for i in imagens or [] if re.fullmatch(r'marcas/M\d{1,4}\.png', str(i))]
+        else:
+            imagens = [str(i) for i in imagens or [] if re.fullmatch(r'\.physicstex/scan/pagina-\d{2,3}\.(png|jpg|jpeg|webp|bmp|gif)', str(i), re.I)]
+        esforco = str(self.cfg.get('assistente_esforco') or 'medium').lower()
+        if esforco not in ('low', 'medium', 'high'):
+            esforco = 'medium'
         self.assistente.enviar(projeto, texto, sessao, self._modelo(agente), bool(self.cfg.get('assistente_internet')),
-                               terminou, agente, modo=modo, imagens=imagens)
+                               terminou, agente, modo=modo, imagens=imagens, esforco=esforco)
         return True
 
     def rpc_assistente_base(self, c):

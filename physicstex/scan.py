@@ -13,7 +13,71 @@ from pathlib import Path
 
 EXT_IMAGEM = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'}
 MAX_PAGINAS = 30
-MAX_BYTES_ARQ = 100 * 1024 * 1024
+MAX_BYTES_ARQ = 40 * 1024 * 1024
+MAX_BYTES_TOTAL = 80 * 1024 * 1024
+
+
+def _imagem_valida(cab):
+    """Confere magic bytes de PNG, JPEG, GIF, BMP ou WebP."""
+    return (
+        cab.startswith(b'\x89PNG\r\n\x1a\n')
+        or cab.startswith(b'\xff\xd8\xff')
+        or cab.startswith((b'GIF87a', b'GIF89a'))
+        or cab.startswith(b'BM')
+        or (cab[:4] == b'RIFF' and cab[8:12] == b'WEBP')
+    )
+
+
+def contar_paginas_pdf(pdf_path):
+    """Conta páginas de um PDF sem renderizar (via pdfinfo ou fallback rápido)."""
+    pdf_path = Path(pdf_path)
+    tam = pdf_path.stat().st_size
+    if tam < 16:
+        raise ValueError('O PDF "%s" está vazio ou corrompido.' % pdf_path.name)
+    with open(pdf_path, 'rb') as f:
+        if f.read(5) != b'%PDF-':
+            raise ValueError('O arquivo "%s" não é um PDF válido.' % pdf_path.name)
+    if shutil.which('pdfinfo'):
+        r = subprocess.run(['pdfinfo', str(pdf_path)], capture_output=True, text=True, errors='replace', timeout=15)
+        if r.returncode == 0:
+            m = re.search(r'^Pages:\s*(\d+)', r.stdout, re.M)
+            if m:
+                return int(m.group(1))
+    # fallback leve: conta ocorrências de /Type /Page (excluindo /Pages)
+    try:
+        dados = pdf_path.read_bytes()
+        n = len(re.findall(rb'/Type\s*/Page\b(?!s)', dados))
+        if n > 0:
+            return n
+    except OSError:
+        pass
+    return 1
+
+
+def inspecionar_arquivo(caminho):
+    """Valida um arquivo local antes de adicionar ao scan. Devolve {nome, caminho, paginas, bytes}."""
+    p = Path(caminho).expanduser().resolve()
+    if not p.is_file():
+        raise FileNotFoundError('Arquivo não encontrado: %s' % caminho)
+    tam = p.stat().st_size
+    if tam > MAX_BYTES_ARQ:
+        raise ValueError('"%s" é grande demais (%d MB; limite: 40 MB por arquivo).' % (p.name, tam // (1024 * 1024)))
+    ext = p.suffix.lower()
+    if ext == '.pdf':
+        pags = contar_paginas_pdf(p)
+        if pags > MAX_PAGINAS:
+            raise ValueError(
+                '"%s" tem %d páginas (o limite para transcrever scan é %d páginas). '
+                'Para estudar um livro inteiro, use "Ler um PDF"; para transcrever um capítulo, separe só as páginas que precisa.'
+                % (p.name, pags, MAX_PAGINAS)
+            )
+        return {'nome': p.name, 'caminho': str(p), 'paginas': pags, 'bytes': tam}
+    if ext in EXT_IMAGEM:
+        with open(p, 'rb') as f:
+            if not _imagem_valida(f.read(16)):
+                raise ValueError('"%s" não parece ser uma imagem válida.' % p.name)
+        return {'nome': p.name, 'caminho': str(p), 'paginas': 1, 'bytes': tam}
+    raise ValueError('Formato não suportado para scan: %s (use PDF ou imagens PNG/JPG/WebP).' % p.name)
 
 ESTILOS = {
     'fiel': (
@@ -67,9 +131,15 @@ def _renderizar_pdf(pdf_path, pasta_dest, inicio_idx, limite):
     """Renderiza páginas de um PDF escaneado em PNGs (150 DPI) via pdftoppm."""
     if not shutil.which('pdftoppm'):
         raise LookupError('O pdftoppm (poppler) não está instalado; ele é necessário para converter páginas de PDF em imagens.')
-    with open(pdf_path, 'rb') as f:
-        if f.read(5) != b'%PDF-':
-            raise ValueError('O arquivo "%s" não parece ser um PDF válido.' % Path(pdf_path).name)
+    pags = contar_paginas_pdf(pdf_path)
+    if pags > MAX_PAGINAS:
+        raise ValueError(
+            '"%s" tem %d páginas (o limite para transcrever scan é %d páginas). '
+            'Para estudar um livro inteiro, use "Ler um PDF"; para transcrever um capítulo, separe só as páginas que precisa.'
+            % (Path(pdf_path).name, pags, MAX_PAGINAS)
+        )
+    if pags > limite:
+        raise ValueError('O total de páginas do scan passou do limite de %d páginas.' % MAX_PAGINAS)
     pref = pasta_dest / ('_pdf_%d' % inicio_idx)
     r = subprocess.run(
         ['pdftoppm', '-png', '-r', '150', '-f', '1', '-l', str(limite), str(pdf_path), str(pref)],
@@ -100,33 +170,36 @@ def preparar(projeto, entradas, max_paginas=MAX_PAGINAS):
     pasta.mkdir(parents=True, exist_ok=True)
 
     salvas = []
+    bytes_total = 0
     for item in entradas:
         if len(salvas) >= max_paginas:
-            break
+            raise ValueError('O scan passou do limite de %d páginas. Selecione menos imagens ou um PDF menor.' % max_paginas)
         restantes = max_paginas - len(salvas)
         caminho = item.get('caminho') if isinstance(item, dict) else str(item)
         nome = (item.get('nome') if isinstance(item, dict) else '') or (Path(caminho).name if caminho else 'scan.png')
         ext = Path(nome).suffix.lower()
 
         if caminho:
-            origem = Path(caminho).expanduser().resolve()
-            if not origem.is_file():
-                raise FileNotFoundError('Arquivo não encontrado: %s' % caminho)
-            if origem.stat().st_size > MAX_BYTES_ARQ:
-                raise ValueError('Arquivo grande demais: %s' % origem.name)
+            info = inspecionar_arquivo(caminho)
+            bytes_total += info['bytes']
+            if bytes_total > MAX_BYTES_TOTAL:
+                raise ValueError('Os arquivos do scan juntos passam de 80 MB. Envie menos páginas por vez.')
+            origem = Path(info['caminho'])
             ext = origem.suffix.lower()
             if ext == '.pdf':
                 salvas.extend(_renderizar_pdf(origem, pasta, len(salvas) + 1, restantes))
-            elif ext in EXT_IMAGEM:
+            else:
                 alvo = pasta / ('pagina-%02d%s' % (len(salvas) + 1, ext))
                 shutil.copyfile(origem, alvo)
                 salvas.append(alvo)
-            else:
-                raise ValueError('Formato não suportado para scan: %s (use PDF ou imagens PNG/JPG/WebP).' % origem.name)
         elif isinstance(item, dict) and item.get('dados'):
             if ext == '.pdf' or str(item['dados']).startswith('data:application/pdf'):
                 tmp_pdf = pasta / ('_upload_%d.pdf' % (len(salvas) + 1))
                 _salvar_base64(item['dados'], tmp_pdf)
+                bytes_total += tmp_pdf.stat().st_size
+                if bytes_total > MAX_BYTES_TOTAL:
+                    tmp_pdf.unlink(missing_ok=True)
+                    raise ValueError('Os arquivos do scan juntos passam de 80 MB. Envie menos páginas por vez.')
                 try:
                     salvas.extend(_renderizar_pdf(tmp_pdf, pasta, len(salvas) + 1, restantes))
                 finally:
@@ -135,6 +208,12 @@ def preparar(projeto, entradas, max_paginas=MAX_PAGINAS):
                 ext_img = ext if ext in EXT_IMAGEM else '.png'
                 alvo = pasta / ('pagina-%02d%s' % (len(salvas) + 1, ext_img))
                 _salvar_base64(item['dados'], alvo)
+                bytes_total += alvo.stat().st_size
+                if bytes_total > MAX_BYTES_TOTAL:
+                    raise ValueError('Os arquivos do scan juntos passam de 80 MB. Envie menos páginas por vez.')
+                with open(alvo, 'rb') as f:
+                    if not _imagem_valida(f.read(16)):
+                        raise ValueError('"%s" não parece ser uma imagem válida.' % nome)
                 salvas.append(alvo)
 
     if not salvas:
@@ -175,12 +254,20 @@ def amostra_projeto(caminho_projeto, limite=8000):
     return '\n\n'.join(partes)
 
 
-def montar_prompt(imagens, modelo='auto', estilo='fiel', projeto_ref_nome=None, amostra_ref='', instrucoes=''):
+def montar_prompt(imagens, modelo='auto', estilo='fiel', projeto_ref_nome=None, amostra_ref='', instrucoes='', incorporar=False):
     """Monta {pedido, contexto, chip, imagens} para enviar ao agente de IA assim que o projeto abrir."""
     rotulo_estilo, desc_estilo = ESTILOS.get(estilo, ESTILOS['fiel'])
     n = len(imagens)
     lista_imgs = '\n'.join(f'- {img}' for img in imagens)
-    if modelo == 'auto':
+    if incorporar:
+        bloco_modelo = (
+            'Você está INCORPORANDO este scan em um projeto LaTeX já existente. '
+            'Leia primeiro o `main.tex` e a estrutura de arquivos do projeto para respeitar os pacotes, '
+            'macros, convenções e organização atuais. Adicione o conteúdo transcrito no lugar mais '
+            'apropriado (por exemplo, um novo capítulo/seção ou novo arquivo incluído via `\\input`), '
+            'SEM apagar nem estragar o conteúdo que já existe no projeto.'
+        )
+    elif modelo == 'auto':
         bloco_modelo = (
             'O usuário deixou você escolher o melhor formato/estrutura LaTeX para este material '
             '(notas de estudo, lista de exercícios, artigo, relatório, etc.): ajuste o `\\documentclass`, '
@@ -209,10 +296,12 @@ def montar_prompt(imagens, modelo='auto', estilo='fiel', projeto_ref_nome=None, 
         '- Transcreva todas as equações, símbolos e derivações em LaTeX válido (use `amsmath`/`amssymb` e ambientes como `equation`, `align`).\n'
         '- Se houver figuras/diagramas simples desenhados à mão, reproduza em TikZ quando for claro e limpo, ou insira um comentário `% TODO: figura ...` explicando o que havia ali.\n'
         '- Não inclua as imagens de `.physicstex/scan/` no documento final.\n'
+        '- Evite fórmulas `$...$` diretamente dentro de `\\chapter{}` / `\\section{}` / `\\subsection{}` sem `\\texorpdfstring{$...$}{texto}`, para evitar avisos do `hyperref`.\n'
         '- Garanta que o documento compile sem erros.'
     )
 
-    pedido = f'Transcreva o scan ({n} página{"s" if n > 1 else ""}) para LaTeX — estilo: {rotulo_estilo.lower()}.'
+    acao = 'Incorpore o scan' if incorporar else 'Transcreva o scan'
+    pedido = f'{acao} ({n} página{"s" if n > 1 else ""}) em LaTeX — estilo: {rotulo_estilo.lower()}.'
     chip = f'Scan ({n} pág.) · {rotulo_estilo}'
     return {
         'pedido': pedido,

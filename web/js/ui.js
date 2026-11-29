@@ -29,7 +29,7 @@ export function avisar(texto, tipo = 'info', { tempo = 3500, clique = null } = {
 
 // ---------------------------------------------------------------- modal
 let modalAtual = null;
-export function modal({ titulo = '', corpo = '', botoes = [], classe = '', aoAbrir = null, fecharFora = true }) {
+export function modal({ titulo = '', corpo = '', botoes = [], classe = '', aoAbrir = null, fecharFora = true, fecharEsc = true }) {
   return new Promise((resolver) => {
     fecharModal();
     const camada = $('#camada-modal');
@@ -56,6 +56,7 @@ export function modal({ titulo = '', corpo = '', botoes = [], classe = '', aoAbr
     camada.classList.add('aberta');
     modalAtual = m;
     m._fim = fim;
+    m._fecharEsc = fecharEsc;
     camada.onmousedown = (e) => { if (e.target === camada && fecharFora) fim(undefined); };
     if (aoAbrir) aoAbrir(m, fim);
     setTimeout(() => { const foco = $('[autofocus]', m) || $('.botao.primario', m); foco && foco.focus(); }, 30);
@@ -69,8 +70,11 @@ export function fecharModal() {
   modalAtual = null;
 }
 export const modalAberto = () => !!modalAtual;
-// Esc: fecha a janela como "Cancelar" (quem esperava a resposta recebe undefined, como num clique fora)
-export function cancelarModal() { if (modalAtual?._fim) modalAtual._fim(undefined); else fecharModal(); }
+// Esc: fecha a janela como "Cancelar" (exceto quando fecharEsc: false)
+export function cancelarModal() {
+  if (modalAtual && modalAtual._fecharEsc === false) return;
+  if (modalAtual?._fim) modalAtual._fim(undefined); else fecharModal();
+}
 export const fimModal = (v) => modalAtual && modalAtual._fim(v);
 
 export function confirmar(titulo, texto, { sim = 'Confirmar', nao = 'Cancelar', perigo = false } = {}) {

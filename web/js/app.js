@@ -482,7 +482,10 @@ class App {
       <p>Escolha a versão anterior para comparar com o documento atual:</p>
       <select class="entrada" id="diff-origem" style="width:100%;margin-top:8px">${opcoes}</select>
     </div>`);
-    const ok = await modal('Comparar versões (latexdiff)', corpo, { ok: 'Gerar PDF de diferenças', cancelar: 'Cancelar', largura: 540 });
+    const ok = await modal({
+      titulo: 'Comparar versões (latexdiff)', corpo,
+      botoes: [{ texto: 'Cancelar', valor: false }, { texto: 'Gerar PDF de diferenças', valor: true, classe: 'primario' }],
+    });
     if (!ok) return;
     const escVal = $('#diff-origem', corpo).value || '';
     const args = { raiz: this.raizAtiva };
@@ -527,7 +530,10 @@ class App {
       + (r.arquivo && !mesmo ? bloco(`Arquivo aberto (${r.arquivo.nome})`, r.arquivo) : '');
     if (!html) { avisar('Abra um arquivo .tex para ver as estatísticas.', 'aviso'); return; }
     const corpo = el(`<div class="est-modal">${html}<p class="est-nota">A contagem considera apenas palavras do texto real (comandos, comentários e fórmulas ficam de fora).</p></div>`);
-    await modal('Estatísticas do documento', corpo, { ok: 'Fechar', cancelar: null, largura: 520 });
+    await modal({
+      titulo: 'Estatísticas do documento', corpo,
+      botoes: [{ texto: 'Fechar', valor: true, classe: 'primario' }],
+    });
   }
 
   async atualizarDadosCompletar() {

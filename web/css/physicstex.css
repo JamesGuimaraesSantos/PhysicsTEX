@@ -1881,6 +1881,8 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .est-nota { margin: 4px 0 0; font-size: 12px; color: var(--texto-3); }
 
 /* modal de transcrever scan (3.12) */
+.modal.modal-scan { width: min(760px, 94vw); }
+.modal.modal-tabela { width: min(680px, 92vw); }
 .scan-modal { display: flex; flex-direction: column; gap: 12px; }
 .scan-zona { padding: 12px; border-radius: 10px; border: 1.5px dashed var(--borda-2); background: var(--fundo-2); transition: border-color .15s, background .15s; }
 .scan-zona.arraste { border-color: var(--destaque); background: var(--destaque-suave); }
@@ -1891,6 +1893,12 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .scan-vazio { font-size: 12px; color: var(--texto-3); font-style: italic; }
 .scan-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px 3px 9px; border-radius: 7px; background: var(--fundo); border: 1px solid var(--borda); font-size: 12px; max-width: 240px; }
 .scan-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scan-dest-modo { display: flex; gap: 6px; }
+.scan-dest-modo label { flex: 1; display: flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 8px; border: 1px solid var(--borda); background: var(--fundo-2); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.scan-dest-modo label.ativo { border-color: var(--destaque); background: var(--destaque-suave); color: var(--texto); }
+.scan-dest-modo label.desabilitado { opacity: .45; cursor: not-allowed; }
+.scan-dest-modo input { accent-color: var(--destaque); }
+.scan-bloco-novo.oculto { display: none; }
 .scan-linha2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .scan-campo { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--texto-2); }
 .scan-campo.oculto { display: none; }
@@ -1904,3 +1912,13 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .scan-est input { margin-top: 3px; accent-color: var(--destaque); }
 .scan-est b { display: block; font-size: 12.5px; color: var(--texto); }
 .scan-est span { display: block; font-size: 11.5px; color: var(--texto-3); line-height: 1.35; margin-top: 2px; }
+
+/* botão inline de modelo + esforço nos seletores de agente (3.12) */
+.agente-seletor { flex-wrap: wrap; }
+.agente-seletor .as-modelo-inline {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 2px;
+  padding: 0 9px; height: 28px; border-radius: 7px; font-size: 12px;
+  border: 1px solid var(--borda-2); background: var(--fundo); color: var(--texto-2);
+}
+.agente-seletor .as-modelo-inline:hover { border-color: var(--destaque); color: var(--texto); }
+.agente-seletor .as-modelo-inline .seta { width: 12px; height: 12px; opacity: .7; }

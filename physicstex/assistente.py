@@ -182,7 +182,7 @@ class Agente:
     def comando_entrar(self, exe):
         return shlex.quote(exe)
 
-    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=()):
+    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco=''):
         raise NotImplementedError
 
     def sessao_perdida(self, stderr):
@@ -229,7 +229,7 @@ class Claude(Agente):
     def comando_entrar(self, exe):
         return shlex.quote(exe) + ' auth login'
 
-    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=()):
+    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco=''):
         leitura = modo == 'leitura'
         ferramentas = (self.LEITURA if leitura else self.FERRAMENTAS) + (self.INTERNET if internet else [])
         args = [exe, '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
@@ -239,6 +239,8 @@ class Claude(Agente):
             args += ['--allowedTools', ','.join(self.INTERNET)]
         if modelo and modelo in dict(self.modelos()):
             args += ['--model', modelo]
+        if esforco in ('low', 'medium', 'high'):
+            args += ['--effort', esforco]
         if sessao:
             args += ['--resume', sessao]
         return args, texto
@@ -340,7 +342,7 @@ class Antigravity(Agente):
                 Antigravity._cache_modelos = (time.time(), lista)
         return lista
 
-    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=()):
+    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco=''):
         negar = ['command(*)', 'unsandboxed(*)', 'mcp(*)'] + (['write_file(*)'] if modo == 'leitura' else [])
         if not internet:
             negar += ['read_url(*)', 'execute_url(*)', 'download_url(*)']
@@ -349,6 +351,8 @@ class Antigravity(Agente):
                 '--settings', json.dumps(ajustes)]
         if modelo and re.match(r'^[\w.-]+$', modelo):
             args += ['--model', modelo]
+        if esforco in ('low', 'medium', 'high'):
+            args += ['--effort', esforco]
         if sessao:
             args += ['--conversation', sessao]
         if modo == 'leitura':
@@ -449,7 +453,7 @@ class Codex(Agente):
     def comando_entrar(self, exe):
         return shlex.quote(exe) + ' login'
 
-    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=()):
+    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco=''):
         leitura = modo == 'leitura'
         args = [exe, 'exec'] + (['resume'] if sessao else [])
         for img in imagens or ():
@@ -463,6 +467,8 @@ class Codex(Agente):
             args += ['--disable', f]
         if modelo and re.match(r'^[\w.-]+$', modelo):
             args += ['-m', modelo]
+        if esforco in ('low', 'medium', 'high'):
+            args += ['-c', f'model_reasoning_effort="{esforco}"']
         if sessao:
             args.append(sessao)
         args.append('-')
@@ -710,7 +716,7 @@ class Assistente:
         return self.proc is not None and self.proc.poll() is None
 
     def enviar(self, projeto, pedido, sessao=None, modelo='', internet=False, ao_terminar=None, ident='claude',
-               modo='projeto', imagens=()):
+               modo='projeto', imagens=(), esforco=''):
         ag = agente(ident)
         with self._lock:
             if self.rodando():
@@ -721,7 +727,7 @@ class Assistente:
             self.foto = fotografar(projeto)
             self._marcas, self._vistos = marcas(projeto), {}
             imagens = [i for i in imagens or () if (Path(projeto) / i).is_file()]
-            args, entrada = ag.argumentos(exe, pedido, sessao, modelo, internet, modo, imagens)
+            args, entrada = ag.argumentos(exe, pedido, sessao, modelo, internet, modo, imagens, esforco)
             self._parado = False
             self.agente_atual = ag.id
             self.proc = subprocess.Popen(args, cwd=str(projeto), stdin=subprocess.PIPE if entrada is not None else subprocess.DEVNULL,
@@ -734,7 +740,7 @@ class Assistente:
                 proc.stdin.close()
             except OSError:
                 pass
-        argumentos = (ag, proc, str(projeto), pedido, sessao, modelo, internet, ao_terminar, modo, imagens)
+        argumentos = (ag, proc, str(projeto), pedido, sessao, modelo, internet, ao_terminar, modo, imagens, esforco)
         threading.Thread(target=self._ler, args=argumentos, daemon=True, name='ptex-agente').start()
         return True
 
@@ -767,7 +773,7 @@ class Assistente:
             editados.append({'c': rel, 'linha': linha})
             self._evento('editou', c=rel, linha=linha, novo=rel not in self.foto)
 
-    def _ler(self, ag, proc, projeto, pedido, sessao, modelo, internet, ao_terminar, modo='projeto', imagens=()):
+    def _ler(self, ag, proc, projeto, pedido, sessao, modelo, internet, ao_terminar, modo='projeto', imagens=(), esforco=''):
         leitura = modo == 'leitura'          # só lê: nada de procurar arquivos mudados
         inicio = time.time()
         erros = []
@@ -810,7 +816,7 @@ class Assistente:
         if sessao and not resultado and not self._parado and ag.sessao_perdida(stderr):
             self.proc = None
             self._evento('aviso', texto='A conversa anterior não existe mais no %s; comecei uma nova.' % ag.nome)
-            self.enviar(projeto, pedido, None, modelo, internet, ao_terminar, ag.id, modo, imagens)
+            self.enviar(projeto, pedido, None, modelo, internet, ao_terminar, ag.id, modo, imagens, esforco)
             return
         if sessao and ag.id == 'agy' and re.search(r'conversation .* not found', stderr):
             self._evento('aviso', texto='A conversa anterior não existe mais no Antigravity; comecei uma nova.')

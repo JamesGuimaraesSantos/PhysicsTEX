@@ -233,7 +233,7 @@ const filtros = { erro: true, aviso: true, caixa: true };
 
 let ouvindoAgente = false;
 // tipo 'erro': os erros da compilação (o PDF não atualiza); tipo 'aviso': só avisos (o PDF saiu, mas algo pode estar errado)
-function resolverComAgente(app, tipo = 'erro') {
+export function resolverComAgente(app, tipo = 'erro', aoTerminar = null) {
   const erros = (app.problemas || []).filter((p) => p.tipo === tipo);
   if (!erros.length) return;
   const est = app.estadoCompilacao || {};
@@ -257,7 +257,7 @@ ${linhas.join('\n\n')}
 
 No fim, uma linha por aviso: "A1: corrigido — o que mudou" ou "A1: não mudei — o que significa e o que fazer".`;
   app.assistente.pedir({ pedido: tipo === 'erro' ? `Resolver ${n} erro${n > 1 ? 's' : ''} da compilação` : `Resolver ${n} aviso${n > 1 ? 's' : ''} da compilação`,
-    contexto, chip: tipo === 'erro' ? 'erros da compilação' : 'avisos da compilação' });
+    contexto, chip: tipo === 'erro' ? 'erros da compilação' : 'avisos da compilação', aoTerminar });
 }
 
 export function desenharProblemas(app) {

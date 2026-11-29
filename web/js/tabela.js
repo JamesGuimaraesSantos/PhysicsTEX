@@ -127,8 +127,9 @@ export async function abrirTabela(app) {
   inp.oninput = ckBook.onchange = ckCab.onchange = atualizar;
   atualizar();
 
-  const ok = await modal('Colar como tabela LaTeX', corpo, {
-    ok: 'Inserir no código', cancelar: 'Cancelar', largura: 680,
+  const ok = await modal({
+    titulo: 'Colar como tabela LaTeX', corpo, classe: 'modal-tabela',
+    botoes: [{ texto: 'Cancelar', valor: false }, { texto: 'Inserir no código', valor: true, classe: 'primario' }],
     aoAbrir: () => { inp.focus(); inp.select(); },
   });
   if (!ok) return;

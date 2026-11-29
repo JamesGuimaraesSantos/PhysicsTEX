@@ -621,7 +621,7 @@ export async function baixarDaNuvem(app) {
   mostrarMae();
   nv.aoMudarContas = () => { if (corpo.isConnected) mostrar(); };
   mostrar();
-  const ok = await modal({ titulo: 'Baixar um projeto da nuvem', corpo, classe: 'nv-modal largo-medio',
+  const ok = await modal({ titulo: 'Baixar um projeto da nuvem', corpo, classe: 'nv-modal largo-medio', fecharFora: false, fecharEsc: false,
     botoes: [{ texto: 'Cancelar', valor: false }, { texto: 'Baixar e abrir', classe: 'primario', valor: true, acao: () => {
       if (!origem.conectado) { avisar(`Conecte o ${origem.nome} primeiro.`, 'aviso'); return false; }
       if (!escolhido) { avisar('Escolha um projeto da lista.', 'aviso'); return false; }
