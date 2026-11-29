@@ -22,7 +22,14 @@ export function formulaNoCursor(app) {
   if (!v || !/\.(tex|sty|cls|ltx)$/i.test(app.editor.atual || '')) return null;
   const sel = v.state.selection.main;
   if (!sel.empty) {
-    const t = v.state.sliceDoc(sel.from, sel.to).trim().replace(/^\$+|\$+$/g, '').replace(/^\\\[|\\\]$/g, '').trim();
+    // um trecho selecionado só vale se for uma fórmula: com os delimitadores ($…$, \[…\]) ou dentro de uma
+    const bruto = v.state.sliceDoc(sel.from, sel.to).trim();
+    const delimitada = /^(\$\$?|\\\[|\\\()[\s\S]+(\$\$?|\\\]|\\\))$/.test(bruto);
+    const i0 = Math.max(0, sel.from - 6000);
+    const f = delimitada ? null : acharFormula(v.state.doc.sliceString(i0, Math.min(v.state.doc.length, sel.to + 6000)), sel.from - i0);
+    const dentro = f && !f.aberta && f.ini + i0 <= sel.from && f.fim + i0 >= sel.to;
+    if (!delimitada && !dentro) return null;
+    const t = bruto.replace(/^\$+|\$+$/g, '').replace(/^\\[\[(]|\\[\])]$/g, '').trim();
     return t || null;
   }
   const ini = Math.max(0, sel.head - 6000);

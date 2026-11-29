@@ -1448,25 +1448,41 @@ class App {
         '-',
       ];
     }
-    menu(x, y, [
-      ...ortografia,
+    // com um trecho selecionado, só o que age sobre ele; sem seleção, só o que age no cursor ou no arquivo (3.14)
+    const editavel = this.projeto && !this.projeto.somenteLeitura;
+    const ehFormula = !!formulario.formulaNoCursor(this);
+    const colar = { texto: 'Colar', atalho: 'Ctrl+V', acao: async () => {
+      v.focus();
+      try { const t = await navigator.clipboard.readText(); v.dispatch(v.state.replaceSelection(t)); } catch { document.execCommand('paste'); }
+    } };
+    const guardar = ehFormula ? { texto: 'Guardar no formulário…', icone: 'estrela', acao: () => formulario.guardar(this) } : null;
+    const selecionarTudo = { texto: 'Selecionar tudo', atalho: 'Ctrl+A', acao: () => { v.dispatch({ selection: { anchor: 0, head: v.state.doc.length } }); v.focus(); } };
+    const itens = temSel ? [
       { texto: 'Recortar', atalho: 'Ctrl+X', acao: () => { v.focus(); document.execCommand('cut'); } },
       { texto: 'Copiar', icone: 'copiar', atalho: 'Ctrl+C', acao: () => { v.focus(); document.execCommand('copy'); } },
-      { texto: 'Colar', atalho: 'Ctrl+V', acao: async () => {
-        v.focus();
-        try { const t = await navigator.clipboard.readText(); v.dispatch(v.state.replaceSelection(t)); } catch { document.execCommand('paste'); }
-      } },
+      colar,
       '-',
       { texto: 'Ir para o PDF', icone: 'sincronizar', atalho: 'Ctrl+Alt+J', acao: () => this.sincronizarParaPdf() },
-      this.projeto && !this.projeto.somenteLeitura ? { texto: 'Citar por DOI, arXiv, INSPIRE ou ISBN…', icone: 'registro', acao: () => this.citarPorIdentificador() } : null,
-      formulario.formulaNoCursor(this) ? { texto: 'Guardar no formulário…', icone: 'estrela', acao: () => formulario.guardar(this) } : null,
-      this.projeto ? { texto: 'Histórico deste arquivo…', icone: 'relogio', acao: () => historico.abrir(this, this.editor.atual) } : null,
-      this.projeto && !this.projeto.somenteLeitura ? { texto: 'Colar como tabela LaTeX…', icone: 'quebra', acao: () => this.colarComoTabela() } : null,
+      guardar,
       { texto: 'Comentar / descomentar', atalho: 'Ctrl+/', acao: () => cm.toggleComment(v) },
+      '-',
+      { texto: 'Buscar no projeto', icone: 'busca', atalho: 'Ctrl+Shift+F', acao: () => { this.mostrarPainel('busca'); this.busca.focar(v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to)); } },
       { texto: 'Buscar e substituir', icone: 'busca', atalho: 'Ctrl+F', acao: () => cm.openSearchPanel(v) },
-      temSel ? { texto: 'Buscar no projeto', icone: 'busca', atalho: 'Ctrl+Shift+F', acao: () => { this.mostrarPainel('busca'); this.busca.focar(v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to)); } } : null,
-      { texto: 'Selecionar tudo', atalho: 'Ctrl+A', acao: () => { v.dispatch({ selection: { anchor: 0, head: v.state.doc.length } }); v.focus(); } },
-    ]);
+      selecionarTudo,
+    ] : [
+      colar,
+      editavel ? { texto: 'Colar como tabela LaTeX…', icone: 'quebra', acao: () => this.colarComoTabela() } : null,
+      '-',
+      { texto: 'Ir para o PDF', icone: 'sincronizar', atalho: 'Ctrl+Alt+J', acao: () => this.sincronizarParaPdf() },
+      guardar,
+      editavel ? { texto: 'Citar por DOI, arXiv, INSPIRE ou ISBN…', icone: 'registro', acao: () => this.citarPorIdentificador() } : null,
+      { texto: 'Comentar / descomentar', atalho: 'Ctrl+/', acao: () => cm.toggleComment(v) },
+      '-',
+      { texto: 'Buscar e substituir', icone: 'busca', atalho: 'Ctrl+F', acao: () => cm.openSearchPanel(v) },
+      this.projeto ? { texto: 'Histórico deste arquivo…', icone: 'relogio', acao: () => historico.abrir(this, this.editor.atual) } : null,
+      selecionarTudo,
+    ];
+    menu(x, y, [...ortografia, ...itens]);
   }
 
   // ------------------------------------------------------------------ eventos da interface
