@@ -3,10 +3,10 @@
 // "Corrigir manualmente" liga o clique na revisão ao código LaTeX (SyncTeX da própria cópia). "Salvar PDF" grava um PDF com
 // anotações de verdade (e, se ligado nas configurações, uma página final listando as notas).
 // Coordenadas guardadas em pontos do PDF (origem embaixo à esquerda); a página começa em 0.
-import { $, $$, el, esc, avisar, confirmar, menu, debounce, modal } from './ui.js';
+import { $, $$, el, esc, avisar, confirmar, menu, menuDe, fecharMenu, debounce, modal } from './ui.js';
 import { rpc } from './ponte.js';
 import { icone } from './icones.js';
-import { AGENTES, seletorAgente, markdown, linkMarcas } from './assistente.js';
+import { AGENTES, ORDEM, seletorAgente, markdown, linkMarcas } from './assistente.js';
 import * as leitura from './leitura.js';
 
 const CORES = {
@@ -113,7 +113,7 @@ export class Revisao {
     $$('.rev-ferr[data-f]', b).forEach((bt) => { bt.onclick = () => this.escolher(this.ferramenta === bt.dataset.f ? null : bt.dataset.f); });
     $('#bt-rev-desfazer').onclick = () => this.desfazer();
     $('#bt-rev-clicavel').onclick = () => this.alternarClicavel();
-    $('#bt-rev-claude').onclick = () => this.corrigirComClaude();
+    $('#bt-rev-claude').onclick = () => this.escolherAgente();
     $('#bt-rev-perguntar').onclick = () => leitura.perguntar(this.app);
     // a barra nasce antes do painel dos agentes (app.iniciar): o nome entra logo depois
     setTimeout(() => {
@@ -284,16 +284,28 @@ export class Revisao {
     return crus.map(([x, y]) => { const [vx, vy] = vp.convertToViewportPoint(x, y); return [it.pagina + 1, vx, vy]; });
   }
 
-  // "Corrigir com o Claude/Antigravity/Codex": o agente escolhido no painel (ou no seletor da janela de envio)
+  // "Revisar com o agente": o botão abre a escolha do agente; a janela de envio ainda deixa trocar
   _botaoAgente() {
     const b = $('#bt-rev-claude');
     if (!b || !this.app.assistente) return;
-    const a = AGENTES[this.app.assistente.agente];
-    b.innerHTML = `${icone(a.icone)}<span>Corrigir com o ${a.nome}</span>`;
-    b.title = `Corrigir com o ${a.nome}: ele corrige no código o que você marcou (você confere a lista antes e pode trocar de agente)`;
+    b.innerHTML = `${icone('assistente')}<span>Revisar com o agente</span>${icone('setaBaixo', 'seta')}`;
+    b.title = 'Revisar com o agente: escolha o Claude, o Antigravity ou o Codex, e ele corrige no código o que você marcou (você confere a lista antes)';
     const p = $('#bt-rev-perguntar');
     p.innerHTML = `${icone('pergunta')}<span>Perguntar ao agente</span>`;
     p.title = `Perguntar a um agente de IA (Claude, Antigravity ou Codex: você escolhe) sobre o que você marcou: marca-texto = explique este trecho; nota = a sua pergunta.`;
+  }
+
+  // o botão "Revisar com o agente": primeiro a escolha do agente (o atual vem marcado), depois a janela de envio
+  escolherAgente() {
+    const as = this.app.assistente, b = $('#bt-rev-claude'), r = b.getBoundingClientRect();
+    if (menuDe('rev-agentes')) { fecharMenu(); return; }
+    menu(r.left, r.bottom + 4, ORDEM.map((id) => {
+      const a = AGENTES[id], est = as.agentes?.[id];
+      const situacao = !est ? a.empresa : !est.instalado ? 'não instalado' : !est.logado ? 'sem conta conectada' : a.empresa;
+      return { icone: a.icone, texto: `Revisar com o ${a.nome}`, sub: situacao, marcado: id === as.agente, classe: est && (!est.instalado || !est.logado) ? 'fraco' : '',
+        acao: () => { as.trocar(id); if (as.agente === id) this.corrigirComClaude(); } };
+    }), 'rev-agentes');
+    as.atualizarAgentes?.();
   }
 
   async corrigirComClaude() {
@@ -318,7 +330,7 @@ export class Revisao {
       const b = $('.modal-pe .primario');
       if (b) { b.textContent = n ? `Enviar ${n} marca${n > 1 ? 's' : ''} ao ${this.app.assistente.nome}` : 'Nenhuma marca escolhida'; b.disabled = !n; }
       const t = $('.rc-modal .modal-cabeca h2');
-      if (t) t.textContent = `Corrigir com o ${this.app.assistente.nome}`;
+      if (t) t.textContent = `Revisar com o ${this.app.assistente.nome}`;
       $('.rc-agente', corpo).textContent = this.app.assistente.nome;
     };
     marcas.forEach((it, k) => {
@@ -348,7 +360,7 @@ export class Revisao {
     corpo.append(sel);
     const aoTrocar = () => contar();
     this.app.assistente.aoTrocar.add(aoTrocar);
-    const ok = await modal({ titulo: `Corrigir com o ${this.app.assistente.nome}`, corpo, classe: 'rc-modal largo', fecharFora: false,
+    const ok = await modal({ titulo: `Revisar com o ${this.app.assistente.nome}`, corpo, classe: 'rc-modal largo', fecharFora: false,
       aoAbrir: () => setTimeout(contar, 0),
       botoes: [{ texto: 'Cancelar', valor: false }, { texto: `Enviar ao ${this.app.assistente.nome}`, classe: 'primario', valor: true }] });
     this.app.assistente.aoTrocar.delete(aoTrocar);
@@ -483,8 +495,9 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
   // ------------------------------------------------------------ texto da página (para o marca-texto)
   async _textoDaPagina(i) {
     if (this.textos.has(i)) return this.textos.get(i);
-    const p = this.visor.paginas[i];
-    const prom = p.pag.getTextContent().then((tc) => tc.items.filter((it) => it.str && it.str.trim() !== '' || it.str === ' ').map((it) => {
+    const pag = await this.visor.garantirPagina(i);
+    if (!pag) return [];
+    const prom = pag.getTextContent().then((tc) => tc.items.filter((it) => it.str && it.str.trim() !== '' || it.str === ' ').map((it) => {
       const [, , c, d, e, f] = it.transform;
       const fs = Math.hypot(c, d) || it.height || 10;
       return { s: it.str, x0: e, x1: e + (it.width || fs * 0.5 * it.str.length), base: f, fs, eol: !!it.hasEOL };

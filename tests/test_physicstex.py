@@ -1661,5 +1661,56 @@ class TestVersao311(unittest.TestCase):
             comparacao._git_anterior(self.proj, self.proj / 'main.tex', ref='HEAD;rm -rf /')
 
 
+class TestVersao312(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix='ptex-312-'))
+        self.addCleanup(shutil.rmtree, self.base, True)
+        # PNG 1x1 válido mínimo
+        self.png_bytes = (
+            b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01'
+            b'\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc```\x00\x00\x00\x04\x00\x01'
+            b'\xf6\x178U\x00\x00\x00\x00IEND\xaeB`\x82'
+        )
+        self.img1 = self.base / 'pag1.png'
+        self.img1.write_bytes(self.png_bytes)
+
+    def test_criar_projeto_de_scan_imagens_e_estilo(self):
+        import base64
+        n = Nucleo()
+        b64 = 'data:image/png;base64,' + base64.b64encode(self.png_bytes).decode()
+        r = n.rpc_criar_de_scan(
+            str(self.base), 'Caderno Quântica',
+            [{'caminho': str(self.img1)}, {'nome': 'pag2.png', 'dados': b64}],
+            modelo='auto', estilo='conectado', instrucoes='Use notação de Dirac',
+        )
+        destino = Path(r['caminho'])
+        self.assertTrue((destino / 'main.tex').is_file())
+        self.assertEqual(r['paginas'], 2)
+        self.assertEqual(r['prompt']['imagens'], ['.physicstex/scan/pagina-01.png', '.physicstex/scan/pagina-02.png'])
+        self.assertIn('ordem dos argumentos', r['prompt']['contexto'])
+        self.assertIn('Use notação de Dirac', r['prompt']['contexto'])
+
+    def test_scan_no_estilo_de_outro_projeto(self):
+        ref = self.base / 'ProjetoRef'
+        ref.mkdir()
+        (ref / 'main.tex').write_text('\\documentclass{article}\n\\newcommand{\\ket}[1]{|#1\\rangle}\n', encoding='utf-8')
+        n = Nucleo()
+        r = n.rpc_criar_de_scan(
+            str(self.base), 'Caderno Ref',
+            [{'caminho': str(self.img1)}],
+            modelo='artigo', estilo='projeto', projeto_ref=str(ref),
+        )
+        self.assertIn('ProjetoRef', r['prompt']['contexto'])
+        self.assertIn('\\newcommand{\\ket}', r['prompt']['contexto'])
+
+    def test_scan_formato_invalido_limpa_pasta(self):
+        txt = self.base / 'nota.txt'
+        txt.write_text('nao e imagem', encoding='utf-8')
+        n = Nucleo()
+        with self.assertRaises(ValueError):
+            n.rpc_criar_de_scan(str(self.base), 'Falha', [{'caminho': str(txt)}])
+        self.assertFalse((self.base / 'Falha').exists())
+
+
 if __name__ == '__main__':
     unittest.main()

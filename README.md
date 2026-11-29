@@ -101,6 +101,11 @@ Use **Claude Code**, **Antigravity (Google)** e **Codex (OpenAI)** com suas pró
 ### 4. Referências automáticas por DOI, arXiv, INSPIRE-HEP ou ISBN
 Cole um DOI (`10.1103/PhysRev.47.777`), número do arXiv (`1706.03762`), link do **INSPIRE-HEP** ou **ISBN** de um livro na lupa (**Ctrl+Shift+P**) ou no menu de contexto do editor: o PhysicsTEX busca o BibTeX completo, gera uma chave legível (`einstein1935`), grava no `.bib` do documento sem duplicar e insere o `\cite{…}` exatamente no cursor.
 
+### 5. Transcrever cadernos e PDFs escaneados para LaTeX
+Na tela inicial, **Transcrever scan** aceita um grupo de fotos (caderno, quadro) ou um PDF escaneado e transforma tudo em um projeto LaTeX completo usando **Claude**, **Antigravity** ou **Codex**:
+- Escolha qualquer um dos 12 modelos prontos ou deixe o agente decidir a melhor estrutura;
+- Escolha o estilo da transcrição: **fiel ao original**, **fiel conectando melhor os argumentos** (mantendo a ordem das ideias), **no estilo de outro projeto seu** (seguindo sua notação e macros) ou **reescrito** em estilo *didático*, *técnico* ou *explicador passo a passo*.
+
 ---
 
 ## Produtividade no dia a dia (especialmente para exatas)

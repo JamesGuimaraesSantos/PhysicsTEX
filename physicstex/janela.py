@@ -253,6 +253,48 @@ class PhysicsTEX(Gtk.Application):
         pronto.wait()
         return caixa.get('r')
 
+    def escolher_arquivos(self, titulo, nome_filtro, tipos=(), padroes=()):
+        """Diálogo do sistema para escolher um ou mais arquivos (ex.: fotos ou PDF escaneado). Devolve [caminhos]."""
+        caixa, pronto = {}, threading.Event()
+
+        def abrir():
+            dialogo = Gtk.FileDialog(title=titulo, modal=True)
+            filtro = Gtk.FileFilter()
+            filtro.set_name(nome_filtro)
+            for t in tipos:
+                filtro.add_mime_type(t)
+            for pad in padroes:
+                filtro.add_pattern(pad)
+            lista = Gio.ListStore.new(Gtk.FileFilter)
+            lista.append(filtro)
+            dialogo.set_filters(lista)
+            dialogo.set_default_filter(filtro)
+            for nome in ('Downloads', 'Imagens', 'Pictures', 'Documentos', 'Documents'):
+                if (Path.home() / nome).is_dir():
+                    dialogo.set_initial_folder(Gio.File.new_for_path(str(Path.home() / nome)))
+                    break
+
+            def fim(dlg, resultado):
+                try:
+                    arqs = dlg.open_multiple_finish(resultado)
+                    caminhos = []
+                    if arqs:
+                        for i in range(arqs.get_n_items()):
+                            it = arqs.get_item(i)
+                            if it and it.get_path():
+                                caminhos.append(it.get_path())
+                    caixa['r'] = caminhos
+                except GLib.Error:
+                    caixa['r'] = []
+                pronto.set()
+
+            dialogo.open_multiple(self.janela, None, fim)
+            return False
+
+        GLib.idle_add(abrir)
+        pronto.wait()
+        return caixa.get('r') or []
+
     def acao_janela(self, acao, dados=None):
         return self._no_principal(self._acao, acao, dados)
 

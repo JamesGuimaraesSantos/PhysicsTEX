@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estatisticas, estrutura, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, sincronia, vigia
+from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estatisticas, estrutura, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, scan, sincronia, vigia
 from .eventos import Eventos
 
 PADRAO = {
@@ -572,6 +572,46 @@ class Nucleo:
             self._salvar_cfg()
         self._registrar(destino)
         return {'caminho': str(destino)}
+
+    def rpc_escolher_scan(self):
+        """Diálogo do sistema para escolher imagens ou PDF escaneado para transcrever (3.12)."""
+        if self.ui:
+            return self.ui.escolher_arquivos(
+                'Escolher PDF ou imagens do scan',
+                'PDF e imagens',
+                ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/bmp', 'image/gif'],
+                ['*.pdf', '*.PDF', '*.png', '*.PNG', '*.jpg', '*.jpeg', '*.JPG', '*.JPEG', '*.webp', '*.bmp', '*.gif'],
+            )
+        return []
+
+    def rpc_criar_de_scan(self, pasta, nome, entradas, modelo='auto', estilo='fiel', projeto_ref=None, instrucoes='', fonte='latin-modern', tipo=None, autor=''):
+        """Cria um projeto novo a partir de um scan (imagens ou PDF) e prepara o prompt para o agente (3.12)."""
+        nome = (nome or '').strip()
+        if not nome or '/' in nome or nome in ('.', '..'):
+            raise ValueError('Dê um nome válido à pasta do projeto.')
+        if not entradas:
+            raise ValueError('Adicione pelo menos uma imagem ou um PDF escaneado.')
+        destino = Path(pasta).expanduser().resolve() / nome
+        modelo_base = 'notas' if modelo == 'auto' or modelo not in modelos.MODELOS else modelo
+        autor_efetivo = (autor or self.cfg.get('autor') or '').strip()
+        modelos.criar(destino, modelo_base, nome, autor_efetivo, git=False, fonte=fonte)
+        try:
+            imagens = scan.preparar(destino, entradas)
+        except Exception:
+            shutil.rmtree(destino, ignore_errors=True)
+            raise
+        if tipo:
+            self._gravar_projeto(destino, {'tipos': [tipo]})
+        amostra, nome_ref = '', None
+        if estilo == 'projeto' and projeto_ref:
+            amostra = scan.amostra_projeto(projeto_ref)
+            nome_ref = Path(projeto_ref).name
+        prompt = scan.montar_prompt(
+            imagens, modelo=modelo, estilo=estilo,
+            projeto_ref_nome=nome_ref, amostra_ref=amostra, instrucoes=instrucoes,
+        )
+        self._registrar(destino)
+        return {'caminho': str(destino), 'paginas': len(imagens), 'prompt': prompt}
 
     def rpc_escolher_pasta(self, titulo='Escolha uma pasta', inicial=None):
         if self.ui:

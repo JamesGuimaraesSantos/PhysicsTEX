@@ -1,5 +1,17 @@
 # Mudanças
 
+## 3.12 — 2026-11-28
+
+Transcrever scans (PDF escaneado ou fotos de caderno) direto para um novo projeto LaTeX com um agente de IA.
+
+- **Transcrever scan na tela inicial (e na lupa `Ctrl+Shift+P`).** Adicione um PDF escaneado ou um grupo de fotos (escolhendo arquivos ou arrastando para a janela), escolha o agente de IA (**Claude**, **Antigravity** ou **Codex**), o modelo LaTeX (qualquer um dos 12 modelos ou *deixar o agente escolher*) e o estilo da transcrição:
+  - **Fiel ao original** (preserva texto, notação e passagens matemáticas);
+  - **Fiel, conectando melhor os argumentos** (mantém a ordem das ideias melhorando transições e clareza);
+  - **No estilo de outro projeto seu** (lê uma amostra de um projeto existente do PhysicsTEX para seguir linguagem, macros e notação);
+  - **Reescrever em estilo didático, técnico/conciso ou explicador passo a passo**;
+  - além de instruções extras opcionais.
+- **Vira um projeto completo automaticamente.** As páginas do PDF são convertidas em PNG (150 DPI via `pdftoppm`) ou as fotos são organizadas em `.physicstex/scan/` dentro do novo projeto, o projeto abre no editor e o agente escolhido já começa a transcrever com as mudanças em verde/vermelho (Aceitar/Recusar).
+
 ## 3.11 — 2026-11-28
 
 Sumário clicável do PDF, colar planilha/CSV como tabela LaTeX, estatísticas e contagem de palavras, envolver seleção com `$`/negrito/itálico e seletor de versões no `latexdiff`.

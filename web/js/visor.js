@@ -279,6 +279,7 @@ export class Visor {
           p.div.style.width = Math.floor(p.w * this.escala) + 'px';
           p.div.style.height = Math.floor(p.h * this.escala) + 'px';
         }
+        this.app.revisao?.desenhar(i);
         return pag;
       }).catch(() => { p.carregandoPag = null; return null; });
     }
@@ -294,6 +295,7 @@ export class Visor {
     }
     this._camadas(i);
     this._desenharBusca(i);
+    if (this.app.revisao?.ativa && !p.div.querySelector('.rev-camada')) this.app.revisao.desenhar(i);
     const dpr = window.devicePixelRatio || 1;
     if (p.canvas && p.escala === this.escala && p.versao === this.versao) return;
     if (p.tarefa) {

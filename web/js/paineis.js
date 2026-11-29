@@ -121,6 +121,7 @@ export function desenharInicio(app) {
         <button class="botao" data-a="nuvem">${icone('trazerNuvem')}Baixar da nuvem</button>
         <button class="botao" data-a="abrir" title="Escolher a pasta de um projeto que já existe neste computador">${icone('pastaAbrir')}Adicionar projeto</button>
         <button class="botao" data-a="ler" title="Abrir um PDF qualquer para ler, marcar e tirar dúvidas com um agente de IA (ou arraste o PDF para esta tela)">${icone('lerPdf')}Ler um PDF</button>
+        <button class="botao" data-a="scan" title="Transcrever um PDF escaneado ou fotos de anotações para um novo projeto LaTeX com um agente de IA">${icone('estrela')}Transcrever scan</button>
         <button class="botao primario" data-a="novo">${icone('mais')}Novo projeto</button>
       </div>
     </div>
@@ -213,6 +214,7 @@ export function desenharInicio(app) {
   $('[data-a=nuvem]', ini).onclick = () => app.baixarDaNuvem();
   $('[data-a=novo]', ini).onclick = () => app.novoProjeto();
   $('[data-a=ler]', ini).onclick = () => app.lerPdf();
+  $('[data-a=scan]', ini).onclick = () => app.transcreverScan();
   if (!ini._arraste) { ini._arraste = true; leitura.aceitarArraste(app, ini); }      // arrastar um PDF para a tela inicial abre
   const contL = $('.continuar-leitura', ini);
   if (contL) {

@@ -93,6 +93,7 @@ function acoes(app) {
     a('Preparar para enviar (.zip para arXiv ou revista)', 'enviar zip pacote arxiv revista submeter submissao orientador compactar', '', () => app.prepararEnvio(), () => app.projeto && !app.projeto.somenteLeitura),
     a('Comparar versões (PDF com diferenças / latexdiff)', 'comparar versoes diff latexdiff diferencas revisao git orientador', '', () => app.compararVersoes(), () => app.projeto && !app.projeto.somenteLeitura),
     a('Colar planilha ou CSV como tabela LaTeX', 'colar tabela csv planilha excel calc booktabs tabular dados laboratorio', '', () => app.colarComoTabela(), () => app.projeto && !app.projeto.somenteLeitura),
+    a('Transcrever scan (PDF ou fotos → projeto LaTeX)', 'scan transcrever ocr foto caderno imagem pdf agente ia novo projeto', '', () => app.transcreverScan(), () => true),
     a('Estatísticas e contagem de palavras', 'estatisticas contar palavras caracteres equacoes figuras resumo congresso', '', () => app.mostrarEstatisticas(), () => app.projeto),
     a('Negrito (\\textbf)', 'negrito bold textbf formatar selecao', 'Ctrl+Alt+B', () => app.editor.envolver('\\textbf{', '}'), () => app.projeto && app.editor.atual),
     a('Itálico (\\emph)', 'italico enfase emph formatar selecao', 'Ctrl+Alt+I', () => app.editor.envolver('\\emph{', '}'), () => app.projeto && app.editor.atual),

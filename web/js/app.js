@@ -20,6 +20,7 @@ import * as leitura from './leitura.js';
 import * as atalhos from './atalhos.js';
 import * as busca from './busca.js';
 import { abrirTabela } from './tabela.js';
+import { abrirScan } from './scan.js';
 
 class App {
   constructor() {
@@ -409,6 +410,7 @@ class App {
   }
 
   novoProjeto() { return config.novoProjeto(this); }
+  transcreverScan() { return abrirScan(this); }
 
   async definirPrincipal(c) {
     try {
