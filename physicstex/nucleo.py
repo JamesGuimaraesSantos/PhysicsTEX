@@ -1945,6 +1945,16 @@ class Nucleo:
         subprocess.Popen(['xdg-open', url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return True
 
+    def rpc_diagnostico(self, texto):
+        """Anota um problema da interface em <cache>/diagnostico.log (para depurar o que não se reproduz)."""
+        arq = locais.pasta_cache() / 'diagnostico.log'
+        try:
+            velho = arq.read_text(encoding='utf-8', errors='replace')[-200_000:] if arq.is_file() else ''
+            arq.write_text(velho + time.strftime('%Y-%m-%d %H:%M:%S ') + str(texto)[:4000] + '\n', encoding='utf-8')
+        except OSError:
+            pass
+        return True
+
     def rpc_janela(self, acao, dados=None):
         if self.ui:
             return self.ui.acao_janela(acao, dados)

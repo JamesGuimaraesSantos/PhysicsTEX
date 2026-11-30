@@ -413,11 +413,20 @@ export class Assistente {
 
   _esperarLogin() {
     clearInterval(this._tLogin);
-    const ate = Date.now() + 5 * 60000, agente = this.agente;
+    const ate = Date.now() + 20 * 60000, agente = this.agente;      // instalar + entrar na conta pode levar alguns minutos
     this._tLogin = setInterval(async () => {
       if (!this.visivel || Date.now() > ate || agente !== this.agente) { clearInterval(this._tLogin); return; }
       const e = await rpc('assistente_estado', { agente, forcar: true }).catch(() => null);
-      if (e?.instalado && e.logado) { clearInterval(this._tLogin); this.carregar(); this.atualizarAgentes(); avisar(`${AGENTES[agente].nome} conectado.`, 'ok', { tempo: 2500 }); }
+      if (e?.instalado && e.logado) {
+        clearInterval(this._tLogin);
+        await this.carregar();
+        this.atualizarAgentes();
+        // 3.15: um pedido que esperava o agente ficar pronto (ex.: Revisar com o agente) segue sozinho
+        const pendente = this._pendente?.agente === agente ? this._pendente : null;
+        this._pendente = null;
+        if (pendente) { avisar(`${AGENTES[agente].nome} pronto: enviando o pedido que estava esperando.`, 'ok', { tempo: 4000 }); this.pedir(pendente.args); }
+        else avisar(`${AGENTES[agente].nome} conectado.`, 'ok', { tempo: 2500 });
+      }
     }, agente === 'agy' ? 5000 : 3000);
   }
 
@@ -510,7 +519,13 @@ export class Assistente {
     if (this.rodando) { avisar(`O ${this.nomeDe(this._rodandoCom)} ainda está trabalhando no pedido anterior.`, 'aviso'); return false; }
     if (!this.visivel) this.alternar(true);
     await this.carregar();
-    if (!this.estado?.logado) { avisar(`O ${this.nome} não está pronto: veja o painel ${this.app.leitura ? 'ao lado do PDF' : 'embaixo do código'} (ou troque de agente) e tente de novo.`, 'aviso', { tempo: 6000 }); return false; }
+    if (!this.estado?.logado) {
+      // 3.15: o pedido fica guardado; instalado e conectado o agente (o painel mostra o botão), ele segue sozinho
+      this._pendente = { agente: this.agente, args: { pedido, contexto, chip, aoTerminar, imagens } };
+      this._esperarLogin();
+      avisar(`O ${this.nome} ainda não está pronto: use o botão no painel ${this.app.leitura ? 'ao lado do PDF' : 'embaixo do código'}. Assim que ele estiver instalado e conectado, o pedido segue sozinho.`, 'aviso', { tempo: 9000 });
+      return false;
+    }
     if (this.app.editor.sujos().length) await this.app.salvar({ compilar: false });
     this._comecar(pedido, chip);
     this._aoTerminar = aoTerminar;

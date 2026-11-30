@@ -1,5 +1,16 @@
 # Mudanças
 
+## 3.15 — em teste
+
+Revisão mais direta, dúvidas respondidas pelo agente e instalação dos agentes sem tropeços.
+
+- **Marcar um texto já selecionado.** Na revisão (e no modo leitura), selecione um trecho do PDF e clique em **Marca-texto**: o trecho fica marcado na hora, sem precisar escolher a ferramenta antes.
+- **"Revisar com o agente" mais legível.** Cada marca mostra o trecho marcado grande e em destaque; saíram as informações técnicas (tipo da marca, página, arquivo e linha).
+- **Dúvidas e pedidos de alteração na mesma revisão.** Cada marca é um **pedido de alteração** (o agente muda o .tex) ou uma **dúvida** (ele só responde, sem mexer no código). O tipo vem do que você escreveu (uma pergunta vira dúvida) e dá para trocar na própria janela. As respostas ficam na marca: um selo **M** na margem do PDF abre o balão com a resposta, com as fórmulas desenhadas.
+- **A revisão fecha sozinha** quando o agente termina: o PDF volta ao compilado, já com as correções; a aba Revisão continua lá, com as marcas e as respostas.
+- **Instalar o agente no meio do caminho.** Se o agente escolhido ainda não estiver instalado ou conectado, o pedido fica guardado e segue sozinho assim que ele estiver pronto (sem clicar de novo). O terminal da instalação e do login fecha sozinho quando dá certo (e fica aberto, com o erro, quando não dá).
+- **Rolagem do PDF mais confiável.** Toda rolagem feita pelo app (setas, Page Up/Down, abrir na posição salva, ir para uma página, zoom) força a tela a se atualizar; clicar no PDF com uma ferramenta da revisão dá o foco a ele. Corrige marcas da caneta e do marca-texto que caíam linhas abaixo do clique.
+
 ## 3.14 — 2026-11-29
 
 Cartões de estudo: as dúvidas do modo leitura viram revisão espaçada.

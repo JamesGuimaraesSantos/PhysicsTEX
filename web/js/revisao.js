@@ -28,6 +28,15 @@ const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(
 const estadoCls = (it) => (it.estado === 'feito' ? ' rev-feito' : it.estado === 'pendente' ? ' rev-pendente' : '');
 const NOMES = { nota: 'Nota', texto: 'Texto escrito', marca: 'Marca-texto', caneta: 'Caneta' };
 
+// 3.15: numa revisão cabem pedidos de alteração (o agente muda o .tex) e dúvidas (o agente só responde). O tipo sai do
+// que a pessoa escreveu (pergunta → dúvida) e ela pode trocar na janela de envio.
+const INTERROGATIVAS = /^(por\s*qu[eê]|porque|o\s+qu[eê]|qu[eê]\s|como\s|qual|quais|quando|onde|quem|quanto|explique|explica|me\s+explica|n[ãa]o\s+entendi|d[úu]vida|isso\s+(é|significa|quer)|é\s+verdade|faz\s+sentido|seria|ser[áa]\s)/i;
+export function tipoDoPedido(texto) {
+  const t = String(texto || '').trim();
+  if (!t) return 'editar';
+  return /\?\s*$/.test(t) || INTERROGATIVAS.test(t) ? 'duvida' : 'editar';
+}
+
 export class Revisao {
   constructor(app) {
     this.app = app;
@@ -110,7 +119,17 @@ export class Revisao {
       <button class="rev-ferr" id="bt-rev-clicavel">${icone('clicavel')}<span>Corrigir manualmente</span></button>
       <button class="botao primario" id="bt-rev-salvar">${icone('salvar')}Salvar PDF</button>
       <button class="bt-mini" id="bt-rev-mais" title="Mais opções da revisão">${icone('maisOpcoes')}</button>`;
-    $$('.rev-ferr[data-f]', b).forEach((bt) => { bt.onclick = () => this.escolher(this.ferramenta === bt.dataset.f ? null : bt.dataset.f); });
+    $$('.rev-ferr[data-f]', b).forEach((bt) => {
+      // 3.15: texto já selecionado no PDF + Marca-texto = o trecho fica marcado (a seleção é guardada ao apertar o
+      // botão, antes que o clique a desfaça)
+      bt.onpointerdown = () => { this._selecaoGuardada = bt.dataset.f === 'marca' ? this._selecaoNoPdf() : null; };
+      bt.onclick = () => {
+        const sel = bt.dataset.f === 'marca' ? this._selecaoGuardada || this._selecaoNoPdf() : null;
+        this._selecaoGuardada = null;
+        if (sel && this._marcarSelecao(sel)) return;
+        this.escolher(this.ferramenta === bt.dataset.f ? null : bt.dataset.f);
+      };
+    });
     $('#bt-rev-desfazer').onclick = () => this.desfazer();
     $('#bt-rev-clicavel').onclick = () => this.alternarClicavel();
     $('#bt-rev-claude').onclick = () => this.escolherAgente();
@@ -190,6 +209,57 @@ export class Revisao {
     const quebrou = () => { const vis = [...b.children].filter((x) => x.offsetParent); return vis.some((x) => x.offsetTop > vis[0].offsetTop + 8); };
     if (quebrou()) b.classList.add('compacta');           // 1º: as ferramentas só com o ícone
     if (quebrou()) b.classList.add('compacta2');          // 2º: o selo (Leitura/Revisão) também
+  }
+
+  // a seleção de texto atual, se estiver dentro do PDF (Range copiado) ou null
+  _selecaoNoPdf() {
+    const sel = window.getSelection?.();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const r = sel.getRangeAt(0);
+    if (!this.visor.cont.contains(r.commonAncestorContainer) || !r.toString().trim()) return null;
+    return r.cloneRange();
+  }
+
+  // transforma a seleção em marcas de marca-texto (uma por página). true se marcou algo
+  _marcarSelecao(range) {
+    const porPagina = new Map();
+    for (const q of range.getClientRects()) {
+      if (q.width < 1 || q.height < 1) continue;
+      const cx = q.left + q.width / 2, cy = q.top + q.height / 2;
+      const i = this.visor.paginas.findIndex((p) => { const r = p.div.getBoundingClientRect(); return cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom; });
+      if (i < 0 || !this.visor.paginas[i].pag) continue;
+      const r = this.visor.paginas[i].div.getBoundingClientRect(), vp = this._vp(i);
+      const a = vp.convertToPdfPoint((q.left - r.left) / r.width * vp.width, (q.top - r.top) / r.height * vp.height);
+      const b = vp.convertToPdfPoint((q.right - r.left) / r.width * vp.width, (q.bottom - r.top) / r.height * vp.height);
+      const quad = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])].map((v) => Math.round(v * 100) / 100);
+      if (!porPagina.has(i)) porPagina.set(i, []);
+      porPagina.get(i).push(quad);
+    }
+    if (!porPagina.size) return false;
+    // o texto de um Range com as quebras de linha do PDF (<br> da camada de texto) virando espaço
+    const textoDe = (r) => {
+      let t = '';
+      const andar = (n) => { for (const f of n.childNodes) { if (f.nodeType === 3) t += f.nodeValue; else if (f.nodeName === 'BR') t += ' '; else andar(f); } };
+      andar(r.cloneContents());
+      return t;
+    };
+    const textoDa = (i) => {
+      // o pedaço da seleção que está nesta página
+      const camada = this.visor.paginas[i].div.querySelector('.textLayer');
+      if (!camada || porPagina.size === 1) return textoDe(range);
+      const pr = document.createRange();
+      pr.selectNodeContents(camada);
+      if (range.compareBoundaryPoints(Range.START_TO_START, pr) > 0) pr.setStart(range.startContainer, range.startOffset);
+      if (range.compareBoundaryPoints(Range.END_TO_END, pr) < 0) pr.setEnd(range.endContainer, range.endOffset);
+      return textoDe(pr);
+    };
+    this._mudar(() => {
+      for (const [i, quads] of porPagina) {
+        this.itens.push({ id: novoId(), tipo: 'marca', pagina: i, cor: this.cor.marca, quads, texto: textoDa(i).replace(/\s+/g, ' ').trim().slice(0, 4000) });
+      }
+    });
+    window.getSelection()?.removeAllRanges();
+    return true;
   }
 
   escolher(f) {
@@ -320,7 +390,7 @@ export class Revisao {
     const lugar = new Map(onde.map((x) => [x.id, x]));
     const perto = new Map(await Promise.all(marcas.map(async (it) => [it.id, await this._textoPerto(it)])));
     const corpo = el(`<div class="rc">
-      <p>O <span class="rc-agente"></span> vai corrigir no código o que você marcou nesta revisão. Só vai o que estiver com ✓. Marcas sem um pedido seu (risco de caneta, marca-texto) pedem que você diga o que fazer.</p>
+      <p>Cada marca é um <b>pedido de alteração</b> (o <span class="rc-agente"></span> muda o .tex) ou uma <b>dúvida</b> (ele só responde, sem mexer no código; a resposta fica na marca, na margem do PDF). O tipo vem do que você escreveu: troque se precisar. Só vai o que estiver com ✓.</p>
       <div class="campo"><label>Instrução geral (opcional)</label><input class="entrada" id="rc-geral" placeholder="Ex.: corrija só o que marquei, sem mudar o estilo do texto"></div>
       <div class="rc-lista"></div></div>`);
     const lista = $('.rc-lista', corpo);
@@ -336,23 +406,36 @@ export class Revisao {
     marcas.forEach((it, k) => {
       const l = lugar.get(it.id);
       const pedido = it.tipo === 'nota' || it.tipo === 'texto' ? it.texto : '';
-      const feita = it.estado === 'feito';
+      const feita = it.estado === 'feito' || it.estado === 'respondida';
+      const trecho = it.tipo === 'marca' ? (it.texto || '').trim() : '';
+      let tipo = it.pedido_tipo || tipoDoPedido(it.instrucao || pedido);
+      let escolhido = !!it.pedido_tipo;               // a pessoa trocou à mão: não adivinha mais
       const cartao = el(`<div class="rc-cartao${feita ? ' rc-feita' : ''}">
         <label class="rc-marcar"><input type="checkbox"${!feita && (pedido || it.instrucao) ? ' checked' : ''}></label>
-        <div class="rc-recorte"></div>
-        <div class="rc-info">
-          <div class="rc-cab"><b>M${k + 1}</b> · ${NOMES[it.tipo]} · p. ${it.pagina + 1}${l?.c ? ` · <span class="rc-onde">${esc(l.c)}, linha${l.de === l.ate ? ' ' + l.de : `s ${l.de}–${l.ate}`}</span>` : ' · <span class="rc-onde rc-sem">lugar no código não encontrado</span>'}${feita ? ' · <span class="rc-ok">feita ✓</span>' : it.estado === 'pendente' ? ' · <span class="rc-pend">não feita da última vez</span>' : ''}</div>
-          ${pedido ? `<div class="rc-pedido">“${esc(pedido)}”</div>` : ''}
-          ${it.tipo === 'marca' && it.texto ? `<div class="rc-trecho">Trecho marcado: ${esc(it.texto.slice(0, 220))}</div>` : ''}
+        <div class="rc-corpo">
+          <div class="rc-topo"><b class="rc-num">M${k + 1}</b>
+            ${it.estado === 'feito' ? '<span class="rc-ok">feita ✓</span>' : it.estado === 'respondida' ? '<span class="rc-ok">respondida ✓</span>' : it.estado === 'pendente' ? '<span class="rc-pend">não feita da última vez</span>' : ''}
+            <span class="esp"></span>
+            <div class="segmentos rc-tipo"><button data-t="editar" title="O agente muda o .tex">Alterar o .tex</button><button data-t="duvida" title="O agente só responde (não mexe no código)">Dúvida</button></div></div>
+          ${trecho ? `<blockquote class="rc-trecho">${esc(trecho)}</blockquote>` : '<div class="rc-recorte"></div>'}
+          ${pedido ? `<div class="rc-pedido">${esc(pedido)}</div>` : ''}
           ${it.motivo && it.estado === 'pendente' ? `<div class="rc-motivo">Da última vez: ${esc(it.motivo)}</div>` : ''}
-          <input class="entrada rc-instrucao" placeholder="${pedido ? 'Algo a mais? (opcional)' : 'O que fazer aqui?'}" value="${esc(it.instrucao || '')}">
+          <input class="entrada rc-instrucao" placeholder="${pedido ? 'Algo a mais? (opcional)' : 'O que fazer aqui? Ou a sua pergunta sobre este trecho'}" value="${esc(it.instrucao || '')}">
         </div></div>`);
       const caixa = $('input[type=checkbox]', cartao), instr = $('.rc-instrucao', cartao);
-      instr.addEventListener('input', () => { if (instr.value.trim()) caixa.checked = true; contar(); });
+      const marcarTipo = () => $$('.rc-tipo button', cartao).forEach((b) => b.classList.toggle('ativo', b.dataset.t === tipo));
+      marcarTipo();
+      $$('.rc-tipo button', cartao).forEach((b) => { b.onclick = () => { tipo = b.dataset.t; escolhido = true; marcarTipo(); }; });
+      instr.addEventListener('input', () => {
+        if (instr.value.trim()) caixa.checked = true;
+        if (!escolhido) { tipo = tipoDoPedido(instr.value || pedido); marcarTipo(); }
+        contar();
+      });
       caixa.addEventListener('change', contar);
       lista.append(cartao);
-      linhas.push({ it, k, caixa, instr, pedido, l });
-      this._recorte(it).then((cv) => { if (cv) $('.rc-recorte', cartao).append(cv); });
+      const linha = { it, k, caixa, instr, pedido, l, get tipo() { return tipo; }, get escolhido() { return escolhido; } };
+      linhas.push(linha);
+      if (!trecho) this._recorte(it).then((cv) => { if (cv) $('.rc-recorte', cartao)?.append(cv); });
     });
     // embaixo da lista, a troca de agente (vale também para o painel)
     const sel = seletorAgente(this.app, { rotulo: 'Agente:' });
@@ -365,53 +448,83 @@ export class Revisao {
       botoes: [{ texto: 'Cancelar', valor: false }, { texto: `Enviar ao ${this.app.assistente.nome}`, classe: 'primario', valor: true }] });
     this.app.assistente.aoTrocar.delete(aoTrocar);
     // o que foi escrito fica guardado na marca, mesmo cancelando
-    this._mudar(() => { for (const x of linhas) x.it.instrucao = x.instr.value.trim(); });
+    this._mudar(() => { for (const x of linhas) { x.it.instrucao = x.instr.value.trim(); if (x.escolhido) x.it.pedido_tipo = x.tipo; } });
     if (!ok) return;
     const escolhidas = linhas.filter((x) => x.caixa.checked);
     if (!escolhidas.length) return;
     const geral = $('#rc-geral', corpo).value.trim();
-    const blocos = escolhidas.map(({ it, k, pedido, l }) => {
-      const partes = [`M${k + 1} · ${NOMES[it.tipo].toLowerCase()} na página ${it.pagina + 1}${l?.c ? ` · ${l.c}, linha${l.de === l.ate ? ' ' + l.de : `s ${l.de} a ${l.ate}`}` : ''}`];
+    const blocos = escolhidas.map(({ it, k, pedido, l, tipo }) => {
+      const partes = [`M${k + 1} · ${tipo === 'duvida' ? 'DÚVIDA (não altere nenhum arquivo por causa dela: só responda)' : 'PEDIDO DE ALTERAÇÃO (altere o .tex)'} · ${NOMES[it.tipo].toLowerCase()} na página ${it.pagina + 1}${l?.c ? ` · ${l.c}, linha${l.de === l.ate ? ' ' + l.de : `s ${l.de} a ${l.ate}`}` : ''}`];
       const texto = perto.get(it.id);
       if (texto) partes.push(`Trecho do PDF${it.tipo === 'marca' ? ' marcado' : ' perto da marca'}: "${texto}"`);
       const pedidos = [pedido, it.instrucao].filter(Boolean);
-      partes.push(`Pedido: ${pedidos.length ? pedidos.map((x) => `"${x}"`).join(' / ') : '(nenhum: revise este trecho)'}`);
+      partes.push(`${tipo === 'duvida' ? 'Pergunta' : 'Pedido'}: ${pedidos.length ? pedidos.map((x) => `"${x}"`).join(' / ') : tipo === 'duvida' ? '(nenhuma escrita: explique este trecho)' : '(nenhum: revise este trecho)'}`);
       return partes.join('\n');
     });
+    const duvidas = escolhidas.filter((x) => x.tipo === 'duvida'), alteracoes = escolhidas.filter((x) => x.tipo !== 'duvida');
     const contexto = `[Revisão do PDF feita no PhysicsTEX]
-Corrija no código LaTeX do projeto o que o usuário marcou lendo o PDF compilado. Para cada marca vão: onde ela fica no código (aproximado, pela ligação PDF→código da cópia de revisão; o arquivo pode ter mudado desde então, então use o trecho do PDF para achar o lugar certo), o trecho do PDF e o pedido. Mude só o necessário e mantenha o estilo do texto.${geral ? `\nInstrução geral: ${geral}` : ''}
+O usuário marcou o PDF compilado do projeto. Há dois tipos de marca:
+- PEDIDO DE ALTERAÇÃO: corrija no código LaTeX o que foi pedido. Mude só o necessário e mantenha o estilo do texto.
+- DÚVIDA: o usuário quer entender o trecho. NÃO altere nenhum arquivo por causa de uma dúvida; responda em português, com clareza e com as fórmulas entre $…$ (ou $$…$$).
+Para cada marca vão: o tipo, onde ela fica no código (aproximado, pela ligação PDF→código da cópia de revisão; o arquivo pode ter mudado desde então, então use o trecho do PDF para achar o lugar certo), o trecho do PDF e o pedido ou a pergunta.${geral ? `\nInstrução geral: ${geral}` : ''}
 
 ${blocos.join('\n\n')}
 
-No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não feito — motivo".`;
+No fim da sua resposta:${duvidas.length ? `
+- para cada DÚVIDA, um bloco que começa com uma linha exatamente assim: "Resposta M2:" (com o número da marca), seguido da resposta (pode ter várias linhas);` : ''}${alteracoes.length ? `
+- para cada PEDIDO DE ALTERAÇÃO, uma linha exatamente assim: "M1: feito" ou "M1: não feito — motivo".` : ''}`;
     if (this.app.layout === 'abas') this.app.definirLayout('lado');      // código (com o agente) e revisão lado a lado
     const ids = new Map(escolhidas.map(({ it, k }) => [k + 1, it.id]));
+    const tipos = new Map(escolhidas.map(({ k, tipo }) => [k + 1, tipo]));
     await this.app.assistente.pedir({
-      pedido: `Corrigir ${escolhidas.length} marca${escolhidas.length > 1 ? 's' : ''} da revisão do PDF`, contexto,
-      chip: 'marcas da revisão', aoTerminar: (fim) => this._resultadoClaude(ids, fim),
+      pedido: [alteracoes.length ? `corrigir ${alteracoes.length} marca${alteracoes.length > 1 ? 's' : ''}` : '', duvidas.length ? `responder ${duvidas.length} dúvida${duvidas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' e ').replace(/^./, (c) => c.toUpperCase()) + ' da revisão do PDF', contexto,
+      chip: 'marcas da revisão', aoTerminar: (fim) => this._resultadoClaude(ids, fim, tipos),
     });
   }
 
   // a resposta do agente: "M3: feito" / "M3: não feito — motivo" vira o estado de cada marca
-  _resultadoClaude(ids, fim) {
-    const vistos = new Map();
+  _resultadoClaude(ids, fim, tipos = new Map()) {
+    const texto = String(fim.texto || '');
+    const vistos = new Map(), respostas = new Map();
+    // "Resposta M2:" + o texto até a próxima resposta, a próxima linha "Mn: feito" ou o fim
+    const rxResp = /^[ \t]*[*_#>\s]*Resposta\s+M(\d+)\s*[*_]*\s*:[*_]*[ \t]*([\s\S]*?)(?=^[ \t]*[*_#>\s]*Resposta\s+M\d+\s*[*_]*\s*:|^\s*[-*•]?\s*\**\s*M\d+\s*\**\s*[:—–-]\s*\**\s*(?:n[ãa]o\s+feit[oa]|feit[oa]|parcial)|(?![\s\S]))/gim;
+    for (const m of texto.matchAll(rxResp)) if (m[2].trim()) respostas.set(+m[1], m[2].trim());
     const rx = /^\s*[-*•]?\s*\**\s*M(\d+)\s*\**\s*[:—–-]\s*\**\s*(n[ãa]o\s+feit[oa]|feit[oa]|parcial)\**\s*(?:[—–:-]\s*(.*))?$/gim;
-    for (const m of String(fim.texto || '').matchAll(rx)) vistos.set(+m[1], { feito: /^feit/i.test(m[2]), motivo: (m[3] || '').trim() });
-    if (!vistos.size) {
-      if (fim.ok) avisar(`O ${this.app.assistente.nomeDe(fim.agente)} terminou. Confira as mudanças no código e as marcas na revisão.`, 'info', { tempo: 6000 });
+    for (const m of texto.matchAll(rx)) vistos.set(+m[1], { feito: /^feit/i.test(m[2]), motivo: (m[3] || '').trim() });
+    if (!vistos.size && !respostas.size) {
+      if (fim.ok) { avisar(`O ${this.app.assistente.nomeDe(fim.agente)} terminou. Confira as mudanças no código; as marcas continuam na aba Revisão.`, 'info', { tempo: 6000 }); this._fecharDepoisDoAgente(); }
       return;
     }
-    let feitas = 0, pendentes = 0;
+    let feitas = 0, pendentes = 0, respondidas = 0;
     this._mudar(() => {
       for (const [n, id] of ids) {
-        const it = this.itens.find((x) => x.id === id), v = vistos.get(n);
-        if (!it || !v) continue;
+        const it = this.itens.find((x) => x.id === id);
+        if (!it) continue;
+        if (respostas.has(n)) {
+          it.resposta = respostas.get(n); it.estado = 'respondida'; it.agente = fim.agente; it.rotulo = `M${n}`; it.motivo = '';
+          respondidas++;
+          continue;
+        }
+        const v = vistos.get(n);
+        if (!v) continue;
         it.estado = v.feito ? 'feito' : 'pendente';
         it.motivo = v.feito ? '' : v.motivo;
         if (v.feito) feitas++; else pendentes++;
       }
     });
-    avisar(`O ${this.app.assistente.nomeDe(fim.agente)} fez ${feitas} de ${feitas + pendentes} marca${feitas + pendentes > 1 ? 's' : ''}${pendentes ? `; ${pendentes} ficou${pendentes > 1 ? 'aram' : ''} em destaque na revisão` : ''}. As feitas ficam apagadas.`, pendentes ? 'aviso' : 'ok', { tempo: 8000 });
+    const partes = [];
+    if (feitas + pendentes) partes.push(`fez ${feitas} de ${feitas + pendentes} alteraç${feitas + pendentes > 1 ? 'ões' : 'ão'}${pendentes ? ` (${pendentes} em destaque na revisão)` : ''}`);
+    if (respondidas) partes.push(`respondeu ${respondidas} dúvida${respondidas > 1 ? 's' : ''} (as respostas estão no painel e nos selos M da aba Revisão)`);
+    avisar(`O ${this.app.assistente.nomeDe(fim.agente)} ${partes.join(' e ')}. A revisão foi fechada; ela continua na aba Revisão.`, pendentes ? 'aviso' : 'ok', { tempo: 9000 });
+    this._fecharDepoisDoAgente();
+  }
+
+  // 3.15 (pedido dele): terminada a revisão com o agente, o lado do PDF volta ao PDF compilado (já com as correções);
+  // a aba Revisão continua lá, com as marcas e as respostas
+  async _fecharDepoisDoAgente() {
+    this.escolher(null);
+    if (this.app.fontePdf === 'revisao') await this.app.mostrarFonte('compilado');
+    if (this.app.projeto && !this.app.leitura) this.app.compilar?.();
   }
 
   // ------------------------------------------------------------ histórico e gravação
@@ -485,6 +598,30 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
   }
 
   _naTela(i, x, y) { return this._vp(i).convertToViewportPoint(x, y); }
+
+  // Conferência antes de pôr uma marca (2026-11-29: pontos da caneta caíram ~4 linhas abaixo do clique numa página,
+  // e o problema sumiu depois de rolar para outra página e voltar; não reproduzido em teste). A marca só entra se o
+  // desenho da página está atualizado (desta versão e deste zoom) e alinhado com a camada dos cliques. Se não estiver:
+  // redesenha, pede outro clique e anota tudo em <cache>/diagnostico.log para achar a causa.
+  _paginaAlinhada(i, cam, e) {
+    const v = this.visor, p = v.paginas[i];
+    if (!p) return true;
+    const canvas = p.canvas || p.div.querySelector('canvas');
+    const rc = cam.getBoundingClientRect(), rd = p.div.getBoundingClientRect(), rv = canvas?.getBoundingClientRect();
+    const desatualizado = !canvas || p.versao !== v.versao || p.escala !== v.escala;
+    const torto = (a, b) => b && (Math.abs(a.top - b.top) > 2 || Math.abs(a.height - b.height) > 2 || Math.abs(a.left - b.left) > 2);
+    const desalinhado = torto(rc, rd) || torto(rc, rv);
+    if (!desatualizado && !desalinhado) return true;
+    const arred = (r) => r ? [r.left, r.top, r.width, r.height].map(Math.round).join(',') : '-';
+    rpc('diagnostico', { texto: `revisao: clique na pagina ${i} ${desatualizado ? 'DESATUALIZADA' : ''} ${desalinhado ? 'DESALINHADA' : ''}`
+      + ` | clique ${Math.round(e.clientX)},${Math.round(e.clientY)} | camada ${arred(rc)} | pagina ${arred(rd)} | desenho ${arred(rv)}`
+      + ` | p.versao ${p.versao} visor.versao ${v.versao} p.escala ${p.escala} visor.escala ${v.escala} zoom ${v.zoom}`
+      + ` | raiz ${v.raiz} rolagem ${Math.round(v.rolagem.scrollTop)} pag ${p.pag ? 'ok' : 'nao carregada'} dpr ${devicePixelRatio}` }).catch(() => {});
+    v._renderizar?.(i);
+    this.desenhar(i);
+    avisar('A página ainda estava sendo redesenhada: clique de novo.', 'aviso', { tempo: 3500 });
+    return false;
+  }
 
   // retângulo do PDF ([x0, y0, x1, y1]) → caixa na tela (unidades do viewBox)
   _caixa(i, [x0, y0, x1, y1]) {
@@ -594,7 +731,7 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
         }
       }
       svg.innerHTML = s;
-      if (this.app.leitura) this._selos(i, vp, html);
+      if (this.app.leitura || this.itens.some((it) => it.pagina === i && it.resposta)) this._selos(i, vp, html);
       const aberto = [this.notaAberta, this.respostaAberta].filter(Boolean);
       p.div.classList.toggle('com-nota-aberta', this.itens.some((it) => aberto.includes(it.id) && it.pagina === i));
     });
@@ -605,7 +742,7 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
   // pulsando = esperando o agente. O selo abre a resposta num balão logo embaixo da marca.
   _selos(i, vp, html) {
     const usados = [];                // selos já postos (lado, altura): os da mesma linha ficam lado a lado
-    const marcas = this.itens.filter((it) => it.pagina === i && it.rotulo).sort((a, b) => this._caixaMarca(b)[3] - this._caixaMarca(a)[3]);
+    const marcas = this.itens.filter((it) => it.pagina === i && it.rotulo && (this.app.leitura || it.resposta)).sort((a, b) => this._caixaMarca(b)[3] - this._caixaMarca(a)[3]);
     for (const it of marcas) {
       const [x0, y0, x1, y1] = this._caixaMarca(it);
       const [vx, vy] = this._naTela(i, x0, y1);
@@ -675,7 +812,8 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
     });
     b.addEventListener('wheel', (e) => { const t = $('.rr-texto', b); if (t.scrollHeight > t.clientHeight) e.stopPropagation(); }, { passive: true });
     $('.rr-fechar', b).onclick = () => this._fecharResposta();
-    $('.rr-mais', b).onclick = () => { this._fecharResposta(); leitura.perguntarMais(this.app, it); };
+    if (this.app.leitura) $('.rr-mais', b).onclick = () => { this._fecharResposta(); leitura.perguntarMais(this.app, it); };
+    else $('.rr-mais', b).remove();          // no projeto, a conversa continua no painel do agente
     $('.rr-apagar', b).onclick = () => {
       this.respostaAberta = null;
       this._mudar(() => { const alvo = this.itens.find((x) => x.id === it.id); if (alvo) { delete alvo.resposta; delete alvo.agente; delete alvo.estado; } });
@@ -703,12 +841,16 @@ No fim, responda uma linha por marca, exatamente assim: "M1: feito" ou "M1: não
   }
 
   _pointerdown(e, cam, i) {
+    // a camada bloqueia o mousedown (que é quem dá o foco ao PDF): dá o foco aqui, para as setas rolarem o PDF pelo
+    // caminho do app (visor._teclado), e não pelo do WebKit a partir do botão da ferramenta que ficou com o foco
+    if (e.button === 0) this.visor.rolagem.focus({ preventScroll: true });
     if (e.button === 0 && this.ferramenta === 'apagar' && !e.target.closest('.rev-popup, .rev-selo-marca')) { this._borracha(e, cam, i); return; }
     if (e.button !== 0 || !this.ferramenta || this.ferramenta === 'apagar') return;
     if (e.target.closest('.rev-nota, .rev-texto[contenteditable], .rev-popup')) return;
     if (e.target.closest('.rev-texto') && this.ferramenta === 'texto') return;      // o clique edita o texto
     e.preventDefault();
     e.stopPropagation();
+    if (!this._paginaAlinhada(i, cam, e)) return;          // a página na tela não bate com a camada: não grava no lugar errado
     const ponto = this._paraPdf(i, e, cam);
     const f = this.ferramenta;
     if (f === 'texto') { this._novoTexto(cam, i, ponto); return; }

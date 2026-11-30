@@ -6,7 +6,8 @@ Roda dentro do mesmo `dbus-run-session` de um `mutter --headless` (veja CONTEXTO
 recebe eventos nativos do GTK, como os de uma pessoa (os eventos sintéticos de JavaScript não passam pelo GTK).
 
 Uso: python3 tests/mouse_mutter.py roteiro.json
-     roteiro: [["esperar", ms], ["ir", x, y], ["clique"], ["duplo"], ["direito"], ["arrastar", x, y], ["rolar", dy]]
+     roteiro: [["esperar", ms], ["ir", x, y], ["clique"], ["duplo"], ["direito"], ["arrastar", x, y], ["rolar", dy],
+               ["tecla", keysym, vezes, intervalo_ms]]
      x, y em pixels da tela (o monitor virtual), a partir do canto de cima à esquerda.
 """
 import json
@@ -80,6 +81,11 @@ def rodar(roteiro):
             m.botao(BTN_ESQ, True)
             m.ir(*args, passos=20)
             m.botao(BTN_ESQ, False)
+        elif acao == 'tecla':                  # ["tecla", keysym, vezes, intervalo_ms]: tecla de verdade (ex.: 0xff54 = seta para baixo)
+            for _ in range(int(args[1]) if len(args) > 1 else 1):
+                for estado in (True, False):
+                    m.s.call_sync('NotifyKeyboardKeysym', GLib.Variant('(ub)', (int(args[0]), estado)), 0, -1, None)
+                time.sleep((int(args[2]) if len(args) > 2 else 60) / 1000)
         elif acao == 'rolar':
             m.s.call_sync('NotifyPointerAxisDiscrete', GLib.Variant('(ui)', (0, int(args[0]))), 0, -1, None)
         print('mouse:', passo, flush=True)

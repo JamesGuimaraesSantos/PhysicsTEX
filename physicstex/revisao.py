@@ -106,6 +106,8 @@ def limpar_itens(itens):
                 base[campo] = str(it[campo])[:limite]
         if it.get('agente') in ('claude', 'agy', 'codex'):
             base['agente'] = it['agente']
+        if it.get('pedido_tipo') in ('editar', 'duvida'):          # 3.15: pedido de alteração ou dúvida (escolhido à mão)
+            base['pedido_tipo'] = it['pedido_tipo']
         if re.fullmatch(r'M\d{1,4}', str(it.get('rotulo') or '')):
             base['rotulo'] = it['rotulo']
         t = it['tipo']

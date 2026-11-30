@@ -2038,3 +2038,18 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .ini-cartoes.tem { border-color: var(--destaque); color: var(--texto); background: var(--destaque-suave); }
 .ini-cartoes:hover { color: var(--texto); border-color: var(--texto-3); }
 .est-pe kbd { color: inherit; background: color-mix(in srgb, currentColor 14%, transparent); border-color: color-mix(in srgb, currentColor 30%, transparent); }
+/* 3.15: janela "Revisar com o agente": o trecho marcado em destaque e legível; dúvida × alteração */
+.rc-cartao { grid-template-columns: auto minmax(0, 1fr) !important; gap: 12px; padding: 12px 14px; }
+.rl .rc-cartao { grid-template-columns: auto minmax(0, 1fr) !important; }
+.rc-corpo { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rc-topo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--texto-3); }
+.rc-num { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--fundo-3); color: var(--texto); }
+.rc-sem { font-size: 11.5px; color: var(--texto-3); }
+.rc-tipo { margin: 0; }
+.rc-tipo button { font-size: 12px; padding: 3px 10px; }
+.rc-trecho { margin: 0; padding: 10px 14px; border-left: 3px solid color-mix(in srgb, #ffd43b 75%, transparent); background: color-mix(in srgb, #ffd43b 9%, transparent); border-radius: 0 8px 8px 0; color: var(--texto); font-size: 15px; line-height: 1.6; white-space: pre-wrap; max-height: 220px; overflow: auto; user-select: text; -webkit-user-select: text; }
+.rc-corpo .rc-recorte { max-width: 520px; }
+.rc-pedido { font-size: 14px; line-height: 1.55; color: var(--texto); padding: 8px 12px; border-radius: 8px; background: var(--fundo-3); }
+.rc-corpo .rc-instrucao { font-size: 13.5px; }
+.rc-motivo { font-size: 12.5px; }
+.modal.rc-modal { width: min(900px, 94vw); }

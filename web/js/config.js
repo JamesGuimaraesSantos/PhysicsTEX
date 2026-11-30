@@ -490,8 +490,9 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>Onde fica cada coisa nova:</p>
-    ${item('estrela', 'Cartões de estudo', 'Cada dúvida respondida no <b>modo leitura</b> vira um cartão: na frente o trecho ou a sua pergunta, no verso a resposta. Na tela inicial, <b>Revisar cartões</b>: tente lembrar, veja a resposta e diga como foi. O app agenda quando cada cartão volta.')}
-    ${item('lerPdf', 'Quanto mais dúvidas, mais cartões', 'Marque um trecho (explique isto) ou deixe uma nota com uma pergunta, peça ao agente, e a dúvida já entra nos cartões. Botão direito num livro da aba Leituras revisa só os cartões dele.')}
+    ${item('marcaTexto', 'Marcar o que já está selecionado', 'Na revisão, selecione um trecho do PDF e clique em <b>Marca-texto</b>: ele fica marcado na hora.')}
+    ${item('pergunta', 'Dúvidas e alterações na mesma revisão', 'Em <b>Revisar com o agente</b>, cada marca é um pedido de alteração ou uma <b>dúvida</b> (o agente só responde). A resposta fica no selo <b>M</b> na margem do PDF. Quando o agente termina, a revisão fecha e o PDF volta ao compilado.')}
+    ${item('assistente', 'Agente instalado no caminho', 'Se o agente ainda não estiver instalado, o pedido espera e segue sozinho depois da instalação. O terminal fecha sozinho quando dá certo.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

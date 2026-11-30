@@ -142,7 +142,7 @@ export class Visor {
     }
     this._pendente = null;
     this._layout();
-    this.rolagem.scrollTop = topo;
+    this._fixar(topo);
     if (!outraRaiz) this.rolagem.scrollLeft = esqAntes;
     this._renderizarVisiveis();
     this._atualizarIndicador(false);
@@ -198,7 +198,7 @@ export class Visor {
     const topo = this._pendente.topo;
     this._pendente = null;
     this._layout();
-    this.rolagem.scrollTop = topo;
+    this._fixar(topo);
     this._renderizarVisiveis();
     this._atualizarIndicador(false);
   }
@@ -211,7 +211,7 @@ export class Visor {
     const centro = (this.rolagem.scrollTop + this.rolagem.clientHeight / 2) / Math.max(1, this.rolagem.scrollHeight);
     this._layout();
     if (Math.abs(antes - this.escala) > 0.001) {
-      this.rolagem.scrollTop = centro * this.rolagem.scrollHeight - this.rolagem.clientHeight / 2;
+      this._fixar(centro * this.rolagem.scrollHeight - this.rolagem.clientHeight / 2);
       clearTimeout(this._tRedim);
       this._tRedim = setTimeout(() => this._renderizarVisiveis(), 120);
     }
@@ -455,7 +455,7 @@ export class Visor {
     this._lembrar();
     const p = this.paginas[alvo.pagina];
     const y = p.div.offsetTop + alvo.topo * this.escala - 36;
-    this.rolagem.scrollTo({ top: y, behavior: Math.abs(this.rolagem.scrollTop - y) < 3000 ? 'smooth' : 'auto' });
+    this.rolarPara(y, Math.abs(this.rolagem.scrollTop - y) < 3000);
     // uma faixa mostra onde o link levou
     const faixa = el('<div class="marca-link"></div>');
     faixa.style.top = Math.max(0, alvo.topo * this.escala - 4) + 'px';
@@ -486,7 +486,7 @@ export class Visor {
     const h = this.historico.pop();
     this._botaoVoltar();
     if (!h || h.raiz !== this.raiz) return false;
-    this.rolagem.scrollTo({ top: h.topo, behavior: Math.abs(this.rolagem.scrollTop - h.topo) < 3000 ? 'smooth' : 'auto' });
+    this.rolarPara(h.topo, Math.abs(this.rolagem.scrollTop - h.topo) < 3000);
     return true;
   }
 
@@ -589,6 +589,34 @@ export class Visor {
     }
   }
 
+  // Rolagem por código (2026-11-29). Com a interface em 1,25, depois de rolar por código (setas, restaurar a posição
+  // ao abrir, ir para a página…) a TELA às vezes ficava mostrando uma posição um pouco acima da que o código usa:
+  // a caneta e o marca-texto da revisão marcavam linhas abaixo do clique, até a pessoa rolar com a roda (que o
+  // WebKit faz por conta própria e ressincroniza). Por isso toda rolagem por código: vai para uma posição absoluta
+  // em pixels inteiros da tela (_alinhar) e, no quadro seguinte, força a tela a receber a posição (_sincronizar).
+  _alinhar(y) { const d = window.devicePixelRatio || 1; return Math.round(Math.max(0, y) * d) / d; }
+
+  rolarPara(y, suave = false) {
+    this.rolagem.scrollTo({ top: this._alinhar(y), behavior: suave ? 'smooth' : 'auto' });
+    this._sincronizar(suave ? 700 : 0);
+  }
+
+  _fixar(y, x = null) {
+    this.rolagem.scrollTop = this._alinhar(y);
+    if (x != null) this.rolagem.scrollLeft = this._alinhar(x);
+    this._sincronizar();
+  }
+
+  // mexe a rolagem um pixel da tela e devolve no quadro seguinte: o WebKit manda a posição nova para a tela
+  _sincronizar(atraso = 0) {
+    clearTimeout(this._tSinc);
+    this._tSinc = setTimeout(() => requestAnimationFrame(() => {
+      const r = this.rolagem, y = r.scrollTop, um = 1 / (window.devicePixelRatio || 1);
+      r.scrollTop = y + um <= r.scrollHeight - r.clientHeight ? y + um : Math.max(0, y - um);
+      requestAnimationFrame(() => { r.scrollTop = y; });
+    }), atraso);
+  }
+
   _teclado(e) {
     if ((e.altKey && e.key === 'ArrowLeft' && !e.ctrlKey) || (e.key === 'Backspace' && !e.ctrlKey && !e.altKey)) {
       if (this.voltarLink()) e.preventDefault();
@@ -597,10 +625,10 @@ export class Visor {
     if (e.ctrlKey || e.metaKey || e.altKey || !this.paginas.length) return;
     const r = this.rolagem, h = r.clientHeight;
     const passo = { ArrowDown: 70, ArrowUp: -70, PageDown: h * 0.9, PageUp: -h * 0.9, ' ': e.shiftKey ? -h * 0.9 : h * 0.9 }[e.key];
-    if (passo !== undefined) { r.scrollBy({ top: passo, behavior: Math.abs(passo) > 100 ? 'smooth' : 'auto' }); e.preventDefault(); return; }
+    if (passo !== undefined) { this.rolarPara((this._alvoTeclado ?? r.scrollTop) + passo, Math.abs(passo) > 100); this._alvoTeclado = this._alinhar((this._alvoTeclado ?? r.scrollTop) + passo); clearTimeout(this._tAlvo); this._tAlvo = setTimeout(() => { this._alvoTeclado = null; }, 400); e.preventDefault(); return; }
     if (e.key === 'g' || e.key === 'G') { this.focarPagina(); e.preventDefault(); return; }
-    if (e.key === 'Home') { r.scrollTo({ top: 0 }); e.preventDefault(); }
-    else if (e.key === 'End') { r.scrollTo({ top: r.scrollHeight }); e.preventDefault(); }
+    if (e.key === 'Home') { this.rolarPara(0); e.preventDefault(); }
+    else if (e.key === 'End') { this.rolarPara(r.scrollHeight); e.preventDefault(); }
     else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       const atual = this.paginaAtual(), p = this.paginas[atual];
       const inicioDela = p ? p.div.offsetTop - MARGEM : 0;
@@ -634,8 +662,7 @@ export class Visor {
     this._layout();
     const f = this.escala / antes;
     // as páginas ficam centralizadas: ajusta para manter o ponto sob o cursor
-    this.rolagem.scrollTop = (cy - MARGEM) * f + MARGEM - ay;
-    this.rolagem.scrollLeft = Math.max(0, cx * f - ax);
+    this._fixar((cy - MARGEM) * f + MARGEM - ay, cx * f - ax);
     // prévia imediata com o desenho antigo esticado; o novo vem logo depois
     clearTimeout(this._tZoom);
     this._tZoom = setTimeout(() => this._renderizarVisiveis(), 140);
@@ -696,7 +723,7 @@ export class Visor {
     const mesmas = caixas.filter((c) => c.pagina === alvo.pagina);
     const topo = Math.min(...mesmas.map((c) => c.y)), fim = Math.max(...mesmas.map((c) => c.y + c.h));
     const y = p.div.offsetTop + ((topo + fim) / 2) * this.escala - this.rolagem.clientHeight / 2;
-    this.rolagem.scrollTo({ top: y, behavior: Math.abs(this.rolagem.scrollTop - y) < 3000 ? 'smooth' : 'auto' });
+    this.rolarPara(y, Math.abs(this.rolagem.scrollTop - y) < 3000);
     for (const c of mesmas) {
       const m = el('<div class="marca-sync"></div>');
       Object.assign(m.style, { left: (c.x * this.escala - 3) + 'px', top: (c.y * this.escala - 2) + 'px', width: (c.w * this.escala + 6) + 'px', height: (c.h * this.escala + 4) + 'px' });
@@ -709,7 +736,7 @@ export class Visor {
     const p = this.paginas[n - 1];
     if (!p) return;
     const longe = Math.abs(p.div.offsetTop - this.rolagem.scrollTop) > this.rolagem.clientHeight * 6;
-    this.rolagem.scrollTo({ top: p.div.offsetTop - MARGEM, behavior: longe ? 'auto' : 'smooth' });
+    this.rolarPara(p.div.offsetTop - MARGEM, !longe);
   }
 
   // ------------------------------------------------------------ estado
@@ -736,7 +763,7 @@ export class Visor {
         const atual = this.paginaAtual();
         this._layout();
         const p = this.paginas[atual];
-        if (p) this.rolagem.scrollTop = p.div.offsetTop - MARGEM;
+        if (p) this._fixar(p.div.offsetTop - MARGEM);
         this._renderizarVisiveis();
       }
     }
@@ -979,7 +1006,7 @@ export class Visor {
     if (!p) return;
     const y = p.div.offsetTop + o.topo * this.escala - this.rolagem.clientHeight * 0.4;
     const longe = Math.abs(y - this.rolagem.scrollTop) > this.rolagem.clientHeight * 5;
-    this.rolagem.scrollTo({ top: Math.max(0, y), behavior: longe ? 'auto' : 'smooth' });
+    this.rolarPara(y, !longe);
     this._desenharBusca(o.pagina);
   }
 

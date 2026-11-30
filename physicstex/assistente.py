@@ -115,7 +115,10 @@ def _procurar(nome, extras=()):
 
 def _terminal(comando):
     """Abre o comando num terminal (para o login e a instalação, que conversam com a pessoa)."""
-    script = comando + '; echo; read -r -p "Pronto. Aperte Enter para fechar esta janela." _'
+    # 3.15: deu certo → avisa e fecha sozinho (a pessoa volta ao PhysicsTEX, que percebe e continua); deu errado → fica
+    # aberto para ela ler o erro
+    script = ('if { %s; }; then echo; echo "Pronto! Pode voltar ao PhysicsTEX (esta janela fecha sozinha)."; sleep 3; '
+              'else echo; read -r -p "Algo deu errado (veja acima). Aperte Enter para fechar esta janela." _; fi') % comando
     opcoes = (['kgx', '--', 'bash', '-c', script], ['gnome-terminal', '--', 'bash', '-c', script],
               ['ptyxis', '--', 'bash', '-c', script], ['konsole', '-e', 'bash', '-c', script],
               ['xfce4-terminal', '-x', 'bash', '-c', script], ['alacritty', '-e', 'bash', '-c', script],
