@@ -2,11 +2,13 @@
 
 <img src="dados/icone.svg" width="96" align="right" alt="Ícone do PhysicsTEX: o gato de Schrödinger, vivo, sentado e olhando para cima">
 
-**Editor de LaTeX (`.tex`) para Linux, rico em funcionalidades de produtividade e integrado aos principais agentes de IA por linha de comando (Claude Code, Antigravity e Codex).**
+**Editor de LaTeX (`.tex`) nativo para Linux, pensado para escrever, estudar e revisar — com recursos de produtividade raros de encontrar em outros editores e integração direta com agentes de IA de terminal (Claude Code, Antigravity e Codex).**
 
-Feito para **estudantes de qualquer área**, mas pensado especialmente para **estudantes de exatas** (física, matemática, engenharia) que escrevem notas de aula, listas, relatórios, TCC, dissertações e artigos — e que também leem livros e artigos em PDF todos os dias.
+Feito para **estudantes e pesquisadores de qualquer área**, e especialmente lapidado para **exatas** (física, matemática, engenharia): notas de aula, listas, relatórios, TCC, dissertações, artigos — e também para ler e estudar livros e artigos em PDF todos os dias.
 
 ![Editor no tema escuro com a barra de comandos de Mecânica Quântica aberta](docs/captura-escura.png)
+
+> **Navegação rápida:** [Instalação](#como-instalar-no-linux) · [Primeiros passos](#primeiros-passos-como-usar-no-dia-a-dia) · [Funcionalidades raras](#o-que-você-dificilmente-encontra-em-outros-editores) · [Produtividade](#produtividade-para-escrever-sem-atrito) · [Atalhos](#atalhos-principais) · [Telas](#telas)
 
 ---
 
@@ -34,13 +36,13 @@ cd PhysicsTEX
 ./instalar.sh
 ```
 
-O instalador verifica o que falta e **sempre pergunta antes de instalar** entre duas opções:
+O instalador verifica o que falta e **sempre pergunta antes de instalar**, oferecendo duas opções:
 - **Instalar tudo** (~2,7 GB no Arch): TeX Live completo, fontes científicas extras, XeLaTeX/LuaLaTeX, corretor ortográfico e ferramentas de nuvem;
-- **Só o necessário para compilar** (~670 MB): o básico para começar agora — se precisar de alguma fonte, pacote ou recurso depois, o próprio app oferece instalar em um clique (*Configurações → Dependências*).
+- **Só o necessário para compilar** (~670 MB): o básico para começar agora — se precisar de alguma fonte, pacote ou recurso depois, o próprio app oferece instalar em um clique (*Configurações → Dependências* ou direto no painel *Problemas*).
 
 Ao terminar, ele cria o atalho **PhysicsTEX** no menu de aplicativos e o comando `physicstex` no terminal. *(Mantenha a pasta onde está, pois o atalho aponta para ela.)*
 
-### 3. Abra
+### 3. Abra o app
 
 Procure **PhysicsTEX** no menu de aplicativos ou rode no terminal:
 
@@ -50,7 +52,7 @@ physicstex ~/meu-projeto      # abre direto um projeto
 physicstex artigo.pdf         # abre direto no Modo Leitura
 ```
 
-Na primeira vez, o **gato de Schrödinger** abre um tutorial que passa por cada tela, num projeto de exemplo só para olhar (dá para rever em *Configurações → Sobre*).
+Na primeira vez, o **gato de Schrödinger** guia um tutorial interativo (~4 minutos) num projeto de exemplo só para leitura, passando por cada tela do app. Você pode rever esse tutorial quando quiser em *Configurações → Sobre*.
 
 <details>
 <summary>Pacotes usados (todos gerenciados pelo instalador)</summary>
@@ -69,65 +71,188 @@ Na primeira vez, o **gato de Schrödinger** abre um tutorial que passa por cada 
 </details>
 
 **Atualizar:** dentro da pasta do PhysicsTEX, rode `git pull && ./instalar.sh`.  
-**Desinstalar:** rode `./desinstalar.sh` (e, se quiser apagar configurações e cache, remova `~/.config/physicstex` e `~/.cache/physicstex`).
+**Desinstalar:** rode `./desinstalar.sh` (para apagar também configurações e cache, remova `~/.config/physicstex` e `~/.cache/physicstex`).
 
 ---
 
-## Diferenciais (o que você dificilmente encontra em outros editores)
+## Primeiros passos: como usar no dia a dia
 
-### 1. Revisar o PDF e mandar as marcações para o agente corrigir no `.tex`
-Em vez de parar a leitura a cada erro para editar o código, o botão **Revisar** cria uma cópia fixa do PDF onde você lê o trabalho inteiro de uma vez e marca tudo com **caneta**, **marca-texto**, **texto** e **notas (post-its)** (com borracha inteligente e `Ctrl+Z`).
+Se você acabou de instalar, este é o básico para sair usando em 2 minutos:
 
-Ao terminar a revisão, você escolhe:
-- **Corrigir manualmente:** cada clique em uma marca leva direto à linha exata no `.tex` via SyncTeX;
-- **Revisar com o agente (Claude, Antigravity ou Codex):** o PhysicsTEX envia suas marcações (com recorte em imagem + trecho do código) para o agente corrigir tudo no `.tex`, mostrando as mudanças em verde/vermelho com **Aceitar** e **Recusar**;
-- **Salvar PDF:** grava `main - revisão.pdf` com anotações reais de PDF e uma página final consolidando todas as notas.
+1. **Criar ou abrir um projeto:** na tela inicial, clique em **Novo projeto** para escolher entre **12 modelos prontos** (artigo, notas de aula, lista, relatório, TCC/dissertação, apresentação Beamer…) e **20 fontes científicas** com prévia real antes de criar. Se já tem uma pasta `.tex`, clique em **Adicionar projeto** (ou **Baixar da nuvem** para puxar do GitHub/Drive/OneDrive/Dropbox).
+2. **Escrever e compilar:** aperte **`Ctrl+S`** para salvar e compilar (ou **`Ctrl+Enter`** para compilar sem salvar). Os arquivos temporários do LaTeX ficam isolados no cache — sua pasta continua limpa, só com o seu `.tex` e o `.pdf`.
+3. **Alternar visualização:**
+   - **`Ctrl+1`** → só código
+   - **`Ctrl+2`** → código e PDF lado a lado
+   - **`Ctrl+3`** → só PDF
+4. **Ir do PDF ao código e vice-versa (SyncTeX):** clique em qualquer linha do PDF para saltar para a linha exata no `.tex`; no código, aperte **`Ctrl+Alt+J`** para destacar o trecho correspondente no PDF.
+5. **A Lupa (`Ctrl+Shift+P`) é a central de tudo:** esqueceu onde fica um botão, quer inserir um símbolo matemático, colar um DOI para citar ou abrir o histórico? Aperte `Ctrl+Shift+P` e digite em português ou inglês (ex.: *"integral dupla"*, *"estatísticas"*, *"comparar versões"* ou cole um DOI/arXiv).
+
+---
+
+## O que você dificilmente encontra em outros editores
+
+### 1. Revisar o PDF inteiro de uma vez — e mandar a IA corrigir ou tirar dúvidas
+
+Em editores comuns, você lê o PDF, acha um erro, para a leitura, vai no `.tex`, corrige, compila de novo e perde o fio da meada. No PhysicsTEX, você separa **ler/revisar** de **editar**:
 
 ![Revisão do PDF com caneta, marca-texto, texto e notas](docs/captura-revisao.png)
 
-### 2. Modo Leitura: um professor particular com paciência infinita
-Abra qualquer artigo ou livro em PDF (*Ler um PDF* na tela inicial, arraste o arquivo ou rode `physicstex livro.pdf`). Você lê marcando o que não entendeu — **marca-texto** pede *"explique este trecho"* e uma **nota** leva a sua pergunta específica — e envia para o **Claude**, **Antigravity** ou **Codex**:
-- Cada dúvida vai com o texto **e um recorte em imagem** (para o agente enxergar fórmulas e gráficos perfeitamente), além de acesso ao PDF inteiro para entender notação e referências anteriores (`"pela eq. (2.14)..."`);
-- O agente **só lê** (não modifica nenhum arquivo) e responde discutindo o conteúdo contigo como um professor paciente;
-- Cada resposta fica presa à própria marca na margem (`M1`, `M2`…) em balões com **fórmulas desenhadas via KaTeX**, com botão **Perguntar mais** para aprofundar a conversa;
-- Tudo fica salvo automaticamente pelo conteúdo do arquivo (reabrir o PDF traz suas marcas, respostas e página de volta) e pode ser exportado como `livro — anotado.pdf`;
-- **Cartões de estudo:** cada dúvida respondida vira um cartão de revisão espaçada (frente: o trecho ou a pergunta, com o recorte do PDF; verso: a resposta). Em **Revisar cartões**, na tela inicial, você tenta lembrar, vê a resposta e diz como foi (*Não lembrei*, *Difícil*, *Lembrei*): o app agenda quando cada cartão volta, para fixar o que estudou.
-
-![Modo leitura com dúvida respondida em balão com fórmulas KaTeX e painel do agente ao lado](docs/captura-leitura.png)
-
-### 3. Agentes de IA CLI integrados direto no editor (`Ctrl+K`)
-Use **Claude Code**, **Antigravity (Google)** e **Codex (OpenAI)** com suas próprias contas locais (sem chaves guardadas no app), presos à pasta do projeto:
-- Peça edições direto abaixo do código (*"transforme esta lista em tabela"*, *"corrija a clareza deste parágrafo"*): o arquivo aberto, o cursor e a seleção vão juntos;
-- Todas as edições aparecem em **diff verde/vermelho** com **Aceitar** e **Recusar**;
-- No painel **Problemas**, um clique em **Resolver com…** manda erros (ou avisos) da compilação para o agente corrigir com explicação em português.
-
-### 4. Referências automáticas por DOI, arXiv, INSPIRE-HEP ou ISBN
-Cole um DOI (`10.1103/PhysRev.47.777`), número do arXiv (`1706.03762`), link do **INSPIRE-HEP** ou **ISBN** de um livro na lupa (**Ctrl+Shift+P**) ou no menu de contexto do editor: o PhysicsTEX busca o BibTeX completo, gera uma chave legível (`einstein1935`), grava no `.bib` do documento sem duplicar e insere o `\cite{…}` exatamente no cursor.
-
-### 5. Transcrever cadernos e PDFs escaneados para LaTeX
-Na tela inicial, **Transcrever scan** aceita um grupo de fotos (caderno, quadro) ou um PDF escaneado e transforma tudo em um projeto LaTeX completo usando **Claude**, **Antigravity** ou **Codex**:
-- Escolha qualquer um dos 12 modelos prontos ou deixe o agente decidir a melhor estrutura;
-- Escolha o estilo da transcrição: **fiel ao original**, **fiel conectando melhor os argumentos** (mantendo a ordem das ideias), **no estilo de outro projeto seu** (seguindo sua notação e macros) ou **reescrito** em estilo *didático*, *técnico* ou *explicador passo a passo*.
+**Como usar:**
+1. Na barra do PDF, clique em **Revisar**. O app cria uma cópia fixa do PDF para você ler o documento inteiro sem interrupções.
+2. Marque tudo o que quiser usando **caneta**, **marca-texto**, **texto** e **notas (post-its)** — tem borracha inteligente (apaga um pedaço do traço ou a marca inteira) e `Ctrl+Z`.
+   - *Dica:* você pode selecionar um trecho de texto no PDF primeiro e clicar em **Marca-texto** para marcar na hora.
+3. Quando terminar a leitura, escolha o que fazer com as marcas:
+   - **Corrigir manualmente:** clique em qualquer marca para pular direto à linha exata no `.tex` via SyncTeX.
+   - **Revisar com o agente (Claude, Antigravity ou Codex):** o PhysicsTEX envia suas marcações (com o trecho do PDF, recorte em imagem e a localização no código) para o agente.
+     - **Pedidos de alteração** (*"troque a notação para $\hbar$"*, *"corrija o sinal"*) são editados direto no `.tex`, aparecendo em **diff verde/vermelho** com botões **Aceitar** e **Recusar**.
+     - **Dúvidas** (perguntas como *"essa passagem vale para $T \to 0$?"*) são respondidas sem mexer no código, ficando presas à marca na margem do PDF com um selo **`M`** e fórmulas renderizadas em KaTeX. Você pode trocar manualmente se cada marca é *Alterar o `.tex`* ou *Dúvida* antes de enviar.
+     - Quando o agente termina, a revisão fecha sozinha e o PDF volta compilado já com as correções.
+   - **Salvar PDF:** exporta `<documento> - revisão.pdf` com anotações reais de PDF e uma página final consolidando todas as notas.
 
 ---
 
-## Produtividade no dia a dia (especialmente para exatas)
+### 2. Modo Leitura + Cartões de Estudo (um professor particular para seus PDFs)
 
-- **Prévia da fórmula enquanto digita:** com o cursor dentro de `$…$`, `\[…\]`, `equation`, `align`, etc., um balão acima mostra a fórmula renderizada em tempo real via KaTeX — já entendendo seus `\newcommand` e comandos do pacote `physics` (`\dv[2]{y}{x}`, `\pdv{f}{x}{y}`, `\ket`, `\braket`, `\expval`…), com erros apontados na hora em português.
-- **131 comandos prontos por área da física + seus `\newcommand`:** Mecânica Newtoniana, Relatividade Geral, Mecânica Quântica, Física Estatística e Teoria Quântica de Campos, além de leitura automática dos seus `\newcommand`, comandos **só deste projeto** (que viajam com a pasta pela nuvem e pelo git) e **atalhos personalizados** (Ctrl ou Alt + até 3 letras, sem conflito com os atalhos existentes). Cada projeto marca **quantos assuntos quiser** (ou nenhum), e você escolhe quais grupos aparecem na barra: universais, por assunto e deste projeto.
-- **Colar planilha/CSV como tabela LaTeX:** copie dados do Calc, Excel, Google Planilhas ou CSV e converta na hora em `table` + `tabular` formatado com `booktabs`, alinhamento automático de números e prévia ao vivo.
-- **Colar print vira `figure`:** `Ctrl+V` com uma imagem (ou arrastar para o editor) salva na pasta de figuras e insere o ambiente `figure` completo; passar o mouse sobre `\includegraphics{…}` mostra a prévia da imagem (PNG, JPG, SVG, PDF e EPS).
-- **Escrita fluida:** envolver seleção automaticamente com `$`, `(`, `[`, `{`, `"`, negrito (`Ctrl+Alt+B`) e itálico (`Ctrl+Alt+I`); autocompletar inteligente com `Tab` (comandos, `\ref`/`\eqref` mostrando a fórmula, `\cite` com título/autor); recuo automático ao salvar; e corretor ortográfico que ignora fórmulas e comandos (com dicionário extra de termos de física).
-- **Leitor de PDF rápido e completo:** abertura instantânea mesmo em livros de 500–1000 páginas, busca no PDF (**Ctrl+F**), **sumário clicável** (capítulos/seções do PDF), duas páginas lado a lado, modo escuro/sépia, seleção de texto limpa e histórico de navegação de links (`Alt+←`).
-- **Pacote para envio e `latexdiff`:** um clique gera `<doc>-para-envio.zip` contendo apenas o que o documento realmente usa (incluindo `.bib` de preâmbulos e `.bbl` pronto para arXiv/revista). Pela lupa, **Comparar versões** gera `<doc>-diff.pdf` contra qualquer commit do Git ou outro `.tex`.
-- **Estatísticas e contagem de palavras:** conta palavras reais (ignorando comandos, comentários e fórmulas), equações, figuras, tabelas e citações — ideal para resumos de congresso e relatórios com limite.
-- **Nuvem segura nos dois sentidos:** sincronize com **GitHub, Google Drive, OneDrive e Dropbox** automaticamente, sem nunca sobrescrever alterações feitas em outro computador (com tela visual de comparação e resolução de conflitos).
-- **Nada se perde sem salvar:** rascunhos automáticos recuperam qualquer texto não salvo em caso de queda, e o vigia de arquivos via `inotify` reage na hora a mudanças externas gastando ~0% de CPU em repouso.
-- **Minhas equações:** botão direito em cima de uma equação → Salvar em Minhas equações. As equações que você reusa ficam salvas para todos os projetos, com nome e assunto; com um trecho selecionado, o app pega só a parte que é equação, e equações com erro não são salvas. A lupa (`Ctrl+Shift+P`) acha e insere, e cada uma pode virar um comando da barra.
-- **Histórico automático, mesmo sem git:** a cada compilação que dá certo, uma cópia leve dos arquivos de texto fica guardada fora do projeto. Compare qualquer versão com o arquivo de agora (vermelho e verde) e restaure um arquivo ou a versão inteira; o estado de antes também fica guardado.
-- **Tela inicial organizada:** projetos e leituras em abas separadas, com a capa do PDF, e o último aberto em destaque em *Continuar*.
-- **`-shell-escape` por projeto:** para pacotes como `minted`, ligue só no projeto que precisa (*Configurações → Compilação*); fica desligado por padrão, por segurança.
-- **Modelos, fontes e temas:** 12 modelos prontos com prévia, 20 fontes científicas, 15 temas (escuros e claros) e editor visual de temas personalizados.
+O PhysicsTEX também é um leitor de estudos para qualquer livro ou artigo em PDF — sem editor, sem árvore de arquivos e sem compilação.
+
+![Modo leitura com dúvida respondida em balão com fórmulas KaTeX e painel do agente ao lado](docs/captura-leitura.png)
+
+**Como usar para estudar um livro ou artigo:**
+1. Na tela inicial, clique em **Ler um PDF** (ou arraste um PDF para a janela, ou rode `physicstex livro.pdf`).
+2. Enquanto lê, use **marca-texto** no que não entendeu (o app entende automaticamente como *"explique este trecho"*) ou adicione uma **nota** com sua pergunta específica. Você também pode selecionar um trecho e usar *botão direito → Perguntar ao agente sobre isto*.
+3. Clique em **Perguntar ao agente** e escolha **Claude**, **Antigravity** ou **Codex**:
+   - Cada dúvida vai com o texto **e um recorte em imagem** (para o agente enxergar fórmulas, índices e gráficos sem distorção), além de acesso ao PDF inteiro para entender notação e referências anteriores (*"usando a eq. (2.14)..."*).
+   - O agente roda estritamente em modo **somente leitura** e explica passo a passo como um professor paciente.
+   - As respostas ficam presas às marcas na margem (`M1`, `M2`…) em balões com **fórmulas desenhadas via KaTeX**, com botão **Perguntar mais** para continuar a conversa sobre aquela marca.
+4. Tudo fica salvo automaticamente pelo conteúdo do arquivo (mesmo se você mover ou renomear o PDF, suas marcas, respostas e página voltam). Se quiser compartilhar ou guardar fora do app, **Salvar PDF** (`Ctrl+S`) gera `livro — anotado.pdf`.
+
+**Cartões de estudo (repetição espaçada):**
+- Cada dúvida respondida no Modo Leitura vira automaticamente um **cartão de revisão**: na frente, o trecho marcado (com o recorte do PDF) ou a sua pergunta; no verso, a resposta do agente com as fórmulas.
+- Na tela inicial, clique em **Revisar cartões** (ou botão direito em um livro na aba *Leituras* para revisar só os cartões daquele livro).
+- Tente lembrar, aperte **`Espaço`** para ver a resposta e avalie com **`1` (Não lembrei)**, **`2` (Difícil)** ou **`3` (Lembrei)**. O app agenda quando cada cartão volta para fixar o conteúdo na memória.
+
+---
+
+### 3. Agentes de IA CLI direto no editor (`Ctrl+K`)
+
+Use **Claude Code**, **Antigravity (Google)** e **Codex (OpenAI)** com suas próprias contas locais — o PhysicsTEX não pede nem guarda chaves de API, e os agentes ficam presos à pasta do projeto.
+
+**Como usar:**
+- **No código (`Ctrl+K` ou botão `✦`):** abre o painel do agente embaixo do editor. O arquivo aberto, a posição do cursor e o texto selecionado vão juntos automaticamente. Peça coisas como *"transforme esta lista em tabela com booktabs"*, *"revise a clareza desta seção"* ou *"derive a próxima passagem"*.
+- **Controle total sobre as edições:** toda mudança aparece destacada no editor em **vermelho (antes) e verde (depois)** com botões **Aceitar** e **Recusar** por trecho (ou *Aceitar tudo* / *Recusar tudo*).
+- **Resolver erros de compilação em 1 clique:** deu erro (ou aviso) ao compilar? Abra o painel **Problemas** (`Ctrl+Shift+M`) e clique em **Resolver com…**. O agente recebe o erro, a linha e o contexto, corrige o necessário e explica em português.
+- **Sem complicação para instalar:** se o agente escolhido ainda não estiver instalado ou conectado, o app abre o terminal com o instalador oficial e o login — e, se você estava no meio de um pedido, ele envia sozinho assim que o login termina.
+- **Trocar modelo e acompanhar uso:** direto no topo do painel do agente, você alterna entre Claude, Antigravity e Codex, troca o modelo (ex.: Haiku, Sonnet, Opus, Gemini…) e clica no reloginho para ver seu uso/limite atual.
+
+---
+
+### 4. Transcrever fotos de caderno, quadro e PDFs escaneados para LaTeX
+
+Tem anotações à mão, fotos do quadro da aula ou uma lista escaneada?
+
+**Como usar:**
+1. Na tela inicial (ou na lupa `Ctrl+Shift+P`), clique em **Transcrever scan**.
+2. Arraste um **PDF escaneado** ou um **grupo de fotos** (caderno, lousa).
+3. Escolha o agente (**Claude**, **Antigravity** ou **Codex**), um dos **12 modelos LaTeX** (ou deixe o agente escolher) e o **estilo da transcrição**:
+   - **Fiel ao original:** preserva texto, notação e passagens matemáticas;
+   - **Fiel, conectando melhor os argumentos:** mantém a ordem das ideias melhorando transições e clareza;
+   - **No estilo de outro projeto seu:** lê um projeto existente seu para seguir sua linguagem, macros e notação;
+   - **Reescrito:** em estilo *didático*, *técnico/conciso* ou *explicador passo a passo*.
+4. O PhysicsTEX organiza as imagens, cria o projeto, abre no editor e o agente já transcreve tudo com as mudanças em verde/vermelho para você revisar.
+
+---
+
+### 5. Citar artigos e livros colando DOI, arXiv, INSPIRE-HEP ou ISBN
+
+Chega de abrir site, copiar BibTeX na mão, colar no `.bib` e lembrar a chave.
+
+**Como usar:**
+- Copie um **DOI** (`10.1103/PhysRev.47.777`), um ID/link do **arXiv** (`1706.03762`), um link do **INSPIRE-HEP** ou o **ISBN** de um livro.
+- Aperte **`Ctrl+Shift+P`** e cole na lupa (ou clique com o *botão direito no editor → Citar…*).
+- O PhysicsTEX busca o BibTeX completo, cria uma chave legível (ex.: `einstein1935`), grava no `.bib` do documento sem duplicar e insere `\cite{einstein1935}` exatamente onde está o cursor (se o cursor já estiver dentro de `\cite{...}`, ele só adiciona a chave).
+
+---
+
+### 6. Minhas equações + Barra de comandos de física com atalhos em sequência
+
+Para quem escreve fórmulas todo dia, digitar as mesmas expressões ou comandos longos atrasa muito.
+
+**Minhas equações (sua biblioteca pessoal de fórmulas):**
+- Clique com o **botão direito em cima de uma equação** (ou selecione um trecho) → **Salvar em Minhas equações…**.
+- Dê um nome e um assunto. O app limpa automaticamente `\begin`/`\end`/`\label` e impede salvar equações com erro de sintaxe.
+- Para reutilizar em qualquer projeto, procure pelo nome/assunto na lupa (**`Ctrl+Shift+P`**) e dê `Enter` (fora de fórmula, insere um `equation`; dentro de uma fórmula, insere só o LaTeX). Você também pode marcar **Também na barra de comandos** para deixá-la a um clique.
+
+**Barra de comandos inteligente (`Ctrl+Alt+C`):**
+- Traz **131 comandos prontos** divididos por área (**Mecânica Newtoniana**, **Relatividade Geral**, **Mecânica Quântica**, **Física Estatística** e **Teoria Quântica de Campos**), além dos comandos comuns. No botão **Assuntos** (à esquerda da barra), marque quantas áreas quiser para aquele projeto.
+- **Lê seus `\newcommand` automaticamente:** definiu macros no projeto (`\newcommand`, `\DeclareMathOperator`, `\NewDocumentCommand`)? Elas aparecem sozinhas no grupo **Deste projeto** com campos navegáveis por `Tab`. Comandos criados só para o projeto viajam junto na pasta (Git/nuvem).
+- **Atalhos personalizados em sequência:** clique com o *botão direito em qualquer comando da barra → Definir atalho*. Você pode usar `Ctrl` ou `Alt` + até 3 teclas (ex.: `Ctrl+E+L`). O app verifica automaticamente para não conflitar com atalhos do sistema, do editor ou de outros comandos.
+
+---
+
+### 7. Nuvem segura nos dois sentidos + Histórico automático (mesmo sem Git)
+
+![Tela da nuvem com GitHub, Google Drive, OneDrive e Dropbox](docs/captura-nuvem.png)
+
+**Nuvem sem perder trabalho (GitHub, Google Drive, OneDrive e Dropbox):**
+- Clique no ícone da **nuvem** na barra lateral para conectar sua conta pelo navegador (sem digitar comandos no terminal) e ativar **Guardar este projeto aqui**.
+- O envio é automático (2 minutos após salvar, ao trocar de projeto e ao fechar o app), e você pode sincronizar nos dois sentidos entre vários computadores.
+- **Nunca sobrescreve mudanças de outro computador:** se o mesmo arquivo mudou nos dois lugares, o app para e abre uma **tela visual de comparação lado a lado** para você escolher a versão daqui, a de lá ou manter as duas. Versões antigas ainda ficam guardadas em pasta de recuperação.
+
+**Histórico automático (mesmo sem usar Git):**
+- A cada compilação que dá certo, o PhysicsTEX guarda uma cópia leve dos arquivos de texto fora da pasta do projeto (não polui seu Git nem sua nuvem).
+- Precisa voltar atrás? Use *botão direito no código → Histórico deste arquivo* (ou na lupa: **Histórico do projeto**), compare as diferenças em vermelho/verde e restaure um arquivo ou a versão inteira.
+- Além disso, **rascunhos automáticos** salvam o que você digitou poucos segundos após cada edição: se faltar luz ou o PC reiniciar, o app oferece recuperar tudo ao abrir.
+
+---
+
+## Produtividade para escrever sem atrito
+
+### Fórmulas e escrita
+- **Prévia da fórmula enquanto digita:** coloque o cursor dentro de `$…$`, `\[…\]`, `equation` ou `align` e um balão mostra a fórmula renderizada em tempo real (KaTeX) — entendendo seus `\newcommand` e o pacote `physics` (`\dv[2]{y}{x}`, `\pdv{f}{x}{y}`, `\ket`, `\braket`, `\expval`…) e apontando erros na hora em português.
+- **Envolver seleção:** selecione um trecho e aperte `$`, `(`, `[`, `{` ou `"` para envolver automaticamente; use **`Ctrl+Alt+B`** para `\textbf{…}` e **`Ctrl+Alt+I`** para `\emph{…}`.
+- **Autocompletar com `Tab`:** sugere comandos, `\ref`/`\eqref` (mostrando a fórmula do rótulo!) e `\cite` (mostrando título e autor).
+- **Corretor ortográfico que entende LaTeX:** sublinha erros só no texto real (ignora fórmulas, comandos, código, TikZ e citações), já traz um dicionário de termos de física e nomes de físicos, e aceita termos em inglês dentro de textos em português.
+
+### Figuras e tabelas
+- **Colar planilha/CSV vira tabela LaTeX:** copie células do Calc, Excel ou Google Planilhas (ou um CSV), clique com o *botão direito no editor → Colar como tabela LaTeX…* (ou pela lupa) e o app gera `table` + `tabular` com `booktabs`, alinhamento numérico automático e prévia ao vivo.
+- **Colar print vira `figure`:** aperte `Ctrl+V` com uma imagem copiada (ou arraste uma imagem para o código) — o app salva na pasta de figuras do projeto, adiciona `\usepackage{graphicx}` se faltar e insere o ambiente `figure` configurado.
+- **Prévia de imagens no código:** passe o mouse sobre `\includegraphics{…}` para ver a figura na hora (suporta PNG, JPG, SVG, PDF e EPS); clique para abrir numa aba.
+
+### Leitor de PDF rápido
+- **Abre livros de 500–1000 páginas na hora** (carregamento sob demanda com baixo uso de memória, incluindo livros escaneados).
+- **Busca no PDF (`Ctrl+F`)** que ignora acentos e maiúsculas, **sumário clicável** (capítulos e seções), **duas páginas lado a lado**, **modo escuro e sépia**, seleção limpa de texto e histórico de links (`Alt+←` volta de onde você clicou num `\ref` ou sumário).
+
+### Organização, revisão final e envio
+- **Painel Estrutura:** mostra o documento inteiro na ordem do PDF (seguindo `\input`/`\include`) — capítulos, seções, figuras, tabelas e equações com número e página, além de alertar referências quebradas, rótulos duplicados ou figuras não citadas.
+- **Pacote pronto para envio (arXiv / revista):** um botão na barra do PDF (ou *Preparar para enviar* na lupa) gera `<doc>-para-envio.zip` contendo só o que o documento realmente usa (`.tex`, figuras, `.sty`/`.cls`, `.bib` e `.bbl` pronto).
+- **Comparar versões (`latexdiff`):** na lupa, **Comparar versões** gera `<doc>-diff.pdf` destacando em cores o que mudou contra qualquer commit do Git ou outro arquivo `.tex`.
+- **Estatísticas e contagem de palavras:** pela lupa, conta palavras reais (ignorando comandos, comentários e fórmulas), tempo de leitura, equações, figuras, tabelas e citações — ótimo para resumos com limite.
+- **`-shell-escape` por projeto:** precisa de `minted` ou `svg`? Ligue só no projeto necessário em *Configurações → Compilação* (fica desligado por padrão por segurança).
+- **15 temas + editor visual de cores:** temas escuros e claros prontos e criador de temas personalizados.
+
+---
+
+## Atalhos principais
+
+| Ação | Teclas |
+|---|---|
+| Salvar e compilar | `Ctrl+S` |
+| Compilar sem salvar | `Ctrl+Enter` |
+| **Lupa** (comandos, 170+ símbolos, ações, Minhas equações, DOI/arXiv/INSPIRE/ISBN) | `Ctrl+Shift+P` |
+| Abrir arquivo do projeto | `Ctrl+P` |
+| Buscar no projeto | `Ctrl+Shift+F` |
+| Buscar no código ou no PDF (conforme o foco) | `Ctrl+F` |
+| Substituir no código | `Ctrl+H` |
+| Código em tela cheia · Lado a lado · PDF em tela cheia | `Ctrl+1` · `Ctrl+2` · `Ctrl+3` |
+| Código → PDF (SyncTeX) | `Ctrl+Alt+J` |
+| Pedir ao agente de IA (Claude, Antigravity ou Codex) | `Ctrl+K` |
+| Barra de comandos de física | `Ctrl+Alt+C` |
+| Envolver seleção em `\textbf{…}` · `\emph{…}` | `Ctrl+Alt+B` · `Ctrl+Alt+I` |
+| Comentar / descomentar linhas | `Ctrl+/` |
+| Ir para página do PDF · Voltar de um link no PDF | `Ctrl+G` · `Alt+←` |
+| Salvar em Minhas equações · Colar como tabela · Histórico do arquivo | Botão direito no código |
+| Barra lateral · Painel Problemas · Tela inicial · Configurações | `Ctrl+B` · `Ctrl+Shift+M` · `Ctrl+Shift+H` · `Ctrl+,` |
 
 ---
 
@@ -141,38 +266,15 @@ Na tela inicial, **Transcrever scan** aceita um grupo de fotos (caderno, quadro)
 
 ![Novo projeto com 12 modelos, 20 fontes científicas e pré-visualização](docs/captura-novo-projeto.png)
 
-![Tela da nuvem com GitHub, Google Drive, OneDrive e Dropbox](docs/captura-nuvem.png)
-
----
-
-## Atalhos principais
-
-| Ação | Teclas |
-|---|---|
-| Salvar e compilar | `Ctrl+S` |
-| Compilar sem salvar | `Ctrl+Enter` |
-| Busca geral (comandos, 170+ símbolos, ações, DOI/arXiv/INSPIRE/ISBN) | `Ctrl+Shift+P` |
-| Abrir arquivo do projeto | `Ctrl+P` |
-| Buscar no projeto | `Ctrl+Shift+F` |
-| Buscar no código ou no PDF (conforme o foco) | `Ctrl+F` |
-| Código em tela cheia · lado a lado · PDF em tela cheia | `Ctrl+1` · `Ctrl+2` · `Ctrl+3` |
-| Código → PDF (SyncTeX) | `Ctrl+Alt+J` |
-| Pedir ao agente de IA (Claude, Antigravity ou Codex) | `Ctrl+K` |
-| Salvar a equação em Minhas equações · Histórico do arquivo | botão direito no código |
-| Barra de comandos de física | `Ctrl+Alt+C` |
-| Envolver seleção em `\textbf{…}` · `\emph{…}` | `Ctrl+Alt+B` · `Ctrl+Alt+I` |
-| Digitar página do PDF · Voltar de link no PDF | `Ctrl+G` · `Alt+←` |
-| Barra lateral · Tela inicial · Configurações | `Ctrl+B` · `Ctrl+Shift+H` · `Ctrl+,` |
-
 ---
 
 ## Sobre
 
 Criado por **James Guimaraes Santos**. Projeto **100% criado utilizando o Claude (Anthropic) e o Gemini (Google)**.
 
-Achou um problema ou tem uma sugestão? Na tela inicial, **Feedback / Relatar bug** (no rodapé) abre uma *issue* no GitHub.
+Achou um problema ou tem uma sugestão? Na tela inicial do app, **Feedback / Relatar bug** (no rodapé) abre direto uma *issue* no GitHub.
 
-A janela é GTK 4 + WebKitGTK servida por um esquema interno `physicstex://` (nenhuma porta de rede é aberta). O núcleo em Python (`physicstex/`) cuida da compilação (`latexmk`), SyncTeX, estatísticas, referências, nuvem e agentes CLI; a interface usa CodeMirror 6, pdf.js e KaTeX empacotados localmente em `web/vendor/`.
+A janela é GTK 4 + WebKitGTK servida por um esquema interno `physicstex://` (nenhuma porta de rede é aberta). O núcleo em Python (`physicstex/`) cuida da compilação (`latexmk`), SyncTeX, estatísticas, referências, nuvem, histórico, cartões de estudo e agentes CLI; a interface usa CodeMirror 6, pdf.js e KaTeX empacotados localmente em `web/vendor/`.
 
 ## Desenvolvimento
 
