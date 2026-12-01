@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import compilacao, locais
+from . import compilacao, locais, plataforma
 
 RE_REF_GIT = re.compile(r'^(?:HEAD(?:~\d{1,3})?|[0-9a-fA-F]{4,40})$')
 
@@ -25,7 +25,7 @@ def listar_origens(projeto, raiz):
     try:
         r = subprocess.run(
             ['git', 'log', '-n', '15', '--format=%h\t%cr\t%s', '--', rel_raiz],
-            cwd=str(projeto), capture_output=True, text=True, errors='replace', timeout=10,
+            cwd=str(projeto), capture_output=True, text=True, errors='replace', timeout=10, **plataforma.run_kwargs(),
         )
         if r.returncode == 0:
             for linha in r.stdout.splitlines():
@@ -57,7 +57,7 @@ def _git_anterior(projeto, raiz, ref='HEAD'):
     try:
         r = subprocess.run(
             ['git', 'show', f'{ref}:{rel}'],
-            cwd=str(projeto), capture_output=True, text=True, errors='replace', timeout=15,
+            cwd=str(projeto), capture_output=True, text=True, errors='replace', timeout=15, **plataforma.run_kwargs(),
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
@@ -69,6 +69,8 @@ def _git_anterior(projeto, raiz, ref='HEAD'):
 def gerar_diff(projeto, raiz, antigo_caminho=None, ref_git=None, motor='auto', shell_escape=False):
     """Gera `<raiz>-diff.pdf` na pasta do projeto e devolve {pdf, origem}."""
     if not shutil.which('latexdiff'):
+        if plataforma.WINDOWS:
+            raise LookupError('O programa latexdiff não está instalado. Instale o pacote latexdiff no MiKTeX Console ou TeX Live.')
         raise LookupError(
             'O programa latexdiff não está instalado. '
             'No Arch Linux, instale texlive-binextra; no Debian/Ubuntu, instale latexdiff.'
@@ -104,7 +106,7 @@ def gerar_diff(projeto, raiz, antigo_caminho=None, ref_git=None, motor='auto', s
     try:
         r = subprocess.run(
             ['latexdiff', '--encoding=utf8', str(antigo_tex), str(raiz)],
-            cwd=str(raiz.parent), capture_output=True, text=True, errors='replace', timeout=120,
+            cwd=str(raiz.parent), capture_output=True, text=True, errors='replace', timeout=120, **plataforma.run_kwargs(),
         )
     except subprocess.TimeoutExpired:
         raise RuntimeError('O latexdiff demorou demais e foi interrompido.')
@@ -126,7 +128,7 @@ def gerar_diff(projeto, raiz, antigo_caminho=None, ref_git=None, motor='auto', s
         subprocess.run(
             cmd, cwd=str(raiz.parent), env=amb,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-            timeout=300,
+            timeout=300, **plataforma.run_kwargs(),
         )
     except subprocess.TimeoutExpired:
         raise RuntimeError('A compilação do PDF de diferenças demorou demais.')

@@ -163,6 +163,7 @@ def gravar_recortes(chave, imagens):
 def miniatura(chave):
     """PNG da primeira página (para a tela inicial)."""
     import subprocess
+    from . import plataforma
     p = pasta(chave)
     pdf = revisao.caminho_pdf(p)
     if not pdf or not shutil.which('pdftoppm'):
@@ -171,5 +172,5 @@ def miniatura(chave):
     alvo.parent.mkdir(parents=True, exist_ok=True)
     if not alvo.is_file():
         subprocess.run(['pdftoppm', '-png', '-f', '1', '-l', '1', '-scale-to', '420', '-singlefile', str(pdf), str(alvo)[:-4]],
-                       capture_output=True, timeout=30)
+                       capture_output=True, timeout=30, **plataforma.run_kwargs())
     return alvo if alvo.is_file() else None

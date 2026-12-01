@@ -281,7 +281,8 @@ def _anotacoes(itens, pagina_ref, proximo, autor):
 
 
 def _json_qpdf(*args):
-    r = subprocess.run(['qpdf', '--json=2'] + list(args), capture_output=True, text=True, timeout=120)
+    from . import plataforma
+    r = subprocess.run(['qpdf', '--json=2'] + list(args), capture_output=True, text=True, timeout=120, **plataforma.run_kwargs())
     if r.returncode not in (0, 3):           # 3 = avisos
         raise RuntimeError('qpdf: ' + (r.stderr.strip() or 'falhou'))
     return json.loads(r.stdout)
@@ -418,8 +419,9 @@ def _pagina_resumo(itens, largura, altura, nome_pdf, tmp, leitura=False):
         pdf = Path(tmp) / 'resumo.pdf'
         pdf.unlink(missing_ok=True)
         try:
+            from . import plataforma
             subprocess.run(['pdflatex', '-no-shell-escape', '-interaction=nonstopmode', '-halt-on-error', 'resumo.tex'],
-                           cwd=tmp, capture_output=True, timeout=120)
+                           cwd=tmp, capture_output=True, timeout=120, **plataforma.run_kwargs())
         except (OSError, subprocess.TimeoutExpired):
             return None
         log = (Path(tmp) / 'resumo.log').read_text(encoding='utf-8', errors='replace') if (Path(tmp) / 'resumo.log').is_file() else ''
@@ -493,7 +495,8 @@ def exportar(projeto, destino, autor='', resumo=True, leitura=False):
                 nome = Path(destino).name.replace(' — anotado', '') if leitura else Path(destino).name
                 res = _pagina_resumo(itens, float(caixa[2]) - float(caixa[0]), float(caixa[3]) - float(caixa[1]), nome, tmp, leitura)
         if res:
-            r = subprocess.run(['qpdf', str(original), '--pages', '.', str(res), '--', str(base)], capture_output=True, text=True, timeout=120)
+            from . import plataforma
+            r = subprocess.run(['qpdf', str(original), '--pages', '.', str(res), '--', str(base)], capture_output=True, text=True, timeout=120, **plataforma.run_kwargs())
             if r.returncode not in (0, 3):
                 raise RuntimeError('qpdf: ' + r.stderr.strip())
             n_resumo = len(_json_qpdf('--json-key=pages', str(base))['pages']) - len(pags)
@@ -524,7 +527,8 @@ def exportar(projeto, destino, autor='', resumo=True, leitura=False):
         arq = Path(tmp) / 'anotacoes.json'
         arq.write_text(json.dumps(upd, ensure_ascii=False), encoding='utf-8')
         saida = Path(tmp) / 'saida.pdf'
-        r = subprocess.run(['qpdf', str(base), '--update-from-json=' + str(arq), str(saida)], capture_output=True, text=True, timeout=120)
+        from . import plataforma
+        r = subprocess.run(['qpdf', str(base), '--update-from-json=' + str(arq), str(saida)], capture_output=True, text=True, timeout=120, **plataforma.run_kwargs())
         if r.returncode not in (0, 3) or not saida.is_file():
             raise RuntimeError('qpdf: ' + (r.stderr.strip() or 'falhou ao gravar as anotações'))
         shutil.copyfile(saida, destino)

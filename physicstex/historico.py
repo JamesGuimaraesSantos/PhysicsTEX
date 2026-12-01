@@ -124,7 +124,7 @@ def listar(projeto):
 
 def _versao(projeto, vid):
     arq = pasta(projeto) / 'versoes' / (str(vid) + '.json')
-    if '/' in str(vid) or not arq.is_file():
+    if '/' in str(vid) or '\\' in str(vid) or not arq.is_file():
         raise LookupError('Essa versão não existe mais no histórico.')
     return json.loads(arq.read_text(encoding='utf-8'))
 

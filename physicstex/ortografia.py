@@ -6,6 +6,7 @@ vem com o PhysicsTEX e no dicionário do usuário (~/.config/physicstex/dicionar
 """
 import json
 import os
+import queue
 import re
 import select
 import subprocess
@@ -13,6 +14,8 @@ import sys
 import threading
 import unicodedata
 from pathlib import Path
+
+from . import plataforma
 
 AUX = Path(__file__).with_name('corretor_aux.py')
 FISICA = Path(__file__).resolve().parent.parent / 'dados' / 'ortografia' / 'fisica.txt'
@@ -76,6 +79,7 @@ class Corretor:
         self._arq_usuario = Path(pasta_config) / 'dicionario.txt'
         self._lock = threading.Lock()
         self._proc = None
+        self._fila = None
         self._cache = {}            # dicionário -> {palavra: True se errada}
         self._existe = {}
         self._listas = {}           # arquivo -> (mtime, conjunto)
@@ -95,23 +99,49 @@ class Corretor:
                 except OSError:
                     pass
         self._proc = None
+        self._fila = None
+
+    @staticmethod
+    def _leitor_stdout(stdout, fila):
+        try:
+            for linha in stdout:
+                fila.put(linha)
+        except OSError:
+            pass
+        finally:
+            fila.put('')
 
     def _aux(self, pedido):
         """Manda um pedido ao processo auxiliar (com o lock na mão). None se não deu."""
         for _tentativa in range(2):
             if self._proc is None or self._proc.poll() is not None:
                 try:
-                    self._proc = subprocess.Popen([sys.executable, '-I', str(AUX)], stdin=subprocess.PIPE,
-                                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                                                  encoding='utf-8', bufsize=1)
+                    self._proc = subprocess.Popen(
+                        [sys.executable, '-I', str(AUX)], stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                        encoding='utf-8', bufsize=1, **plataforma.popen_kwargs(),
+                    )
+                    if plataforma.WINDOWS:
+                        self._fila = queue.Queue()
+                        threading.Thread(
+                            target=self._leitor_stdout, args=(self._proc.stdout, self._fila),
+                            daemon=True, name='ptex-corretor',
+                        ).start()
                 except OSError:
                     self._proc = None
+                    self._fila = None
                     return None
             try:
                 self._proc.stdin.write(json.dumps(pedido, ensure_ascii=False) + '\n')
                 self._proc.stdin.flush()
-                pronto, _, _ = select.select([self._proc.stdout], [], [], 20)
-                linha = self._proc.stdout.readline() if pronto else ''
+                if plataforma.WINDOWS:
+                    try:
+                        linha = self._fila.get(timeout=20)
+                    except queue.Empty:
+                        linha = ''
+                else:
+                    pronto, _, _ = select.select([self._proc.stdout], [], [], 20)
+                    linha = self._proc.stdout.readline() if pronto else ''
                 if linha:
                     resposta = json.loads(linha)
                     return None if 'erro' in resposta else resposta.get('r')

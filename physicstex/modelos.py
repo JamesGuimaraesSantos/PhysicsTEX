@@ -635,7 +635,8 @@ def criar(destino, modelo, titulo, autor, git=False, fonte='latin-modern'):
     (destino / '.gitignore').write_text(GITIGNORE, encoding='utf-8')
     if git:
         try:
-            subprocess.run(['git', 'init', '-q', '-b', 'main'], cwd=destino, check=True, capture_output=True, timeout=20)
+            from . import plataforma
+            subprocess.run(['git', 'init', '-q', '-b', 'main'], cwd=destino, check=True, capture_output=True, timeout=20, **plataforma.run_kwargs())
         except (OSError, subprocess.SubprocessError):
             pass
     return destino
@@ -662,8 +663,9 @@ def previa(modelo, fonte, pasta_cache, paginas=4):
     shutil.rmtree(base, ignore_errors=True)
     projeto, saida = base / 'projeto', base / 'saida'
     criar(projeto, modelo, 'Título do documento', 'Seu Nome', fonte=fonte)
+    from . import plataforma
     r = subprocess.run(['latexmk', '-pdf', '-interaction=nonstopmode', '-outdir=' + str(saida), 'main.tex'],
-                       cwd=projeto, capture_output=True, text=True, errors='replace', timeout=240)
+                       cwd=projeto, capture_output=True, text=True, errors='replace', timeout=240, **plataforma.run_kwargs())
     pdf = saida / 'main.pdf'
     if not pdf.is_file():
         erro = next((l for l in (saida / 'main.log').read_text(errors='replace').splitlines() if l.startswith('!')), '') \
@@ -671,7 +673,7 @@ def previa(modelo, fonte, pasta_cache, paginas=4):
         raise RuntimeError('Não consegui compilar a prévia: %s' % (erro or 'erro desconhecido'))
     imagens.mkdir(parents=True, exist_ok=True)
     subprocess.run(['pdftoppm', '-png', '-f', '1', '-l', str(paginas), '-scale-to', '900', str(pdf), str(imagens / 'tmp')],
-                   capture_output=True, timeout=120)
+                   capture_output=True, timeout=120, **plataforma.run_kwargs())
     geradas = sorted(imagens.glob('tmp-*.png'), key=lambda p: int(p.stem.split('-')[-1]))
     for n, p in enumerate(geradas, 1):
         os.replace(p, imagens / ('p%d.png' % n))
@@ -707,8 +709,9 @@ def amostra_fonte(fonte, pasta_cache):
     tmp = base / 'tmp'
     tmp.mkdir(parents=True, exist_ok=True)
     (tmp / 'amostra.tex').write_text(AMOSTRA_FONTE.replace('<<FONTE>>', pacotes), encoding='utf-8')
+    from . import plataforma
     subprocess.run(['pdflatex', '-no-shell-escape', '-interaction=nonstopmode', '-halt-on-error', 'amostra.tex'],
-                   cwd=tmp, capture_output=True, timeout=90)
+                   cwd=tmp, capture_output=True, timeout=90, **plataforma.run_kwargs())
     if not (tmp / 'amostra.pdf').is_file():
         log = (tmp / 'amostra.log').read_text(errors='replace') if (tmp / 'amostra.log').is_file() else ''
         erro = next((l for l in log.splitlines() if l.startswith('!')), '')
@@ -716,7 +719,7 @@ def amostra_fonte(fonte, pasta_cache):
         raise RuntimeError('Não consegui compilar a amostra: %s' % (erro or 'erro desconhecido'))
     png.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(['pdftoppm', '-png', '-r', '200', '-singlefile', str(tmp / 'amostra.pdf'), str(png.with_suffix(''))],
-                   capture_output=True, timeout=60)
+                   capture_output=True, timeout=60, **plataforma.run_kwargs())
     shutil.rmtree(tmp, ignore_errors=True)
     if not png.is_file():
         raise RuntimeError('Não consegui gerar a imagem da amostra (falta o pdftoppm, do poppler?).')

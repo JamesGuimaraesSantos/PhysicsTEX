@@ -1,3 +1,3 @@
-"""PhysicsTEX — editor de LaTeX para Linux com PDF ao lado."""
-VERSAO = '3.15'
+"""PhysicsTEX — editor de LaTeX com PDF ao lado (Linux e Windows)."""
+VERSAO = '4.0'
 APP_ID = 'io.github.jamesguimaraessantos.PhysicsTEX'

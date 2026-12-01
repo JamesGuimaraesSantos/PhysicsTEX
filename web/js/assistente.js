@@ -6,12 +6,16 @@ import { rpc, ouvir } from './ponte.js';
 import { $, el, esc, avisar, nomeDe, menu, menuDe, haQuanto } from './ui.js';
 import { icone } from './icones.js';
 
+const EH_WIN = /Windows/i.test(navigator.userAgent);
 export const ORDEM = ['claude', 'agy', 'codex'];
 // `instalar`: o instalador oficial que o botão roda num terminal (depois, o mesmo terminal pede para entrar na conta)
 export const AGENTES = {
-  claude: { nome: 'Claude', empresa: 'Anthropic', icone: 'agClaude', programa: 'Claude Code', instalar: 'curl -fsSL https://claude.ai/install.sh | bash' },
-  agy: { nome: 'Antigravity', empresa: 'Google · Gemini', icone: 'agAgy', programa: 'Antigravity (agy)', instalar: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
-  codex: { nome: 'Codex', empresa: 'OpenAI', icone: 'agCodex', programa: 'Codex', instalar: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' },
+  claude: { nome: 'Claude', empresa: 'Anthropic', icone: 'agClaude', programa: 'Claude Code',
+    instalar: EH_WIN ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash' },
+  agy: { nome: 'Antigravity', empresa: 'Google · Gemini', icone: 'agAgy', programa: 'Antigravity (agy)',
+    instalar: EH_WIN ? 'irm https://antigravity.google/cli/install.ps1 | iex' : 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
+  codex: { nome: 'Codex', empresa: 'OpenAI', icone: 'agCodex', programa: 'Codex',
+    instalar: EH_WIN ? 'npm install -g @openai/codex' : 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' },
 };
 const MODELOS_CLAUDE = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
 
@@ -19,15 +23,21 @@ const MODELOS_CLAUDE = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 
 // Um link para um arquivo do projeto ([main.tex](file:///…/main.tex), como o Antigravity e o Codex escrevem) vira o nome
 // clicável, que abre o arquivo; os outros links ficam só com o texto.
 let raizProjeto = '', semArquivos = false;
+function _normCaminho(s) {
+  return String(s || '').replace(/\\/g, '/').replace(/^\/([A-Za-z]:\/)/, '$1');
+}
 function link(_, texto, alvo) {
   if (semArquivos) return texto;
   let c = alvo.replace(/^&lt;|&gt;$/g, '').replace(/^file:\/\//, '');
   try { c = decodeURIComponent(c); } catch (e) { /* fica como veio */ }
   const linha = /[#:]L?(\d+)(?:-L?\d+)?$/.exec(c);
   if (linha) c = c.slice(0, linha.index);
+  c = _normCaminho(c);
+  const raizNorm = _normCaminho(raizProjeto).replace(/\/+$/, '');
   const relativo = c && !/^[a-z][\w+.-]*:/i.test(c) && !c.startsWith('/') && !c.startsWith('#') && !c.split('/').includes('..');      // [notas.txt](notas.txt), do Codex
-  if (relativo || (raizProjeto && c.startsWith(raizProjeto + '/'))) {
-    const rel = relativo ? c.replace(/^\.\//, '') : c.slice(raizProjeto.length + 1);
+  const dentro = raizNorm && (EH_WIN ? c.toLowerCase().startsWith(raizNorm.toLowerCase() + '/') : c.startsWith(raizNorm + '/'));
+  if (relativo || dentro) {
+    const rel = relativo ? c.replace(/^\.\//, '') : c.slice(raizNorm.length + 1);
     return `<button class="as-arquivo as-link" data-arquivo="${rel}" data-linha="${linha ? linha[1] : 1}" title="Abrir ${rel}">${texto}</button>`;
   }
   return texto;
@@ -393,15 +403,15 @@ export class Assistente {
     const trocar = outros.length ? `<p class="as-outros">Ou use ${outros.map((x) => `<button class="link" data-acao="agente" data-ag="${x}">${AGENTES[x].nome}</button>`).join(' ou ')}, que já está conectado.</p>` : '';
     const textos = {
       claude: {
-        instalar: ['O Claude Code não está instalado neste computador.', 'É o programa oficial da Anthropic que o PhysicsTEX usa por baixo, com a sua conta. O botão abre um terminal que instala (<code>curl -fsSL https://claude.ai/install.sh | bash</code>) e depois pede para entrar na conta.', 'Instalar e entrar'],
+        instalar: ['O Claude Code não está instalado neste computador.', `É o programa oficial da Anthropic que o PhysicsTEX usa por baixo, com a sua conta. O botão abre um terminal que instala (<code>${esc(AGENTES.claude.instalar)}</code>) e depois pede para entrar na conta.`, 'Instalar e entrar'],
         entrar: ['Entre na sua conta do Claude', 'O PhysicsTEX usa o Claude Code deste computador. O botão abre um terminal com <code>claude auth login</code>, que abre a página de autorização da Anthropic no navegador. Depois de autorizar, volte aqui: o painel percebe sozinho.'],
       },
       agy: {
-        instalar: ['O Antigravity não está instalado neste computador.', 'É o agente do Google (comando <code>agy</code>), que usa os modelos Gemini com a sua conta do Google. O botão abre um terminal que instala (<code>curl -fsSL https://antigravity.google/cli/install.sh | bash</code>) e depois abre o <code>agy</code>, que pede para entrar com a conta do Google no navegador.', 'Instalar e entrar'],
+        instalar: ['O Antigravity não está instalado neste computador.', `É o agente do Google (comando <code>agy</code>), que usa os modelos Gemini com a sua conta do Google. O botão abre um terminal que instala (<code>${esc(AGENTES.agy.instalar)}</code>) e depois abre o <code>agy</code>, que pede para entrar com a conta do Google no navegador.`, 'Instalar e entrar'],
         entrar: ['Entre na sua conta do Google no Antigravity', 'O botão abre um terminal com o <code>agy</code>, que pede para entrar com a conta do Google (pelo navegador). Depois de entrar, pode fechar o terminal: o painel percebe sozinho.'],
       },
       codex: {
-        instalar: ['O Codex não está instalado neste computador.', 'É o agente da OpenAI (comando <code>codex</code>), que usa a sua conta do ChatGPT ou uma chave da API. O botão abre um terminal que instala (<code>curl -fsSL https://chatgpt.com/codex/install.sh | sh</code>) e depois roda <code>codex login</code>, que abre a autorização no navegador.', 'Instalar e entrar'],
+        instalar: ['O Codex não está instalado neste computador.', `É o agente da OpenAI (comando <code>codex</code>), que usa a sua conta do ChatGPT ou uma chave da API. O botão abre um terminal que instala (<code>${esc(AGENTES.codex.instalar)}</code>) e depois roda <code>codex login</code>, que abre a autorização no navegador.`, 'Instalar e entrar'],
         entrar: ['Entre na sua conta da OpenAI no Codex', 'O botão abre um terminal com <code>codex login</code>, que abre a autorização no navegador (conta do ChatGPT). Depois de autorizar, volte aqui: o painel percebe sozinho.'],
       },
     }[id];

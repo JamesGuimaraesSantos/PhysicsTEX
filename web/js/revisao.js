@@ -567,7 +567,7 @@ No fim da sua resposta:${duvidas.length ? `
     try {
       await this._persistir();
       const r = await rpc('revisao_salvar');
-      const nome = r.c.split('/').pop();
+      const nome = r.c.split(/[/\\]/).pop();
       const msg = this.app.leitura
         ? `PDF anotado salvo: "${nome}"${r.paginas_resumo ? ', com as perguntas e as respostas no fim' : ''}. Clique para ver na pasta.`
         : `Revisão salva em "${r.c}"${r.paginas_resumo ? ', com uma página final listando as notas' : ''}. Clique para ver na pasta.`;

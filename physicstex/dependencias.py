@@ -12,6 +12,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import plataforma
+
 # id: (descrição, obrigatório, como verificar)
 ITENS = [
     ('latexmk', 'latexmk — organiza as passagens da compilação', True, ('prog', 'latexmk')),
@@ -58,7 +60,29 @@ PACOTES = {
         'portugues': ['texlive-babel-portuges', 'texlive-hyphen-portuguese'], 'xelatex': ['texlive-xetex'],
         'lualatex': ['texlive-luatex'], 'biber': ['biber'], 'pdftoppm': ['poppler-tools'], 'fontes': ['texlive-collection-fontsextra', 'texlive-binhex'], 'qpdf': ['qpdf'], 'git': ['git'], 'gh': ['gh'], 'rclone': ['rclone'], 'gs': ['ghostscript'], 'corretor': ['myspell-pt_BR', 'myspell-en_US', 'libenchant-2-2'],
     },
+    'winget': {
+        'latexmk': ['MiKTeX.MiKTeX'], 'pdflatex': ['MiKTeX.MiKTeX'], 'synctex': ['MiKTeX.MiKTeX'],
+        'biblatex': ['MiKTeX.MiKTeX'], 'portugues': ['MiKTeX.MiKTeX'], 'xelatex': ['MiKTeX.MiKTeX'],
+        'lualatex': ['MiKTeX.MiKTeX'], 'biber': ['MiKTeX.MiKTeX'], 'pdftoppm': ['MiKTeX.MiKTeX'],
+        'fontes': ['MiKTeX.MiKTeX'], 'qpdf': ['QPDF.QPDF'], 'git': ['Git.Git'], 'gh': ['GitHub.cli'],
+        'rclone': ['Rclone.Rclone'], 'gs': ['ArtifexSoftware.GhostScript'], 'corretor': [],
+    },
 }
+
+# Pacotes internos do MiKTeX no Windows (instalados via `miktex packages require` quando o MiKTeX já está presente)
+PACOTES_MIKTEX = {
+    'latexmk': ['latexmk'],
+    'biblatex': ['biblatex'],
+    'portugues': ['babel-portuges'],
+    'biber': ['biber-windows-x64'],
+    'fontes': ['newtx', 'libertinus', 'libertinust1math', 'binhex'],
+}
+
+# Códigos de saída do winget que indicam que o pacote já está instalado / sem atualização disponível
+_WINGET_JA_INSTALADO = frozenset({
+    0x8A15002B,  # 2316632107 — APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE
+    0x8A150061,  # 2316632161 — APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED
+})
 
 # atualizar o sistema inteiro (o conserto de um programa que ficou sem as bibliotecas numa atualização pela metade)
 ATUALIZAR_SISTEMA = {
@@ -105,6 +129,8 @@ def instalar_sugerido(nome):
 
 
 def gerenciador():
+    if plataforma.WINDOWS:
+        return 'winget' if shutil.which('winget') else None
     for nome, prog in (('pacman', 'pacman'), ('apt', 'apt-get'), ('dnf', 'dnf'), ('zypper', 'zypper')):
         if shutil.which(prog):
             return nome
@@ -112,11 +138,7 @@ def gerenciador():
 
 
 def distribuicao():
-    try:
-        dados = dict(l.split('=', 1) for l in Path('/etc/os-release').read_text().splitlines() if '=' in l)
-        return dados.get('PRETTY_NAME', '').strip('"') or 'Linux'
-    except OSError:
-        return 'Linux'
+    return plataforma.nome_sistema()
 
 
 def _tem(tipo, alvo):
@@ -124,33 +146,50 @@ def _tem(tipo, alvo):
     if alvo in simulados:
         return False
     if tipo == 'prog':
-        return shutil.which(alvo) is not None
+        if alvo == 'gs' and plataforma.WINDOWS:
+            return plataforma.caminho_com_extensao(plataforma.executavel_gs()) is not None
+        return plataforma.caminho_com_extensao(alvo) is not None
     if tipo == 'dic':
         return _tem_dicionarios(alvo.split(','))
     if not shutil.which('kpsewhich'):
         return False
+    kpse_timeout = 2.5 if plataforma.WINDOWS else 10
+    kpse_env = dict(os.environ, MIKTEX_ENABLE_INSTALLER='f') if plataforma.WINDOWS else None
     if tipo == 'fmt':                       # formato de um motor: 'xetex:xelatex' → xelatex.fmt do xetex
         motor, nome = alvo.split(':')
         try:
-            r = subprocess.run(['kpsewhich', '-engine=' + motor, nome + '.fmt'], capture_output=True, text=True, timeout=10)
-            return bool(r.stdout.strip())
+            r = subprocess.run(['kpsewhich', '-engine=' + motor, nome + '.fmt'], capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL, env=kpse_env, timeout=kpse_timeout, **plataforma.run_kwargs())
+            if r.stdout.strip():
+                return True
+            # No MiKTeX (Windows) o formato .fmt pode ser gerado sob demanda na primeira compilação
+            return plataforma.WINDOWS and shutil.which(nome) is not None
         except (OSError, subprocess.TimeoutExpired):
-            return False
+            return plataforma.WINDOWS and shutil.which(nome) is not None
     nomes = [n.strip() for n in alvo.split(',') if n.strip()]          # vários arquivos: todos precisam existir
     try:
-        r = subprocess.run(['kpsewhich'] + nomes, capture_output=True, text=True, timeout=10)
+        r = subprocess.run(['kpsewhich'] + nomes, capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, env=kpse_env, timeout=kpse_timeout, **plataforma.run_kwargs())
         return len([l for l in r.stdout.splitlines() if l.strip()]) == len(nomes)
     except (OSError, subprocess.TimeoutExpired):
         return False
 
 
 def _tem_dicionarios(nomes):
-    """Pergunta ao processo auxiliar do corretor (libenchant) se os dicionários existem."""
+    """Pergunta ao processo auxiliar do corretor se os dicionários existem."""
     aux = Path(__file__).with_name('corretor_aux.py')
     entrada = ''.join(json.dumps({'op': 'existe', 'd': n}) + '\n' for n in nomes)
     try:
-        r = subprocess.run([sys.executable, '-I', str(aux)], input=entrada, capture_output=True, text=True, timeout=15)
-        return all(json.loads(l).get('r') is True for l in r.stdout.splitlines()) and len(r.stdout.splitlines()) == len(nomes)
+        r = subprocess.run([sys.executable, '-I', str(aux)], input=entrada, capture_output=True, text=True,
+                           timeout=15, **plataforma.run_kwargs())
+        linhas = r.stdout.splitlines()
+        if not linhas:
+            return False
+        resultados = [json.loads(l).get('r') is True for l in linhas]
+        # No Windows, se o idioma principal (ex.: pt_BR) estiver instalado no sistema, o corretor já funciona
+        if plataforma.WINDOWS:
+            return any(resultados)
+        return all(resultados) and len(resultados) == len(nomes)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
 
@@ -158,6 +197,8 @@ def _tem_dicionarios(nomes):
 def bibliotecas_faltando(programa):
     """As bibliotecas que um programa instalado não acha (ex.: libcrypto.so.4 depois de uma atualização pela metade
     no Arch). Programas que são scripts (latexmk, em Perl) não têm: lista vazia."""
+    if plataforma.WINDOWS:
+        return []
     caminho = shutil.which(programa)
     if not caminho or not shutil.which('ldd'):
         return []
@@ -169,20 +210,26 @@ def bibliotecas_faltando(programa):
 
 
 def verificar():
+    from concurrent.futures import ThreadPoolExecutor
     pm = gerenciador()
-    itens = []
-    for ident, descricao, obrigatorio, (tipo, alvo) in ITENS:
+    simulados = os.environ.get('PHYSICSTEX_SIMULAR_FALTA', '').split(',') if os.environ.get('PHYSICSTEX_SIMULAR_FALTA') else []
+
+    def _checar(entrada):
+        ident, descricao, obrigatorio, (tipo, alvo) = entrada
         quebrado = []
-        if os.environ.get('PHYSICSTEX_SIMULAR_FALTA') and ident in os.environ['PHYSICSTEX_SIMULAR_FALTA'].split(','):
+        if ident in simulados:
             ok = False
         else:
             ok = _tem(tipo, alvo)
             if ok and tipo == 'prog':
                 quebrado = bibliotecas_faltando(alvo)
                 ok = not quebrado
-        itens.append({'id': ident, 'descricao': descricao, 'obrigatorio': obrigatorio, 'ok': ok, 'quebrado': quebrado,
-                      'pacotes': PACOTES.get(pm, {}).get(ident, []),
-                      'arquivos': [n.strip() for n in alvo.split(',')] if tipo == 'tex' else []})
+        return {'id': ident, 'descricao': descricao, 'obrigatorio': obrigatorio, 'ok': ok, 'quebrado': quebrado,
+                'pacotes': PACOTES.get(pm, {}).get(ident, []),
+                'arquivos': [n.strip() for n in alvo.split(',')] if tipo == 'tex' else []}
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        itens = list(pool.map(_checar, ITENS))
     quebrados = [i for i in itens if i['quebrado']]
     # instalado mas sem as bibliotecas: reinstalar não adianta; no Arch, é o sistema que ficou atualizado pela metade
     faltando = [i for i in itens if not i['ok'] and not i['quebrado']]
@@ -193,7 +240,8 @@ def verificar():
         'falta_obrigatorio': any(i['obrigatorio'] for i in faltando),
         'comando': comando([i['id'] for i in faltando]) if faltando else None,
         'comando_obrigatorios': comando([i['id'] for i in faltando if i['obrigatorio']]) if faltando else None,
-        'pkexec': shutil.which('pkexec') is not None,
+        'pkexec': (not plataforma.WINDOWS) and (shutil.which('pkexec') is not None),
+        'sistema': 'windows' if plataforma.WINDOWS else 'linux',
     }
 
 
@@ -239,6 +287,8 @@ def comando(ids):
     pm, lista = pacotes_para(ids)
     if not pm or not lista:
         return None
+    if pm == 'winget':
+        return ['winget', 'install', '--exact', '--accept-package-agreements', '--accept-source-agreements'] + lista
     return ['pkexec'] + COMANDOS[pm] + lista
 
 
@@ -329,12 +379,80 @@ def instalar(ids, emitir, pedido=None):
 
 
 def _instalar(ids, ev):
+    pm = gerenciador()
+    if pm == 'winget':
+        _, lista = pacotes_para(ids)
+        miktex_pkgs = []
+        for ident in ids:
+            for p in PACOTES_MIKTEX.get(ident, []):
+                if p not in miktex_pkgs:
+                    miktex_pkgs.append(p)
+        miktex_presente = bool(shutil.which('miktex') or shutil.which('pdflatex'))
+        if miktex_presente and 'MiKTeX.MiKTeX' in lista:
+            lista = [p for p in lista if p != 'MiKTeX.MiKTeX']
+        if not lista and not miktex_pkgs:
+            ev('erro', 'No Windows, instale pacotes LaTeX extras pelo MiKTeX Console ou idiomas nas Configurações do Windows.')
+            return False
+        for pkg in lista:
+            rodar = ['winget', 'install', '--id', pkg, '--exact', '--accept-package-agreements', '--accept-source-agreements']
+            if os.environ.get('PHYSICSTEX_INSTALAR_SECO'):
+                ev('iniciada', '$ ' + ' '.join(rodar) + '\n')
+                ev('rodando', '[simulação] ' + ' '.join(rodar) + '\n')
+                continue
+            ev('iniciada', '$ ' + ' '.join(rodar) + '\n')
+            try:
+                proc = subprocess.Popen(rodar, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                        text=True, encoding='utf-8', errors='replace', **plataforma.popen_kwargs())
+            except FileNotFoundError as erro:
+                ev('erro', 'Não consegui iniciar o winget: %s' % erro)
+                return False
+            with proc:
+                for linha in proc.stdout:
+                    ev('rodando', linha)
+                rc = proc.wait()
+            if (rc & 0xFFFFFFFF) in _WINGET_JA_INSTALADO:
+                ev('rodando', '%s já está instalado e atualizado.\n' % pkg)
+            elif rc != 0:
+                ev('erro', 'A instalação de %s terminou com erro (código %d).' % (pkg, rc))
+                return False
+        plataforma.atualizar_path_windows()
+        if miktex_pkgs:
+            miktex_bin = shutil.which('miktex')
+            if miktex_bin:
+                rodar = ['miktex', 'packages', 'require'] + miktex_pkgs
+                if os.environ.get('PHYSICSTEX_INSTALAR_SECO'):
+                    ev('iniciada', '$ ' + ' '.join(rodar) + '\n')
+                    ev('rodando', '[simulação] ' + ' '.join(rodar) + '\n')
+                else:
+                    ev('iniciada', '$ ' + ' '.join(rodar) + '\n')
+                    try:
+                        proc = subprocess.Popen(rodar, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                                text=True, encoding='utf-8', errors='replace', **plataforma.popen_kwargs())
+                    except FileNotFoundError as erro:
+                        ev('erro', 'Não consegui iniciar o MiKTeX: %s' % erro)
+                        return False
+                    with proc:
+                        for linha in proc.stdout:
+                            ev('rodando', linha)
+                        rc = proc.wait()
+                    if rc != 0:
+                        ev('erro', 'A instalação dos pacotes MiKTeX terminou com erro (código %d).' % rc)
+                        return False
+                plataforma.atualizar_path_windows()
+            elif not lista:
+                ev('erro', 'Instale os pacotes LaTeX extras (%s) pelo MiKTeX Console.' % ', '.join(miktex_pkgs))
+                return False
+        ev('ok', 'Instalação concluída.')
+        return True
+
     cmd = comando(ids)
     if not cmd:
-        ev('erro', 'Não reconheci o gerenciador de pacotes desta distribuição. '
-                   'Instale o TeX Live e o latexmk pelo gerenciador do sistema.')
+        if plataforma.WINDOWS:
+            ev('erro', 'Instale o MiKTeX (https://miktex.org) ou TeX Live para Windows.')
+        else:
+            ev('erro', 'Não reconheci o gerenciador de pacotes desta distribuição. '
+                       'Instale o TeX Live e o latexmk pelo gerenciador do sistema.')
         return False
-    pm = gerenciador()
     for tentativa in range(2):
         situacao = _esperar_gerenciador(pm, ev)
         if situacao == 'desistiu':

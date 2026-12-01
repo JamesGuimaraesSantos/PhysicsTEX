@@ -30,6 +30,8 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path, PurePosixPath
 
+from . import plataforma
+
 PASTA_NUVEM = 'PhysicsTEX'
 ESPERA_AUTO = int(os.environ.get('PHYSICSTEX_NUVEM_ESPERA') or 120)   # s depois do último Ctrl+S até o envio automático
 HISTORICO = 30
@@ -74,7 +76,7 @@ def _rodar(args, cwd=None, timeout=600):
     """(código, saída, erro) de um programa, sem nunca ficar esperando senha no terminal."""
     try:
         r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=_env(),
-                           stdin=subprocess.DEVNULL, errors='replace')
+                           stdin=subprocess.DEVNULL, errors='replace', **plataforma.run_kwargs())
         return r.returncode, r.stdout, r.stderr
     except subprocess.TimeoutExpired:
         return 124, '', 'Demorou demais (sem resposta em %d s).' % timeout
@@ -83,14 +85,14 @@ def _rodar(args, cwd=None, timeout=600):
 
 
 def programa(nome):
-    return shutil.which(nome)
+    return plataforma.caminho_com_extensao(nome)
 
 
 # Os quatro serviços da tela da nuvem. Os três do rclone entram pelo navegador (OAuth), sem terminal: o PhysicsTEX
 # responde às perguntas do `rclone config create --non-interactive` e roda o `rclone authorize` que ele pede.
 SERVICOS = {
     'github': {'rotulo': 'GitHub'},
-    'drive': {'rotulo': 'Google Drive', 'remoto': 'physicstex-drive', 'args': ['scope=drive.file']},
+    'drive': {'rotulo': 'Google Drive', 'remoto': 'physicstex-drive', 'args': ['scope=drive']},
     # sem Sites.Read.All (os sites SharePoint da instituição): só os arquivos. Contas de universidade e de empresa
     # costumam exigir a aprovação do administrador para essa permissão; para as de arquivos, não.
     'onedrive': {'rotulo': 'OneDrive', 'remoto': 'physicstex-onedrive', 'args': ['disable_site_permission=true']},
@@ -190,7 +192,7 @@ def git_info(pasta):
     if rc == 0 and out.split():
         frente, atras = (int(x) for x in out.split()[:2])
     ramo = _rodar(['git', 'branch', '--show-current'], pasta, 20)[1].strip()
-    return {'repo': True, 'raiz': raiz, 'mesma_pasta': os.path.realpath(raiz) == os.path.realpath(pasta), 'url': url,
+    return {'repo': True, 'raiz': raiz, 'mesma_pasta': os.path.normcase(os.path.realpath(raiz)) == os.path.normcase(os.path.realpath(pasta)), 'url': url,
             'github': 'github.com' in url, 'alterados': len(alterados), 'frente': frente, 'atras': atras, 'ramo': ramo}
 
 
@@ -535,7 +537,7 @@ def _carimbo():
 
 
 def pasta_recuperacao(pasta):
-    raiz = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share') / 'physicstex' / 'recuperacao'
+    raiz = plataforma.pasta_dados_usuario() / 'recuperacao'
     return raiz / Path(pasta).name
 
 
@@ -790,10 +792,7 @@ class Conexao:
         self._cancelou.set()
         proc = self.proc
         if proc and proc.poll() is None:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-            except OSError:
-                proc.terminate()
+            plataforma.matar_arvore(proc, espera=2)
         return True
 
     def _rodar(self, alvo, *args):
@@ -819,7 +818,7 @@ class Conexao:
 
     def _popen(self, args, env=None):
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                     errors='replace', env=env or _env(), start_new_session=True)
+                                     errors='replace', env=env or _env(), **plataforma.popen_kwargs(nova_sessao=True))
         return self.proc
 
     def _esperar(self, proc, ler_linha=None, ler='stderr'):
@@ -854,7 +853,8 @@ class Conexao:
 
     # ---- GitHub
     def _github(self, *_):
-        env = dict(_env(), BROWSER='true', GH_BROWSER='true')      # quem abre a página é o PhysicsTEX, depois do código copiado
+        noop = 'cmd /c rem' if plataforma.WINDOWS else 'true'
+        env = dict(_env(), BROWSER=noop, GH_BROWSER=noop)      # quem abre a página é o PhysicsTEX, depois do código copiado
         proc = self._popen(['gh', 'auth', 'login', '--hostname', 'github.com', '--web', '--git-protocol', 'https', '--skip-ssh-key'], env)
         visto = {}
 
@@ -1085,7 +1085,7 @@ def _ler_bytes_la(pasta, d, rel):
 
 def _rodar_bytes(args, cwd, tempo=300):
     try:
-        r = subprocess.run(args, cwd=cwd, capture_output=True, timeout=tempo, stdin=subprocess.DEVNULL)
+        r = subprocess.run(args, cwd=cwd, capture_output=True, timeout=tempo, stdin=subprocess.DEVNULL, **plataforma.run_kwargs())
         return r.returncode, r.stdout, r.stderr.decode('utf-8', 'replace')
     except (OSError, subprocess.SubprocessError) as erro:
         return -1, b'', str(erro)
@@ -1510,7 +1510,7 @@ class Nuvem:
             return False
         subprocess.Popen([sys.executable, '-m', 'physicstex.nuvem', 'enviar', str(projeto)],
                          cwd=str(Path(__file__).resolve().parent.parent), stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **plataforma.popen_kwargs(destacado=True))
         return True
 
 

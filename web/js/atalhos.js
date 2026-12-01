@@ -29,9 +29,12 @@ const DO_APP = {
   'Ctrl+Y': 'refazer', 'Ctrl+Shift+Z': 'refazer', 'Ctrl+A': 'selecionar tudo', 'Ctrl+C': 'copiar', 'Ctrl+V': 'colar', 'Ctrl+X': 'recortar',
   'Ctrl+Shift+V': 'colar sem formatação',
 };
-// os do sistema: o GNOME fica com eles antes do app (nunca chegariam aqui)
-const DO_SISTEMA = { 'Ctrl+Alt+T': 'abrir o terminal (GNOME)', 'Alt+F4': 'fechar a janela', 'Alt+F2': 'executar comando (GNOME)', 'Alt+F7': 'mover a janela',
-  'Alt+F8': 'redimensionar a janela', 'Alt+F10': 'maximizar a janela', 'Ctrl+Alt+L': 'bloquear a tela (alguns sistemas)', 'Ctrl+Alt+D': 'mostrar a área de trabalho (alguns sistemas)' };
+// os do sistema: o sistema fica com eles antes do app (nunca chegariam aqui)
+const EH_WIN = /Windows/i.test(navigator.userAgent);
+const DO_SISTEMA = EH_WIN
+  ? { 'Alt+F4': 'fechar a janela', 'Ctrl+Shift+Escape': 'gerenciador de tarefas (Windows)', 'Alt+Tab': 'trocar de janela' }
+  : { 'Ctrl+Alt+T': 'abrir o terminal (GNOME)', 'Alt+F4': 'fechar a janela', 'Alt+F2': 'executar comando (GNOME)', 'Alt+F7': 'mover a janela',
+      'Alt+F8': 'redimensionar a janela', 'Alt+F10': 'maximizar a janela', 'Ctrl+Alt+L': 'bloquear a tela (alguns sistemas)', 'Ctrl+Alt+D': 'mostrar a área de trabalho (alguns sistemas)' };
 
 let doEditor = null;
 function atalhosDoEditor() {
@@ -41,7 +44,7 @@ function atalhosDoEditor() {
   const listas = CM ? [CM.closeBracketsKeymap, CM.defaultKeymap, CM.searchKeymap, CM.historyKeymap, CM.foldKeymap, CM.lintKeymap] : [];
   for (const lista of listas) {
     for (const b of lista || []) {
-      for (const tecla of [b.key, b.linux].filter(Boolean)) {
+      for (const tecla of [b.key, EH_WIN ? b.win : b.linux].filter(Boolean)) {
         const partes = tecla.endsWith('--') ? [...tecla.slice(0, -2).split('-'), '-'] : tecla.split('-');
         const k = partes.pop();
         const mods = new Set(partes.map((m) => (m === 'Mod' || m === 'Meta' || m === 'Cmd' ? 'Ctrl' : m)));

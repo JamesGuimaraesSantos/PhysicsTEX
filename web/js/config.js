@@ -308,7 +308,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       corpo.append(chave('historico', 'Histórico automático', 'A cada compilação que dá certo, o PhysicsTEX guarda uma cópia leve dos arquivos de texto do projeto (fora da pasta dele: não vai para a nuvem nem para o git). Lupa → Histórico do projeto, ou botão direito no código → Histórico deste arquivo, para ver, comparar e restaurar.'));
       h('Como compilar');
       corpo.append(lista('motor', 'Motor padrão', 'O programa que transforma o .tex em PDF. Em "Automático", um comentário % !TEX program = xelatex no arquivo principal decide, e os pacotes fontspec/unicode-math escolhem XeLaTeX; senão, pdfLaTeX.', [['auto', 'Automático'], ['pdflatex', 'pdfLaTeX'], ['xelatex', 'XeLaTeX'], ['lualatex', 'LuaLaTeX']]));
-      corpo.append(chave('pdf_na_pasta', 'Guardar o PDF na pasta do projeto', 'O PDF pronto é copiado para junto do .tex. Os temporários (.aux, .log…) nunca vão para o projeto: ficam em ~/.cache/physicstex.'));
+      corpo.append(chave('pdf_na_pasta', 'Guardar o PDF na pasta do projeto', 'O PDF pronto é copiado para junto do .tex. Os temporários (.aux, .log…) nunca vão para o projeto: ficam na pasta de cache do PhysicsTEX.'));
       corpo.append(chave('pdf_com_erros', 'Mostrar o PDF mesmo com erros', 'Quando a compilação tem erro, o LaTeX às vezes gera um PDF incompleto. Desligado, continua aparecendo o último PDF bom.'));
       if (app.projeto && !app.projeto.somenteLeitura) {
         const se = el(`<div class="opcao"><div class="txt"><b>Permitir -shell-escape neste projeto</b><span>Necessário para minted, svg e tikz com externalize. Só ligue em projetos em que você confia, pois permite ao LaTeX executar programas externos ao compilar.</span></div><button class="chave${app.projeto.shellEscape ? ' ligada' : ''}" role="switch" aria-checked="${!!app.projeto.shellEscape}"></button></div>`);
@@ -342,8 +342,12 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       h('Lado a lado');
       corpo.append(escolha('pdf_lado', 'Lado do PDF', 'No modo lado a lado (Ctrl+2), de que lado da tela fica o PDF.', [['direita', 'Direita'], ['esquerda', 'Esquerda']]));
     } else if (s === 'interface') {
-      h('Barras');
-      corpo.append(chave('barra_sistema', 'Usar a barra de título do sistema', 'Troca a barra fina na cor do tema (arraste para mover, duplo clique para maximizar) pela barra padrão do Linux. Nela não cabem os botões de tipo, de comandos e da barra de ícones: o tipo vai para a barra de comandos e a barra de ícones fica sempre à vista.'));
+      if (!/Windows/i.test(navigator.userAgent)) {
+        h('Barras');
+        corpo.append(chave('barra_sistema', 'Usar a barra de título do sistema', 'Troca a barra fina na cor do tema (arraste para mover, duplo clique para maximizar) pela barra padrão do sistema. Nela não cabem os botões de tipo, de comandos e da barra de ícones: o tipo vai para a barra de comandos e a barra de ícones fica sempre à vista.'));
+      } else {
+        h('Arquivos');
+      }
       corpo.append(chave('mostrar_ocultos', 'Mostrar arquivos ocultos e auxiliares', 'Mostra na árvore o que normalmente fica escondido: pastas como .git e .vscode e os temporários da compilação (.aux, .log…).'));
       h('Projetos');
       corpo.append(escolha('ao_abrir', 'Ao abrir o PhysicsTEX', 'Abrir direto o último projeto em que você trabalhou ou começar pela tela inicial.', [['ultimo', 'Último projeto'], ['inicio', 'Tela inicial']]));
@@ -454,7 +458,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       if (comAtalho.length) corpo.append(el(`<div class="lista-atalhos">${comAtalho.map((c) => `<span>${esc(c.rotulo)} <i style="color:var(--texto-3)">${esc(c.nome || '')}</i></span><span><kbd>${esc(mostrarAtalho(c.atalho))}</kbd></span>`).join('')}</div>`));
       else p('Nenhum comando com atalho ainda. Na barra de comandos, botão direito num comando → <b>Definir atalho</b>.');
     } else if (s === 'sobre') {
-      corpo.append(el(`<div style="display:flex;gap:20px;align-items:center;margin:10px 0 18px">${LOGO.replace('class="logo"', 'class="logo" style="width:88px;height:88px"')}<div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">PhysicsTEX ${esc(app.versao)}</div><div style="color:var(--texto-2)">Editor de LaTeX feito para Linux.</div></div></div>`));
+      corpo.append(el(`<div style="display:flex;gap:20px;align-items:center;margin:10px 0 18px">${LOGO.replace('class="logo"', 'class="logo" style="width:88px;height:88px"')}<div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">PhysicsTEX ${esc(app.versao)}</div><div style="color:var(--texto-2)">Editor de LaTeX para Linux e Windows.</div></div></div>`));
       const tut = el(`<div class="opcao"><div class="txt"><b>Tutorial</b><span>O gato de Schrödinger abre cada tela e mostra como ela funciona, da tela inicial à nuvem. Ele volta para a tela inicial e fica lá por 10 minutos esperando o seu clique.</span></div><button class="botao">${icone('info')}Ver o tutorial de novo</button></div>`);
       $('button', tut).onclick = async () => {
         await app.mudarConfig({ tutorial_ate: Math.floor(Date.now() / 1000) + 600 });
@@ -577,12 +581,15 @@ export function listaDependencias(app, d, comBotao) {
   }
   if (faltam.length && comBotao) {
     if (d.comando) {
-      caixa.append(el(`<p>Comando que será executado (o sistema vai pedir sua senha):</p>`));
+      const avisoPerm = d.sistema === 'windows' ? 'o Windows pode pedir confirmação para instalar' : 'o sistema vai pedir sua senha';
+      caixa.append(el(`<p>Comando que será executado (${avisoPerm}):</p>`));
       caixa.append(el(`<div class="comando">${esc(d.comando.join(' '))}</div>`));
       const b = el(`<button class="botao primario" style="margin-top:12px">${icone('baixar')}Instalar o que falta<span class="dep-tam"></span></button>`);
       b.onclick = () => instalar(app, faltam.map((i) => i.id), d);
       caixa.append(b);
       mostrarTamanho($('.dep-tam', b), faltam.map((i) => i.id), ' (%)');
+    } else if (d.sistema === 'windows') {
+      caixa.append(el('<p>No Windows, instale o <b>MiKTeX</b> (miktex.org) ou <b>TeX Live</b> para LaTeX, e pacotes extras pelo <b>MiKTeX Console</b>.</p>'));
     } else {
       caixa.append(el('<p>Não reconheci o gerenciador de pacotes. Instale o TeX Live (com latexmk) pelo gerenciador da sua distribuição.</p>'));
     }
@@ -594,7 +601,8 @@ export function listaDependencias(app, d, comBotao) {
 
 export async function instalar(app, ids, d) {
   const term = el('<div class="terminal"></div>');
-  const corpo = el(`<div><p>Instalando: <b>${esc(ids.join(', '))}</b>. A janela de senha do sistema vai aparecer.</p></div>`);
+  const avisoPerm = d?.sistema === 'windows' ? 'O Windows pode pedir confirmação de Administrador.' : 'A janela de senha do sistema vai aparecer.';
+  const corpo = el(`<div><p>Instalando: <b>${esc(ids.join(', '))}</b>. ${avisoPerm}</p></div>`);
   corpo.append(term);
   const botaoFechar = { texto: 'Fechar', valor: true };
   const p = modal({ titulo: 'Instalando dependências', corpo, botoes: [botaoFechar], fecharFora: false });

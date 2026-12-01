@@ -6,7 +6,7 @@ import { rpc, instalarPacotes } from './ponte.js';
 import { gatoFrente } from './gato.js';
 import * as leitura from './leitura.js';
 
-const casa = (c) => c.replace(/^\/home\/[^/]+/, '~');
+const casa = (c) => c.replace(/^(\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/i, '~');
 
 // ---------------------------------------------------------------- projetos
 export function desenharProjetos(app) {

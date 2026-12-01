@@ -4,12 +4,13 @@ import re
 import subprocess
 from pathlib import Path
 
+from . import plataforma
 from .compilacao import pasta_de
 
 
 def _rodar(args):
     try:
-        r = subprocess.run(['synctex'] + args, capture_output=True, text=True, errors='replace', timeout=15)
+        r = subprocess.run(['synctex'] + args, capture_output=True, text=True, errors='replace', timeout=15, **plataforma.run_kwargs())
     except FileNotFoundError:
         raise LookupError('O programa synctex não está instalado.')
     except subprocess.TimeoutExpired:

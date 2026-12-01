@@ -1,5 +1,11 @@
 # Mudanças
 
+## 4.0 — 2026-11-30
+
+Suporte nativo ao Windows.
+
+- **Versão nativa para Windows (Edge WebView2).** Janela nativa em `pywebview` + Edge WebView2 (`janela_win.py`), camada de plataforma (`plataforma.py`), entrada `physicstex.pyw`, instalador/desinstalador em PowerShell (`instalar.ps1` / `desinstalar.ps1` com `winget` e MiKTeX), ícone `.ico` do gato de Schrödinger (barra de título, barra de tarefas e Menu Iniciar), instância única via IPC sem trava do WebView2, recarga de `PATH` após instalações via `winget`, e ajuste do escopo do Google Drive (`scope=drive`) para enxergar projetos colocados manualmente em `PhysicsTEX/`.
+
 ## 3.15 — em teste
 
 Revisão mais direta, dúvidas respondidas pelo agente e instalação dos agentes sem tropeços.

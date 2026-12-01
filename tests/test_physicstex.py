@@ -635,7 +635,7 @@ class TesteConexao(unittest.TestCase):
         ev, _ = self._conectar('drive')                               # o aviso do ID compartilhado é respondido sozinho
         self.assertEqual(ev[-1]['passo'], 'ok', ev)
         c = self._remotos()['physicstex-drive']
-        self.assertEqual((c['scope'], bool(c.get('token')), c.get('client_id')), ('drive.file', True, None))
+        self.assertEqual((c['scope'], bool(c.get('token')), c.get('client_id')), ('drive', True, None))
         ev, _ = self._conectar('drive', client_id='123456789-abc.apps.googleusercontent.com', client_secret='segredo-123')
         self.assertEqual(ev[-1]['passo'], 'ok', ev)
         self.assertEqual(self._remotos()['physicstex-drive']['client_id'], '123456789-abc.apps.googleusercontent.com')
@@ -1621,6 +1621,44 @@ class TesteInstalacao(unittest.TestCase):
         self.d._rodando = lambda nomes: ['packagekitd'] if 'packagekitd' in nomes else []
         self.assertEqual(self.d._ocupado('pacman'), (['packagekitd'], False))
         os.environ.pop('PHYSICSTEX_INSTALAR_SECO')
+
+    def test_winget_ja_instalado_e_pacotes_miktex(self):
+        self.d.gerenciador = lambda: 'winget'
+        chamados = []
+
+        class _ProcFalso:
+            def __init__(self, rc, saida=''):
+                self._rc = rc
+                self.stdout = saida.splitlines(keepends=True)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def wait(self):
+                return self._rc
+
+        def popen_falso(cmd, **kw):
+            chamados.append((cmd, kw.get('encoding')))
+            if 'QPDF.QPDF' in cmd:
+                return _ProcFalso(2316632107, 'Nenhuma atualização disponível.\n')
+            return _ProcFalso(0, 'ok\n')
+
+        with mock.patch.object(self.d.shutil, 'which', side_effect=lambda p: 'C:\\MiKTeX\\miktex.exe' if p == 'miktex' else None), \
+             mock.patch.object(self.d.subprocess, 'Popen', side_effect=popen_falso), \
+             mock.patch.object(self.d.plataforma, 'atualizar_path_windows'):
+            ev = []
+            ok = self._rodar(['portugues', 'fontes', 'qpdf'], ev)
+        self.assertTrue(ok)
+        self.assertEqual(ev[-1]['estado'], 'ok')
+        # Não tentou reinstalar o MiKTeX via winget (já estava presente), tolerou código 2316632107 no QPDF e chamou miktex
+        cmds = [c for c, _ in chamados]
+        self.assertFalse(any('MiKTeX.MiKTeX' in c for c in cmds))
+        self.assertTrue(any('QPDF.QPDF' in c for c in cmds))
+        self.assertTrue(any(c[:3] == ['miktex', 'packages', 'require'] and 'babel-portuges' in c and 'newtx' in c for c in cmds))
+        self.assertTrue(all(enc == 'utf-8' for _, enc in chamados))
 
 
 class TestVersao310(unittest.TestCase):

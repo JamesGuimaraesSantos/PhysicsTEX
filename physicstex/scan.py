@@ -38,7 +38,8 @@ def contar_paginas_pdf(pdf_path):
         if f.read(5) != b'%PDF-':
             raise ValueError('O arquivo "%s" não é um PDF válido.' % pdf_path.name)
     if shutil.which('pdfinfo'):
-        r = subprocess.run(['pdfinfo', str(pdf_path)], capture_output=True, text=True, errors='replace', timeout=15)
+        from . import plataforma
+        r = subprocess.run(['pdfinfo', str(pdf_path)], capture_output=True, text=True, errors='replace', timeout=15, **plataforma.run_kwargs())
         if r.returncode == 0:
             m = re.search(r'^Pages:\s*(\d+)', r.stdout, re.M)
             if m:
@@ -141,9 +142,10 @@ def _renderizar_pdf(pdf_path, pasta_dest, inicio_idx, limite):
     if pags > limite:
         raise ValueError('O total de páginas do scan passou do limite de %d páginas.' % MAX_PAGINAS)
     pref = pasta_dest / ('_pdf_%d' % inicio_idx)
+    from . import plataforma
     r = subprocess.run(
         ['pdftoppm', '-png', '-r', '150', '-f', '1', '-l', str(limite), str(pdf_path), str(pref)],
-        capture_output=True, text=True, errors='replace', timeout=180,
+        capture_output=True, text=True, errors='replace', timeout=180, **plataforma.run_kwargs(),
     )
     if r.returncode != 0:
         raise RuntimeError('Não consegui ler as páginas do PDF "%s": %s' % (Path(pdf_path).name, (r.stderr or '').strip()[:200]))

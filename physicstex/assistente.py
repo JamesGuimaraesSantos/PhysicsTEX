@@ -26,6 +26,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import plataforma
+
 # arquivos de texto fotografados antes de cada pedido (para mostrar o que mudou mesmo num arquivo que não estava aberto)
 TEXTOS = {'.tex', '.bib', '.sty', '.cls', '.bst', '.ltx', '.tikz', '.txt', '.md', '.py', '.csv', '.dat', '.json',
           '.yaml', '.yml', '.cfg', '.lua'}
@@ -102,19 +104,35 @@ INSTRUCOES_LEITURA = (
 
 def _procurar(nome, extras=()):
     """Onde está o programa. Quem abre o PhysicsTEX pelo menu nem sempre tem ~/.local/bin no PATH."""
-    achado = shutil.which(nome)
+    achado = plataforma.caminho_com_extensao(nome)
     if achado:
         return achado
     casa = Path.home()
-    for c in (casa / '.local/bin' / nome, casa / '.npm-global/bin' / nome, casa / '.bun/bin' / nome,
-              Path('/usr/local/bin') / nome, Path('/usr/bin') / nome, *[casa / e for e in extras]):
-        if c.is_file() and os.access(c, os.X_OK):
+    candidatos = [casa / '.local/bin' / nome, casa / '.npm-global/bin' / nome, casa / '.bun/bin' / nome]
+    if plataforma.WINDOWS:
+        local = Path(os.environ.get('LOCALAPPDATA') or casa / 'AppData' / 'Local')
+        roaming = Path(os.environ.get('APPDATA') or casa / 'AppData' / 'Roaming')
+        for ext in ('.exe', '.cmd', '.bat'):
+            candidatos += [
+                local / nome / 'bin' / (nome + ext),
+                local / 'Programs' / nome / (nome + ext),
+                roaming / 'npm' / (nome + ext),
+                casa / '.local' / 'bin' / (nome + ext),
+                casa / '.claude' / 'local' / (nome + ext),
+            ]
+        candidatos += [casa / e for e in extras]
+    else:
+        candidatos += [Path('/usr/local/bin') / nome, Path('/usr/bin') / nome, *[casa / e for e in extras]]
+    for c in candidatos:
+        if c.is_file() and (plataforma.WINDOWS or os.access(c, os.X_OK)):
             return str(c)
     return None
 
 
 def _terminal(comando):
     """Abre o comando num terminal (para o login e a instalação, que conversam com a pessoa)."""
+    if plataforma.WINDOWS:
+        return plataforma.abrir_terminal_windows(comando)
     # 3.15: deu certo → avisa e fecha sozinho (a pessoa volta ao PhysicsTEX, que percebe e continua); deu errado → fica
     # aberto para ela ler o erro
     script = ('if { %s; }; then echo; echo "Pronto! Pode voltar ao PhysicsTEX (esta janela fecha sozinha)."; sleep 3; '
@@ -147,7 +165,8 @@ def _rel(caminho, projeto):
 
 def _rodar(args, timeout=20):
     try:
-        r = subprocess.run(args, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        r = subprocess.run(args, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL,
+                           **plataforma.run_kwargs())
         return r.returncode, (r.stdout or '') + (r.stderr or '')
     except (OSError, subprocess.SubprocessError) as erro:
         return -1, str(erro)
@@ -156,8 +175,9 @@ def _rodar(args, timeout=20):
 def _passo(acao, alvo, projeto):
     """O passo que aparece no painel: o caminho dentro do projeto, ou só o nome de um caminho de fora."""
     alvo = str(alvo or '')
-    rel = _rel(alvo, projeto) if alvo and ('/' in alvo or '.' in alvo) and len(alvo) < 400 else None
-    return {'acao': acao, 'alvo': rel or (Path(alvo).name if alvo.startswith('/') else alvo)}
+    rel = _rel(alvo, projeto) if alvo and ('/' in alvo or '\\' in alvo or '.' in alvo) and len(alvo) < 400 else None
+    eh_abs = alvo.startswith('/') or (plataforma.WINDOWS and Path(alvo).is_absolute())
+    return {'acao': acao, 'alvo': rel or (Path(alvo).name if eh_abs else alvo)}
 
 
 # --------------------------------------------------------------------------------------------- adaptadores
@@ -183,6 +203,8 @@ class Agente:
         return _terminal(self.comando_entrar(exe))
 
     def comando_entrar(self, exe):
+        if plataforma.WINDOWS:
+            return "& '%s'" % exe.replace("'", "''")
         return shlex.quote(exe)
 
     def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco=''):
@@ -207,7 +229,8 @@ class Claude(Agente):
     id, nome, empresa, programa_nome = 'claude', 'Claude', 'Anthropic', 'claude'
     extras = ('.claude/local/claude',)
     pagina = 'https://claude.com/product/claude-code'
-    instalar_cmd = 'curl -fsSL https://claude.ai/install.sh | bash && ~/.local/bin/claude auth login'
+    instalar_cmd = ('irm https://claude.ai/install.ps1 | iex; claude auth login'
+                    if plataforma.WINDOWS else 'curl -fsSL https://claude.ai/install.sh | bash && ~/.local/bin/claude auth login')
     FERRAMENTAS = ['Read', 'Edit', 'Write', 'Glob', 'Grep']
     LEITURA = ['Read', 'Glob', 'Grep']
     INTERNET = ['WebSearch', 'WebFetch']
@@ -230,6 +253,8 @@ class Claude(Agente):
         return [['haiku', 'Haiku'], ['sonnet', 'Sonnet'], ['opus', 'Opus'], ['fable', 'Fable']]
 
     def comando_entrar(self, exe):
+        if plataforma.WINDOWS:
+            return "& '%s' auth login" % exe.replace("'", "''")
         return shlex.quote(exe) + ' auth login'
 
     def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco=''):
@@ -309,7 +334,8 @@ class Antigravity(Agente):
     id, nome, empresa, programa_nome = 'agy', 'Antigravity', 'Google', 'agy'
     pagina = 'https://antigravity.google/'
     # instalador oficial (põe o agy em ~/.local/bin); depois o agy abre e pede para entrar com a conta do Google
-    instalar_cmd = 'curl -fsSL https://antigravity.google/cli/install.sh | bash && ~/.local/bin/agy'
+    instalar_cmd = ('irm https://antigravity.google/cli/install.ps1 | iex; agy'
+                    if plataforma.WINDOWS else 'curl -fsSL https://antigravity.google/cli/install.sh | bash && ~/.local/bin/agy')
     _cache_modelos = (0, [])
 
     def estado(self):
@@ -429,7 +455,8 @@ class Codex(Agente):
     pagina = 'https://developers.openai.com/codex/cli'
     # instalador oficial (põe o codex em ~/.local/bin), sem as perguntas dele (a variável vale para o sh, não para o
     # curl); depois, o login pelo navegador
-    instalar_cmd = 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh && ~/.local/bin/codex login'
+    instalar_cmd = ('npm install -g @openai/codex; codex login'
+                    if plataforma.WINDOWS else 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh && ~/.local/bin/codex login')
 
     def estado(self):
         exe = self.programa()
@@ -454,6 +481,8 @@ class Codex(Agente):
                 if isinstance(m, dict) and m.get('slug') and m.get('visibility', 'list') == 'list']
 
     def comando_entrar(self, exe):
+        if plataforma.WINDOWS:
+            return "& '%s' login" % exe.replace("'", "''")
         return shlex.quote(exe) + ' login'
 
     def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco=''):
@@ -649,7 +678,8 @@ def verificar_uso_claude(pasta):
     try:
         r = subprocess.run([exe, '-p', 'Responda apenas: ok', '--model', 'haiku', '--output-format', 'stream-json', '--verbose',
                             '--max-turns', '1', '--tools', '', '--no-session-persistence', '--strict-mcp-config'],
-                           cwd=pasta, capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL)
+                           cwd=pasta, capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL,
+                           **plataforma.run_kwargs())
     except (OSError, subprocess.SubprocessError) as erro:
         raise RuntimeError('Não consegui perguntar ao Claude: %s' % erro)
     for linha in r.stdout.splitlines():
@@ -735,7 +765,7 @@ class Assistente:
             self.agente_atual = ag.id
             self.proc = subprocess.Popen(args, cwd=str(projeto), stdin=subprocess.PIPE if entrada is not None else subprocess.DEVNULL,
                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8',
-                                         errors='replace', start_new_session=True, bufsize=1)
+                                         errors='replace', bufsize=1, **plataforma.popen_kwargs(nova_sessao=True))
             proc = self.proc
         if entrada is not None:
             try:
@@ -752,10 +782,7 @@ class Assistente:
         if proc is None or proc.poll() is not None:
             return False
         self._parado = True
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except OSError:
-            proc.terminate()
+        plataforma.matar_arvore(proc, espera=2)
         return True
 
     def _varrer(self, projeto, editados):

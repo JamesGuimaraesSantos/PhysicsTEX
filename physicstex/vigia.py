@@ -8,9 +8,12 @@ import ctypes
 import ctypes.util
 import os
 import select
+import sys
 import threading
 import time
 from pathlib import Path
+
+_WIN = sys.platform == 'win32'
 
 IN_CLOSE_WRITE = 0x00000008
 IN_ATTRIB = 0x00000004
@@ -31,6 +34,8 @@ LIMITE_WATCHES = 512
 
 
 def _carregar_libc():
+    if _WIN:
+        return None
     try:
         nome = ctypes.util.find_library('c') or 'libc.so.6'
         libc = ctypes.CDLL(nome, use_errno=True)
@@ -55,9 +60,13 @@ class Vigia:
         self._lock = threading.Lock()
         self._pasta = None
         self._rearmar = False
-        self._wake_r, self._wake_w = os.pipe()
-        os.set_blocking(self._wake_r, False)
-        os.set_blocking(self._wake_w, False)
+        self._acordar_ev = threading.Event()
+        if not _WIN and self._libc is not None:
+            self._wake_r, self._wake_w = os.pipe()
+            os.set_blocking(self._wake_r, False)
+            os.set_blocking(self._wake_w, False)
+        else:
+            self._wake_r = self._wake_w = -1
         threading.Thread(target=self._loop, daemon=True, name='ptex-vigia').start()
 
     def definir(self, pasta):
@@ -67,10 +76,12 @@ class Vigia:
         self._acordar()
 
     def _acordar(self):
-        try:
-            os.write(self._wake_w, b'1')
-        except OSError:
-            pass
+        self._acordar_ev.set()
+        if self._wake_w >= 0:
+            try:
+                os.write(self._wake_w, b'1')
+            except OSError:
+                pass
 
     def _drenar(self, fd):
         while True:
@@ -133,10 +144,18 @@ class Vigia:
                     else:
                         usando_polling = fd < 0
                 espera = 2.0 if (usando_polling and pasta) else (30.0 if pasta else None)
+                if self._wake_r < 0:
+                    if self._acordar_ev.wait(espera):
+                        self._acordar_ev.clear()
+                        continue
+                    if pasta:
+                        self._ao_mudar()
+                    continue
                 fds = [self._wake_r] + ([fd] if fd >= 0 and not usando_polling and pasta else [])
                 prontos, _, _ = select.select(fds, [], [], espera)
                 if self._wake_r in prontos:
                     self._drenar(self._wake_r)
+                    self._acordar_ev.clear()
                     continue
                 evento_disco = fd >= 0 and fd in prontos
                 if evento_disco:

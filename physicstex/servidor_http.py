@@ -14,6 +14,12 @@ class _Tratador(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def handle(self):
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
     def _atender(self, metodo):
         token = self.server.token
         if token and f'ptex_token={token}' not in (self.headers.get('Cookie') or '') and f't={token}' not in self.path:
@@ -43,7 +49,7 @@ class _Tratador(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             self.wfile.write(resposta['dados'])
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
             pass
 
     def do_GET(self):

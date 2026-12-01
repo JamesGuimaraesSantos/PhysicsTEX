@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import locais, registro
+from . import locais, plataforma, registro
 
 MOTORES = {'pdflatex': '-pdf', 'xelatex': '-xelatex', 'lualatex': '-lualatex'}
 RE_MAGICO = re.compile(r'^\s*%\s*!\s*TEX\s+(?:TS-)?program\s*=\s*(\w+)', re.I | re.M)
@@ -76,6 +76,7 @@ class Compilador:
         self._lock = threading.Lock()
         self._proc = None
         self._geracao = 0
+        self._cancelado = False
         self.versoes = {}       # raiz -> contador do PDF do visor
         self.ao_sucesso = None  # (projeto, raiz relativa): chamado depois de cada compilação que deu certo (histórico)
         self.rodando = None
@@ -83,25 +84,18 @@ class Compilador:
     def parar(self):
         with self._lock:
             self._geracao += 1
+            self._cancelado = True
             proc = self._proc
         self._matar(proc)
 
     @staticmethod
     def _matar(proc):
-        if not proc or proc.poll() is not None:
-            return
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-            proc.wait(timeout=3)
-        except (ProcessLookupError, subprocess.TimeoutExpired, PermissionError):
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
+        plataforma.matar_arvore(proc, espera=3)
 
     def compilar(self, raiz, projeto, opcoes):
         with self._lock:
             self._geracao += 1
+            self._cancelado = False
             geracao = self._geracao
             anterior = self._proc
         threading.Thread(target=self._rodar, args=(Path(raiz), Path(projeto), dict(opcoes), geracao, anterior),
@@ -109,7 +103,7 @@ class Compilador:
 
     def _rodar(self, raiz, projeto, opcoes, geracao, anterior):
         self._matar(anterior)
-        rel = os.path.relpath(raiz, projeto)
+        rel = os.path.relpath(raiz, projeto).replace(os.sep, '/')
         pasta = pasta_de(raiz)
         motor = motor_de(raiz, opcoes.get('motor', 'auto'))
         alvo_tex = ('./' + raiz.name) if raiz.name.startswith('-') else raiz.name
@@ -127,7 +121,7 @@ class Compilador:
         try:
             proc = subprocess.Popen(cmd, cwd=str(raiz.parent), env=amb, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                    text=True, errors='replace', start_new_session=True)
+                                    text=True, errors='replace', **plataforma.popen_kwargs(nova_sessao=True))
         except FileNotFoundError:
             self.rodando = None
             self.emitir('compilacao', {'estado': 'erro', 'raiz': rel, 'duracao': 0, 'falta': 'latexmk', 'problemas': [{
@@ -139,7 +133,11 @@ class Compilador:
                 self._matar(proc)
                 return
             self._proc = proc
-        relogio = threading.Timer(LIMITE_SEGUNDOS, lambda: self._matar(proc))
+        expirou = threading.Event()
+        def _timeout():
+            expirou.set()
+            self._matar(proc)
+        relogio = threading.Timer(LIMITE_SEGUNDOS, _timeout)
         relogio.daemon = True
         relogio.start()
         etapa_anterior = None
@@ -157,13 +155,17 @@ class Compilador:
         relogio.cancel()
         with self._lock:
             atual = geracao == self._geracao
+            cancelado = self._cancelado or expirou.is_set()
             if self._proc is proc:
                 self._proc = None
         if not atual:
+            if cancelado:
+                self.rodando = None
+                self.emitir('compilacao', {'estado': 'cancelada', 'raiz': rel, 'duracao': round(time.monotonic() - inicio, 2)})
             return                          # outra compilação já começou; esta não informa nada
         self.rodando = None
         duracao = round(time.monotonic() - inicio, 2)
-        if rc < 0:
+        if rc < 0 or cancelado:
             self.emitir('compilacao', {'estado': 'cancelada', 'raiz': rel, 'duracao': duracao})
             return
         problemas = self._problemas(raiz, projeto, pasta, opcoes, saida, rc)
@@ -203,7 +205,15 @@ class Compilador:
     def _copiar(de, para):
         tmp = Path(str(para) + '.ptex-tmp')
         shutil.copyfile(de, tmp)
-        os.replace(tmp, para)
+        for tentativa in range(5):
+            try:
+                os.replace(tmp, para)
+                return
+            except PermissionError:
+                if tentativa == 4:
+                    tmp.unlink(missing_ok=True)
+                    raise
+                time.sleep(0.15)
 
     def _problemas(self, raiz, projeto, pasta, opcoes, saida, rc):
         log = pasta / (raiz.stem + '.log')

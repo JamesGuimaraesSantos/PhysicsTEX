@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estudo, estatisticas, estrutura, historico, leitura, locais, modelos, nuvem, ortografia, pacote, referencias, revisao, scan, sincronia, vigia
+from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estudo, estatisticas, estrutura, historico, leitura, locais, modelos, nuvem, ortografia, pacote, plataforma, referencias, revisao, scan, sincronia, vigia
 from .eventos import Eventos
 
 PADRAO = {
@@ -39,10 +39,10 @@ PADRAO = {
     'pdf_escuro': False,
     'pdf_lado': 'direita',
     'barra_auto': False,
-    'barra_sistema': False,
+    'barra_sistema': plataforma.WINDOWS,
     'mostrar_ocultos': False,
     'cor_destaque': '',               # '' = a do tema
-    'escala_interface': 1.25,
+    'escala_interface': 1.0 if plataforma.WINDOWS else 1.25,
     'tamanho_arvore': 18,             # 'auto' (acompanha a largura do painel) ou px
     'animacoes': True,
     'linha_atual': True,
@@ -233,7 +233,7 @@ class Nucleo:
         if not cfg.get('autor'):
             try:
                 cfg['autor'] = subprocess.run(['git', 'config', '--global', 'user.name'], capture_output=True,
-                                              text=True, timeout=5).stdout.strip()
+                                              text=True, timeout=5, **plataforma.run_kwargs()).stdout.strip()
             except (OSError, subprocess.SubprocessError):
                 pass
         return cfg
@@ -289,7 +289,7 @@ class Nucleo:
                 if (candidato / 'main.tex').is_file() or (candidato / '.git').exists():
                     pasta = candidato
                     break
-            return {'projeto': str(pasta), 'arquivo': os.path.relpath(p, pasta)}
+            return {'projeto': str(pasta), 'arquivo': os.path.relpath(p, pasta).replace(os.sep, '/')}
         return None
 
     def _principal(self, projeto=None):
@@ -322,16 +322,11 @@ class Nucleo:
     def rpc_info_sistema(self):
         """Informações básicas do ambiente para relatos de bug (sem dados pessoais nem caminhos)."""
         import platform
-        distro = platform.system()
-        try:
-            for linha in Path('/etc/os-release').read_text(encoding='utf-8', errors='replace').splitlines():
-                if linha.startswith('PRETTY_NAME='):
-                    distro = linha.split('=', 1)[1].strip().strip('"')
-                    break
-        except OSError:
-            pass
-        sessao = ' / '.join(x for x in (os.environ.get('XDG_CURRENT_DESKTOP'), os.environ.get('XDG_SESSION_TYPE')) if x)
-        return {'versao': VERSAO, 'distro': distro, 'python': platform.python_version(), 'sessao': sessao}
+        return {
+            'versao': VERSAO, 'distro': plataforma.nome_sistema(),
+            'python': platform.python_version(), 'sessao': plataforma.sessao_sistema(),
+            'sistema': 'windows' if plataforma.WINDOWS else 'linux',
+        }
 
     # ------------------------------------------------------------------ comandos personalizados
     def rpc_comandos(self):
@@ -577,7 +572,7 @@ class Nucleo:
 
     def rpc_criar_projeto(self, pasta, nome, modelo='notas', titulo='', autor='', git=False, fonte='latin-modern', tipo=None):
         nome = (nome or '').strip()
-        if not nome or '/' in nome or nome in ('.', '..'):
+        if plataforma.nome_pasta_invalido(nome):
             raise ValueError('Dê um nome válido à pasta do projeto.')
         destino = Path(pasta).expanduser().resolve() / nome
         modelos.criar(destino, modelo, titulo or nome, autor, git, fonte=fonte)
@@ -613,7 +608,7 @@ class Nucleo:
     def rpc_criar_de_scan(self, pasta, nome, entradas, modelo='auto', estilo='fiel', projeto_ref=None, instrucoes='', fonte='latin-modern', tipo=None, autor=''):
         """Cria um projeto novo a partir de um scan (imagens ou PDF) e prepara o prompt para o agente (3.12)."""
         nome = (nome or '').strip()
-        if not nome or '/' in nome or nome in ('.', '..'):
+        if plataforma.nome_pasta_invalido(nome):
             raise ValueError('Dê um nome válido à pasta do projeto.')
         if not entradas:
             raise ValueError('Adicione pelo menos uma imagem ou um PDF escaneado.')
@@ -754,7 +749,7 @@ class Nucleo:
         if p.is_dir():
             raise IsADirectoryError('É uma pasta.')
         ext = p.suffix.lower()
-        if ext in IMAGENS or (ext in ('.eps', '.ps') and shutil.which('gs')):
+        if ext in IMAGENS or (ext in ('.eps', '.ps') and shutil.which(plataforma.executavel_gs())):
             self.mtimes[c] = p.stat().st_mtime_ns
             return {'tipo': 'imagem', 'mtime': p.stat().st_mtime_ns}
         if ext == '.pdf':
@@ -1110,15 +1105,7 @@ class Nucleo:
         if definitivo:
             shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
         else:
-            try:
-                from gi.repository import Gio
-                Gio.File.new_for_path(str(p)).trash(None)
-            except ImportError:
-                r = subprocess.run(['gio', 'trash', str(p)], capture_output=True, text=True)
-                if r.returncode != 0:
-                    raise LookupError('SEM_LIXEIRA: ' + r.stderr.strip())
-            except Exception as erro:
-                raise LookupError('SEM_LIXEIRA: %s' % getattr(erro, 'message', erro))
+            plataforma.mover_para_lixeira(p)
         self._assinatura = None
         return {'arvore': self.rpc_arvore()}
 
@@ -1192,9 +1179,9 @@ class Nucleo:
             for velho in destino.parent.glob(locais.chave(p) + '-*.png'):
                 velho.unlink(missing_ok=True)
             tmp = destino.with_suffix('.tmp.png')
-            r = subprocess.run(['gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dEPSCrop', '-sDEVICE=png16m', '-r200',
+            r = subprocess.run([plataforma.executavel_gs(), '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dEPSCrop', '-sDEVICE=png16m', '-r200',
                                 '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-dFirstPage=1', '-dLastPage=1',
-                                '-o', str(tmp), str(p)], capture_output=True, timeout=60)
+                                '-o', str(tmp), str(p)], capture_output=True, timeout=60, **plataforma.run_kwargs())
             if r.returncode != 0 or not tmp.is_file():
                 raise ValueError('Não consegui desenhar este EPS.')
             tmp.replace(destino)
@@ -1850,13 +1837,17 @@ class Nucleo:
             nomes = set()
             try:
                 raizes = subprocess.run(['kpsewhich', '-var-value=TEXMFDIST'], capture_output=True, text=True,
-                                        timeout=10).stdout.strip().split(':')
+                                        timeout=10, **plataforma.run_kwargs()).stdout.strip().split(os.pathsep)
                 for raiz in raizes:
-                    lsr = Path(raiz.strip('!')) / 'ls-R'
+                    raiz_p = Path(raiz.strip('!'))
+                    lsr = raiz_p / 'ls-R'
                     if lsr.is_file():
                         for linha in lsr.read_text(errors='replace').splitlines():
                             if linha.endswith('.sty'):
                                 nomes.add(linha[:-4])
+                    elif plataforma.WINDOWS and (raiz_p / 'tex' / 'latex').is_dir():
+                        for sty in (raiz_p / 'tex' / 'latex').rglob('*.sty'):
+                            nomes.add(sty.stem)
             except (OSError, subprocess.SubprocessError):
                 pass
             self._pacotes = sorted(nomes)
@@ -1912,8 +1903,7 @@ class Nucleo:
 
     def rpc_abrir_externo(self, c):
         p = self._p(c, existir=True)
-        subprocess.Popen(['xdg-open', str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         start_new_session=True)
+        plataforma.abrir_externo(p)
         return True
 
     def rpc_abrir_url(self, url):
@@ -1924,25 +1914,18 @@ class Nucleo:
         if os.environ.get('PHYSICSTEX_SEM_NAVEGADOR'):      # testes: não abre o navegador de verdade
             self.emitir('url_aberta', url)
             return True
-        subprocess.Popen(['xdg-open', url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        plataforma.abrir_url(url)
         return True
 
     def rpc_mostrar_na_pasta(self, c=''):
         p = self._p(c, existir=True) if self.projeto else Path(c)
-        uri = p.as_uri()
-        r = subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.FileManager1',
-                            '--object-path', '/org/freedesktop/FileManager1',
-                            '--method', 'org.freedesktop.FileManager1.ShowItems', "['%s']" % uri, ''],
-                           capture_output=True, timeout=10) if shutil.which('gdbus') else None
-        if not r or r.returncode != 0:
-            subprocess.Popen(['xdg-open', str(p if p.is_dir() else p.parent)], stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
+        plataforma.mostrar_na_pasta(p)
         return True
 
     def rpc_abrir_link(self, url):
         if not re.match(r'^(https?|mailto):', url or ''):
             raise ValueError('Link não permitido.')
-        subprocess.Popen(['xdg-open', url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        plataforma.abrir_url(url)
         return True
 
     def rpc_diagnostico(self, texto):
@@ -1978,5 +1961,5 @@ class Nucleo:
             for velho in pasta.glob(locais.chave(p) + '-*.png'):
                 velho.unlink(missing_ok=True)
             subprocess.run(['pdftoppm', '-png', '-f', '1', '-l', '1', '-scale-to', '420', '-singlefile', str(pdf),
-                            str(alvo)[:-4]], capture_output=True, timeout=30)
+                            str(alvo)[:-4]], capture_output=True, timeout=30, **plataforma.run_kwargs())
         return alvo if alvo.is_file() else None

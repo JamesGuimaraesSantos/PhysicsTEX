@@ -2,13 +2,13 @@
 
 <img src="dados/icone.svg" width="96" align="right" alt="Ícone do PhysicsTEX: o gato de Schrödinger, vivo, sentado e olhando para cima">
 
-**Editor de LaTeX (`.tex`) nativo para Linux, pensado para escrever, estudar e revisar — com recursos de produtividade raros de encontrar em outros editores e integração direta com agentes de IA de terminal (Claude Code, Antigravity e Codex).**
+**Editor de LaTeX (`.tex`) nativo para Linux e Windows, pensado para escrever, estudar e revisar — com recursos de produtividade raros de encontrar em outros editores e integração direta com agentes de IA de terminal (Claude Code, Antigravity e Codex).**
 
 Feito para **estudantes e pesquisadores de qualquer área**, e especialmente lapidado para **exatas** (física, matemática, engenharia): notas de aula, listas, relatórios, TCC, dissertações, artigos — e também para ler e estudar livros e artigos em PDF todos os dias.
 
 ![Editor no tema escuro com a barra de comandos de Mecânica Quântica aberta](docs/captura-escura.png)
 
-> **Navegação rápida:** [Instalação](#como-instalar-no-linux) · [Primeiros passos](#primeiros-passos-como-usar-no-dia-a-dia) · [Funcionalidades raras](#o-que-você-dificilmente-encontra-em-outros-editores) · [Produtividade](#produtividade-para-escrever-sem-atrito) · [Atalhos](#atalhos-principais) · [Telas](#telas)
+> **Navegação rápida:** [Instalação (Linux)](#como-instalar-no-linux) · [Instalação (Windows)](#como-instalar-no-windows) · [Primeiros passos](#primeiros-passos-como-usar-no-dia-a-dia) · [Funcionalidades raras](#o-que-você-dificilmente-encontra-em-outros-editores) · [Produtividade](#produtividade-para-escrever-sem-atrito) · [Atalhos](#atalhos-principais) · [Telas](#telas)
 
 ---
 
@@ -72,6 +72,64 @@ Na primeira vez, o **gato de Schrödinger** guia um tutorial interativo (~4 minu
 
 **Atualizar:** dentro da pasta do PhysicsTEX, rode `git pull && ./instalar.sh`.  
 **Desinstalar:** rode `./desinstalar.sh` (para apagar também configurações e cache, remova `~/.config/physicstex` e `~/.cache/physicstex`).
+
+---
+
+## Como instalar no Windows
+
+No **Windows 10/11**, o PhysicsTEX usa janela nativa **Microsoft Edge WebView2** (via `pywebview`) e suporta **MiKTeX** ou **TeX Live** para compilação LaTeX, além do corretor ortográfico nativo do Windows.
+
+### 1. Baixe o repositório
+
+```powershell
+git clone https://github.com/JamesGuimaraesSantos/PhysicsTEX.git
+cd PhysicsTEX
+```
+
+*(Sem `git`: clique em **Code → Download ZIP** no GitHub, extraia e abra o PowerShell dentro da pasta.)*
+
+### 2. Rode o instalador
+
+Abra o **PowerShell** dentro da pasta do PhysicsTEX e rode:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\instalar.ps1
+```
+
+O instalador verifica e instala automaticamente o que faltar (sempre perguntando antes):
+- **Python 3.12** (via `winget`, se ainda não estiver instalado) e **`pywebview`** (via `pip`, para a janela nativa em Edge WebView2);
+- **LaTeX** (`MiKTeX` ou `TeX Live`): se `pdflatex`/`latexmk` não estiverem no `PATH`, oferece instalar o **MiKTeX** via `winget`.
+
+Ao terminar, ele cria o atalho **PhysicsTEX** no **Menu Iniciar** e adiciona o comando `physicstex` ao seu terminal. *(Mantenha a pasta onde está, pois o atalho aponta para ela.)*
+
+### 3. Abra o app
+
+Procure **PhysicsTEX** no **Menu Iniciar**, dê clique duplo em `physicstex.pyw`, ou rode em uma nova janela do PowerShell/Prompt:
+
+```powershell
+physicstex                    # abre na tela inicial
+physicstex C:\meu-projeto     # abre direto um projeto
+physicstex artigo.pdf         # abre direto no Modo Leitura
+```
+
+<details>
+<summary>Pacotes usados no Windows (gerenciados pelo instalador ou via winget)</summary>
+
+| Recurso | Pacotes / Componentes |
+|---|---|
+| Janela nativa | Python 3.10+, `pywebview`, Microsoft Edge WebView2 (já incluso no Windows 10/11) |
+| Compilação LaTeX | **MiKTeX** (`winget install MiKTeX.MiKTeX`) ou **TeX Live** com `latexmk`, `synctex` e `biblatex` |
+| Capas, prévias e PDF anotado (opcional) | `pdftoppm` (já incluso no MiKTeX), `qpdf` (`winget install QPDF.QPDF`) |
+| Comparar versões (opcional) | `latexdiff` (MiKTeX / TeX Live) |
+| Corretor ortográfico | API nativa de ortografia do Windows (usa os idiomas instalados em *Configurações → Hora e idioma*) |
+| Nuvem (opcional) | `git` (`Git.Git`), `gh` (`GitHub.cli`), `rclone` (`Rclone.Rclone`) |
+| Figuras EPS (opcional) | Ghostscript (`ArtifexSoftware.GhostScript`) |
+| Agentes de IA CLI (opcionais) | `claude` (Claude Code), `agy` (Antigravity) e/ou `codex` (Codex) — o próprio app abre o PowerShell para instalar e logar |
+
+</details>
+
+**Atualizar no Windows:** dentro da pasta do PhysicsTEX, rode `git pull` e depois `powershell -ExecutionPolicy Bypass -File .\instalar.ps1`.  
+**Desinstalar no Windows:** rode `powershell -ExecutionPolicy Bypass -File .\desinstalar.ps1` (para apagar também configurações e cache, remova `%APPDATA%\physicstex` e `%LOCALAPPDATA%\physicstex`).
 
 ---
 
