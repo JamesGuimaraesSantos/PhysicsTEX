@@ -13,7 +13,27 @@ export class Abas {
     this.ativa = null;
     this.el = $('#abas .lista-abas');
     this.el.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { this.el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+    this.el.addEventListener('scroll', () => this._setas(), { passive: true });
+    $('#bt-abas-ant')?.addEventListener('click', () => this._rolar(-1));
+    $('#bt-abas-prox')?.addEventListener('click', () => this._rolar(1));
+    const ro = new ResizeObserver(() => requestAnimationFrame(() => this._setas()));
+    ro.observe(this.el);
+    if ($('#abas')) ro.observe($('#abas'));
     this._arrastar();
+  }
+
+  _rolar(dir) {
+    this.el.scrollBy({ left: dir * Math.max(120, this.el.clientWidth * 0.75), behavior: 'smooth' });
+  }
+
+  _setas() {
+    const ant = $('#bt-abas-ant'), prox = $('#bt-abas-prox');
+    if (!ant || !prox) return;
+    const sobra = this.el.scrollWidth - this.el.clientWidth > 2;
+    ant.classList.toggle('oculto', !sobra);
+    prox.classList.toggle('oculto', !sobra);
+    ant.disabled = this.el.scrollLeft <= 1;
+    prox.disabled = this.el.scrollLeft >= this.el.scrollWidth - this.el.clientWidth - 1;
   }
 
   tem(c) { return this.lista.some((a) => a.c === c); }
@@ -143,6 +163,7 @@ export class Abas {
     const ativa = this.el.querySelector('.aba.ativa');
     if (ativa) ativa.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     this.app.aoMudarAbas();
+    requestAnimationFrame(() => this._setas());
   }
 
   _arrastar() {

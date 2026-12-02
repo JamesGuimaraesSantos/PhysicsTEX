@@ -350,8 +350,11 @@ export class Assistente {
       this.carregar();
       this.atualizarContexto();
       requestAnimationFrame(() => { this.entrada.focus(); this._fundo(); });
-    } else if (lendo) this.app.visor.focar();
-    else this.app.editor.focar();
+    } else {
+      if (lendo) this.app.visor.focar();
+      else this.app.editor.focar();
+      this.app.revisao?.aoFecharAssistente();
+    }
   }
 
   // estado do agente (instalado? logado?) e a conversa guardada deste projeto
@@ -668,6 +671,7 @@ export class Assistente {
       const mudados = arquivos.filter((c) => this.app.editor.decidirTudoClaude(c, aceitar));
       if (!aceitar && mudados.length) await this.app.salvar({ apenas: mudados, recuar: false });
       barra.remove();
+      this.app.revisao?.aoDecidirAgente(aceitar);
       avisar(aceitar ? 'Mudanças aceitas.' : 'Mudanças recusadas: os arquivos voltaram ao que eram.', 'ok', { tempo: 3000 });
     };
     $('.as-aceitar', barra).onclick = () => decidir(true);

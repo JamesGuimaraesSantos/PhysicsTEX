@@ -122,7 +122,7 @@ export async function esquecer(app, l) {
 
 // ------------------------------------------------------------------ marcas: ordem, rótulo, ir até uma
 function ordenadas(rev) {
-  return [...rev.itens].sort((a, b) => a.pagina - b.pagina || rev._caixaMarca(b)[3] - rev._caixaMarca(a)[3] || rev._caixaMarca(a)[0] - rev._caixaMarca(b)[0]);
+  return rev.itens.filter((it) => it.tipo !== 'traducao').sort((a, b) => a.pagina - b.pagina || rev._caixaMarca(b)[3] - rev._caixaMarca(a)[3] || rev._caixaMarca(a)[0] - rev._caixaMarca(b)[0]);
 }
 
 // cada marca ganha um rótulo fixo (M1, M2…), na ordem de leitura; o número não muda depois (a conversa cita "a M3")
@@ -149,7 +149,7 @@ export async function irParaMarca(app, rotulo, { abrirResposta = true } = {}) {
 // ------------------------------------------------------------------ "Perguntar ao …"
 export async function perguntar(app, { so = null } = {}) {
   const rev = app.revisao, ag = app.assistente;
-  if (!rev.itens.length) {
+  if (!rev.itens.some((it) => it.tipo !== 'traducao')) {
     avisar('Marque primeiro o que quer perguntar: marca-texto pede "explique este trecho"; uma nota leva a sua pergunta.', 'aviso', { tempo: 6500 });
     return;
   }
@@ -173,11 +173,12 @@ export async function perguntar(app, { so = null } = {}) {
     const escrita = it.tipo === 'nota' || it.tipo === 'texto' ? it.texto : '';
     const respondida = !!it.resposta;
     const marcada = so ? so.includes(it.id) : !respondida;
-    const cartao = el(`<div class="rc-cartao${respondida ? ' rc-feita' : ''}">
+    const corStyle = it.cor ? ` style="--marca-cor:${esc(it.cor)}"` : '';
+    const cartao = el(`<div class="rc-cartao${respondida ? ' rc-feita' : ''}"${corStyle}>
       <label class="rc-marcar"><input type="checkbox"${marcada ? ' checked' : ''}></label>
       <div class="rc-recorte"></div>
       <div class="rc-info">
-        <div class="rc-cab"><b>${it.rotulo}</b> · ${NOMES[it.tipo]} · p. ${it.pagina + 1}${respondida ? ` · <span class="rc-ok">respondida pelo ${esc(AGENTES[it.agente]?.nome || 'agente')} ✓</span>` : ''}</div>
+        <div class="rc-cab"><b>${it.cor ? '<span class="rc-cor-ponto" style="display:inline-block;vertical-align:-1px;margin-right:5px"></span>' : ''}${it.rotulo}</b> · ${NOMES[it.tipo]} · p. ${it.pagina + 1}${respondida ? ` · <span class="rc-ok">respondida pelo ${esc(AGENTES[it.agente]?.nome || 'agente')} ✓</span>` : ''}</div>
         ${escrita ? `<div class="rc-pedido">“${esc(escrita)}”</div>` : ''}
         ${it.tipo === 'marca' && it.texto ? `<div class="rc-trecho">Trecho: ${esc(it.texto.slice(0, 220))}</div>` : ''}
         <input class="entrada rc-instrucao" placeholder="${escrita ? 'Algo a mais? (opcional)' : 'Sua pergunta (vazio: explique este trecho)'}" value="${esc(it.instrucao || '')}">

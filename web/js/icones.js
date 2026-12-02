@@ -81,9 +81,12 @@ const ui = {
   // serviços da nuvem (desenhos genéricos, sem logotipo): disco (Google Drive), caixa aberta (Dropbox)
   svDrive: '<path d="M4 14 7.2 5.5h9.6L20 14"/><rect x="3.5" y="14" width="17" height="5.5" rx="1.6"/><path d="M16.5 16.75h.01M13.5 16.75h.01"/>',
   svCaixa: '<path d="M4 9.2 12 12.6l8-3.4M4 9.2v8.3l8 3.5 8-3.5V9.2M4 9.2 8.4 6l3.6 1.9L15.6 6 20 9.2M12 12.6V21"/>',
-  // modo leitura: livro aberto (Ler um PDF) e balão com ponto de interrogação (Perguntar ao agente)
+  // modo leitura: livro aberto (Ler um PDF), balão de pergunta, ferramenta '?' direta, tradução e dicionário
   lerPdf: '<path d="M12 6.5C10 5 7.5 4.5 3.5 4.5v13c4 0 6.5.5 8.5 2 2-1.5 4.5-2 8.5-2v-13c-4 0-6.5.5-8.5 2z"/><path d="M12 6.5v13"/>',
   pergunta: '<path d="M4.5 5.5A1.5 1.5 0 0 1 6 4h12a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 18 16h-7l-4.5 4v-4H6a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M10 8.3a2.1 2.1 0 1 1 2.7 2c-.5.2-.7.6-.7 1.1v.3M12 13.8v.1"/>',
+  interrogacao: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.7 2.5c-.7.3-1.1.8-1.1 1.5v.5"/><circle cx="12" cy="16.8" r=".7" fill="currentColor" stroke="none"/>',
+  traducao: '<path d="M4 6h9M8.5 4v2M5.5 6c.7 3.2 2.5 5.8 5.5 7.5M11 6c-.8 2.8-2.6 5.2-5.5 7"/><path d="m13 19 3.5-9 3.5 9M14.3 16h4.4"/>',
+  dicionario: '<path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v17.5H7.5A2.5 2.5 0 0 0 5 22z"/><path d="M5 19.5A2.5 2.5 0 0 1 7.5 17H19"/><path d="M9 7.5h6M9 11h4.5"/>',
 };
 
 export function icone(nome, classe = '') {

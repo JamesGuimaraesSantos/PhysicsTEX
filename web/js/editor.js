@@ -87,13 +87,22 @@ const campoPiscar = StateField.define({
 // Ctrl+Z) apaga tudo.
 const definirClaude = StateEffect.define();
 const linhaClaude = Decoration.line({ class: 'cm-linha-claude' });
+const linhaClaudeTudo = Decoration.line({ class: 'cm-linha-claude cm-linha-claude-tudo' });
+const marcaClaudeAdd = Decoration.mark({ class: 'cm-claude-add' });
 
-// Um trecho mudado pelo Claude: faixa com "Aceitar" e "Recusar" e, embaixo, as linhas antigas em vermelho.
-// Os botões chamam o editor (decidirClaude); o resto do bloco não recebe cliques (ignoreEvent).
+// Um trecho mudado pelo Claude: faixa com "Aceitar" e "Recusar" e, embaixo, as linhas antigas (destacando em
+// vermelho exatamente os trechos removidos/alterados). Os botões chamam o editor (decidirClaude); o resto não recebe cliques.
 let editorDoModulo = null;
 class TrechoClaude extends CM.WidgetType {
-  constructor(id, linhas, novas) { super(); this.id = id; this.linhas = linhas; this.novas = novas; }
-  eq(o) { return o.id === this.id && o.novas === this.novas && o.linhas.length === this.linhas.length && o.linhas.every((l, i) => l === this.linhas[i]); }
+  constructor(id, linhas, novas, delPorLinha = null) {
+    super();
+    this.id = id; this.linhas = linhas; this.novas = novas; this.delPorLinha = delPorLinha;
+  }
+  eq(o) {
+    return o.id === this.id && o.novas === this.novas && o.linhas.length === this.linhas.length
+      && o.linhas.every((l, i) => l === this.linhas[i])
+      && JSON.stringify(o.delPorLinha) === JSON.stringify(this.delPorLinha);
+  }
   toDOM() {
     const caixa = document.createElement('div');
     caixa.className = 'cm-claude-trecho';
@@ -108,15 +117,32 @@ class TrechoClaude extends CM.WidgetType {
     caixa.append(faixa);
     if (this.linhas.length) {
       const div = document.createElement('div');
-      div.className = 'cm-claude-antigo';
+      const tudo = !this.novas || !this.delPorLinha;
+      div.className = 'cm-claude-antigo' + (tudo ? ' cm-claude-tudo' : '');
       div.title = 'Versão antiga (antes do agente de IA). Some quando você digitar; "Recusar" ou Ctrl+Z volta para ela.';
-      for (const l of this.linhas) {
+      this.linhas.forEach((l, idx) => {
         const linha = document.createElement('div');
         const recuo = /^[ \t]*/.exec(l)[0].length;
         if (recuo) { linha.style.textIndent = `-${recuo}ch`; linha.style.paddingLeft = `calc(${recuo}ch + 4px)`; }
-        linha.textContent = l || '\u200b';
+        const faixas = !tudo ? this.delPorLinha[idx] : null;
+        if (!l) {
+          linha.textContent = '\u200b';
+        } else if (!faixas?.length) {
+          linha.textContent = l;
+        } else {
+          let pos = 0;
+          for (const [a, b] of faixas) {
+            if (a > pos) linha.append(document.createTextNode(l.slice(pos, a)));
+            const sp = document.createElement('span');
+            sp.className = 'cm-claude-del';
+            sp.textContent = l.slice(a, b);
+            linha.append(sp);
+            pos = b;
+          }
+          if (pos < l.length) linha.append(document.createTextNode(l.slice(pos)));
+        }
         div.append(linha);
-      }
+      });
       caixa.append(div);
     }
     return caixa;
@@ -136,7 +162,63 @@ const campoClaude = StateField.define({
   provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
 });
 
-// verde nas linhas novas e um TrechoClaude (com o vermelho) acima de cada trecho
+// Diferença por trechos (palavras, espaços, quebras e símbolos) dentro de um bloco alterado.
+// Devolve { del: [[ini, fim], ...], add: [[ini, fim], ...] } em índices de caractere (ou null se grande demais).
+function diffTrechos(antigo, novo) {
+  const tokenizar = (s) => {
+    const out = [];
+    const re = /[\p{L}\p{N}_]+|[ \t]+|\n|./gu;
+    let m;
+    while ((m = re.exec(s))) out.push({ t: m[0], i: m.index, f: m.index + m[0].length });
+    return out;
+  };
+  const a = tokenizar(antigo), b = tokenizar(novo);
+  let ini = 0;
+  while (ini < a.length && ini < b.length && a[ini].t === b[ini].t) ini++;
+  let fa = a.length, fb = b.length;
+  while (fa > ini && fb > ini && a[fa - 1].t === b[fb - 1].t) { fa--; fb--; }
+  const A = a.slice(ini, fa), B = b.slice(ini, fb), n = A.length, m = B.length;
+  if (!n && !m) return { del: [], add: [] };
+  if (n * m > 250000) return null;
+  const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = A[i].t === B[j].t ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const del = [], add = [];
+  const juntar = (lista, tok) => {
+    if (tok.t === '\n') return;
+    const ult = lista[lista.length - 1];
+    if (ult && ult[1] === tok.i) ult[1] = tok.f;
+    else lista.push([tok.i, tok.f]);
+  };
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i].t === B[j].t) { i++; j++; continue; }
+    if (j < m && (i >= n || dp[i][j + 1] >= dp[i + 1][j])) juntar(add, B[j++]);
+    else juntar(del, A[i++]);
+  }
+  return { del, add };
+}
+
+function faixasPorLinha(linhas, faixas) {
+  const porLinha = linhas.map(() => []);
+  let off = 0, idx = 0;
+  for (let k = 0; k < linhas.length; k++) {
+    const fim = off + linhas[k].length;
+    while (idx < faixas.length && faixas[idx][1] <= off) idx++;
+    for (let j = idx; j < faixas.length && faixas[j][0] < fim; j++) {
+      const a = Math.max(faixas[j][0], off) - off;
+      const b = Math.min(faixas[j][1], fim) - off;
+      if (b > a) porLinha[k].push([a, b]);
+    }
+    off = fim + 1;
+  }
+  return porLinha;
+}
+
+// destaque nas linhas novas e um TrechoClaude acima de cada trecho; quando há antes e depois, pinta em vermelho/verde só o que mudou
 function marcasClaude(doc, base, novo) {
   const marcas = [], trechos = [];
   let id = 0;
@@ -144,8 +226,27 @@ function marcasClaude(doc, base, novo) {
     const n0 = t.ini + 1;                                         // linha (a partir de 1) no texto novo
     trechos.push({ id: ++id, ini: n0, novas: t.novas, antigas: t.antigas });
     const pos = n0 <= doc.lines ? doc.line(n0).from : doc.length;
-    marcas.push(Decoration.widget({ widget: new TrechoClaude(id, t.antigas.slice(0, 300), t.novas), block: true, side: n0 <= doc.lines ? -1 : 1 }).range(pos));
-    for (let k = 0; k < Math.min(t.novas, 400); k++) if (n0 + k <= doc.lines) marcas.push(linhaClaude.range(doc.line(n0 + k).from));
+    const antigasVis = t.antigas.slice(0, 300);
+    const nVis = Math.min(t.novas, 400);
+    let delPorLinha = null, addFaixas = null;
+    if (antigasVis.length && nVis && t.antigas.length <= 300 && t.novas <= 400 && n0 + nVis - 1 <= doc.lines) {
+      const novasVis = [];
+      for (let k = 0; k < nVis; k++) novasVis.push(doc.line(n0 + k).text);
+      const intra = diffTrechos(antigasVis.join('\n'), novasVis.join('\n'));
+      if (intra) {
+        delPorLinha = faixasPorLinha(antigasVis, intra.del);
+        addFaixas = intra.add;
+      }
+    }
+    marcas.push(Decoration.widget({ widget: new TrechoClaude(id, antigasVis, t.novas, delPorLinha), block: true, side: n0 <= doc.lines ? -1 : 1 }).range(pos));
+    const decoLinha = addFaixas ? linhaClaude : linhaClaudeTudo;
+    for (let k = 0; k < nVis; k++) if (n0 + k <= doc.lines) marcas.push(decoLinha.range(doc.line(n0 + k).from));
+    if (addFaixas && n0 <= doc.lines) {
+      const basePos = doc.line(n0).from;
+      for (const [a, b] of addFaixas) {
+        if (b > a && basePos + b <= doc.length) marcas.push(marcaClaudeAdd.range(basePos + a, basePos + b));
+      }
+    }
   }
   return { deco: Decoration.set(marcas, true), trechos };
 }
@@ -203,13 +304,29 @@ export class Editor {
       v.dispatch(v.state.replaceSelection(unidade), { scrollIntoView: true, userEvent: 'input' });
       return true;
     };
+    // Duplo toque rápido em qualquer seta (≤ 400 ms) fecha o menu de sugestões e move o cursor normalmente;
+    // toques pausados em ↑/↓ continuam navegando pelas sugestões.
+    let ultimaSeta = null;
+    const setaCompletar = (tecla, mover) => (v) => {
+      if (!CM.completionStatus(v.state)) { ultimaSeta = null; return false; }
+      const agora = performance.now();
+      if (ultimaSeta && ultimaSeta.tecla === tecla && ultimaSeta.doc === v.state.doc && agora - ultimaSeta.em <= 400) {
+        ultimaSeta = null;
+        CM.closeCompletion(v);
+        return false;
+      }
+      ultimaSeta = { tecla, doc: v.state.doc, em: agora };
+      return mover ? mover(v) : false;
+    };
     return Prec.highest(keymap.of([
       { key: 'Tab', run: (v) => CM.acceptCompletion(v) || CM.nextSnippetField(v) || indentar(v) },
       { key: 'Shift-Tab', run: (v) => CM.prevSnippetField(v) || CM.indentLess(v) },
       { key: 'Ctrl-Space', run: CM.startCompletion },
       { key: 'Escape', run: (v) => CM.closeCompletion(v) || CM.clearSnippet(v) },
-      { key: 'ArrowDown', run: CM.moveCompletionSelection(true) },
-      { key: 'ArrowUp', run: CM.moveCompletionSelection(false) },
+      { key: 'ArrowDown', run: setaCompletar('ArrowDown', CM.moveCompletionSelection(true)) },
+      { key: 'ArrowUp', run: setaCompletar('ArrowUp', CM.moveCompletionSelection(false)) },
+      { key: 'ArrowLeft', run: setaCompletar('ArrowLeft', null) },
+      { key: 'ArrowRight', run: setaCompletar('ArrowRight', null) },
       { key: 'PageDown', run: CM.moveCompletionSelection(true, 'page') },
       { key: 'PageUp', run: CM.moveCompletionSelection(false, 'page') },
       { key: 'Mod-/', run: CM.toggleComment },
@@ -418,6 +535,15 @@ export class Editor {
     aplicar({ effects: definirClaude.of(trechos.length ? { base, deco, trechos } : VAZIO_CLAUDE) });
     if (!aceitar) this.app.salvar({ apenas: [c], recuar: false });
     if (atual) this.view.focus();
+    this.app.revisao?.aoDecidirAgente(aceitar);
+  }
+
+  temClaudePendente() {
+    for (const [c, d] of this.docs) {
+      const est = c === this.atual ? this.view.state : d?.estado;
+      if (est?.field(campoClaude, false)?.trechos?.length) return true;
+    }
+    return false;
   }
 
   // todos os trechos de um arquivo de uma vez

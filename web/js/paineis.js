@@ -142,6 +142,23 @@ export function desenharInicio(app) {
       ${app.cartoes?.total ? `<button class="ini-cartoes${app.cartoes.hoje ? ' tem' : ''}" title="Cartões de estudo: as dúvidas respondidas no modo leitura, para revisar e fixar">${icone('estrela')}${app.cartoes.hoje ? `Revisar cartões <i>${app.cartoes.hoje}</i>` : 'Cartões em dia'}</button>` : ''}
       <input class="ini-busca" placeholder="Buscar…" spellcheck="false"></div>
     <div class="grade-projetos"></div>
+    <div class="ini-secao"><h3>Dicionário Pessoal (Inglês)</h3><span class="linha"></span></div>
+    <div class="ini-dicionario">
+      <div class="ini-dic-ic">${icone('dicionario')}</div>
+      <div class="ini-dic-info">
+        <div class="ini-dic-titulo">
+          <strong>Dicionário Pessoal · PDF</strong>
+          <span class="ini-dic-cont">${(app.dicionario?.total || 0) === 1 ? '1 trecho traduzido' : `${app.dicionario?.total || 0} trechos traduzidos`}</span>
+        </div>
+        <p class="ini-dic-sub">${app.dicionario?.total
+          ? `Último: “${esc(app.dicionario.ultimas?.[0]?.trecho || '')}” → ${esc(app.dicionario.ultimas?.[0]?.traducao || '')}`
+          : 'Use a ferramenta Traduzir no modo de leitura de PDF: cada trecho gera tradução, explicação, gramática e dicas neste PDF.'}</p>
+      </div>
+      <div class="ini-dic-acoes">
+        <button class="botao" data-a="dic-ver" title="Ver, buscar ou gerenciar as entradas do dicionário">${icone('busca')}Ver entradas</button>
+        <button class="botao primario" data-a="dic-pdf" title="Abrir o arquivo PDF do Dicionário Pessoal">${icone('externo')}Abrir PDF</button>
+      </div>
+    </div>
     <div class="ini-secao"><h3>Atalhos</h3><span class="linha"></span></div>
     <div class="ini-atalhos">
       <span><kbd>Ctrl</kbd><kbd>S</kbd> salvar e compilar</span><span><kbd>Ctrl</kbd><kbd>P</kbd> abrir arquivo</span>
@@ -219,6 +236,8 @@ export function desenharInicio(app) {
   const bCartoes = $('.ini-cartoes', ini);
   if (bCartoes) bCartoes.onclick = () => app.revisarCartoes();
   $('[data-a=scan]', ini).onclick = () => app.transcreverScan();
+  $('[data-a=dic-pdf]', ini).onclick = () => app.abrirDicionarioPdf();
+  $('[data-a=dic-ver]', ini).onclick = () => app.abrirDicionario();
   $('[data-a=feedback]', ini).onclick = () => abrirFeedback(app);
   if (!ini._arraste) { ini._arraste = true; leitura.aceitarArraste(app, ini); }      // arrastar um PDF para a tela inicial abre
   const contL = $('.continuar-leitura', ini);
@@ -231,6 +250,66 @@ export function desenharInicio(app) {
     cont.onclick = () => app.abrirProjeto(destaque.caminho);
     cont.oncontextmenu = (e) => menuProjeto(app, destaque, e);
   }
+}
+
+export async function abrirDicionario(app) {
+  let dados;
+  try { dados = await rpc('dicionario_listar'); } catch (e) { avisar(e.message, 'erro'); return; }
+  let entradas = dados.entradas || [];
+  const corpo = el(`<div class="dic-modal">
+    <div class="dic-topo">
+      <input class="entrada dic-busca" placeholder="Buscar trecho, tradução ou gramática…" spellcheck="false">
+      <button class="botao" id="bt-dic-pasta" title="Mostrar o arquivo PDF do dicionário na pasta">${icone('pastaAbrir')}Pasta</button>
+      <button class="botao primario" id="bt-dic-abrir-pdf" title="Abrir o PDF do Dicionário Pessoal">${icone('externo')}Abrir PDF</button>
+    </div>
+    <div class="dic-lista"></div>
+  </div>`);
+  const lista = $('.dic-lista', corpo);
+  const busca = $('.dic-busca', corpo);
+
+  const desenhar = (q = '') => {
+    const f = q.trim().toLowerCase();
+    const vis = entradas.filter((e) => !f || [e.trecho, e.traducao, e.explicacao, e.gramatica, e.dicas, e.livro].some((s) => (s || '').toLowerCase().includes(f)));
+    lista.innerHTML = '';
+    if (!vis.length) {
+      lista.append(el(`<div class="dic-vazio">${entradas.length ? 'Nenhuma entrada encontrada para essa busca.' : 'Nenhum trecho traduzido ainda. Abra um PDF no modo Leitura e use a ferramenta <b>Traduzir</b>.'}</div>`));
+      return;
+    }
+    for (const e of vis) {
+      const dataStr = e.criado_em ? new Date(e.criado_em * 1000).toLocaleDateString('pt-BR') : '';
+      const meta = [e.livro, e.livro ? `p. ${(e.pagina || 0) + 1}` : '', dataStr].filter(Boolean).join(' · ');
+      const card = el(`<div class="dic-item">
+        <div class="dic-item-cab"><span class="dic-meta">${esc(meta)}</span><span class="esp"></span>
+          <button class="bt-mini dic-del" title="Remover do dicionário (atualiza o PDF)">${icone('lixeira')}</button></div>
+        <div class="dic-en">“${esc(e.trecho)}”</div>
+        <div class="dic-pt"><b>Tradução:</b> ${esc(e.traducao)}</div>
+        ${e.explicacao ? `<div class="dic-bloco"><b>Vocabulário e explicação:</b> ${esc(e.explicacao)}</div>` : ''}
+        ${e.gramatica ? `<div class="dic-bloco"><b>Gramática:</b> ${esc(e.gramatica)}</div>` : ''}
+        ${e.dicas ? `<div class="dic-bloco dic-dica"><b>Dica de leitura:</b> ${esc(e.dicas)}</div>` : ''}
+      </div>`);
+      $('.dic-del', card).onclick = async () => {
+        try {
+          const r = await rpc('dicionario_excluir', { id: e.id });
+          entradas = entradas.filter((x) => x.id !== e.id);
+          if (r.resumo) app.dicionario = r.resumo;
+          if (app.inicioVisivel) desenharInicio(app);
+          desenhar(busca.value);
+          avisar('Entrada removida e PDF do dicionário atualizado.', 'ok', 2800);
+        } catch (err) { avisar(err.message, 'erro'); }
+      };
+      lista.append(card);
+    }
+  };
+  desenhar();
+  busca.addEventListener('input', () => desenhar(busca.value));
+  $('#bt-dic-abrir-pdf', corpo).onclick = () => app.abrirDicionarioPdf();
+  $('#bt-dic-pasta', corpo).onclick = () => rpc('dicionario_mostrar_pasta').catch((e) => avisar(e.message, 'erro'));
+  await modal({
+    titulo: `Dicionário Pessoal de Inglês (${entradas.length})`,
+    corpo,
+    classe: 'largo',
+    botoes: [{ texto: 'Fechar', valor: true, classe: 'primario' }],
+  });
 }
 
 async function abrirFeedback(app) {

@@ -10,15 +10,26 @@ import { AGENTES, ORDEM, seletorAgente, markdown, linkMarcas } from './assistent
 import * as leitura from './leitura.js';
 
 const CORES = {
-  caneta: [['#e5484d', 'Vermelho'], ['#2f6feb', 'Azul'], ['#2da44e', 'Verde'], ['#1f2328', 'Preto']],
-  marca: [['#ffd43b', 'Amarelo'], ['#8ce99a', 'Verde'], ['#faa2c1', 'Rosa'], ['#74c0fc', 'Azul']],
-  texto: [['#e5484d', 'Vermelho'], ['#2f6feb', 'Azul'], ['#2da44e', 'Verde'], ['#1f2328', 'Preto']],
+  caneta: [
+    ['#e5484d', 'Vermelho'], ['#2f6feb', 'Azul'], ['#2da44e', 'Verde'], ['#1f2328', 'Preto'],
+    ['#e8590c', 'Laranja'], ['#9c36b5', 'Roxo'], ['#0c8599', 'Ciano'], ['#d6336c', 'Rosa'],
+  ],
+  marca: [
+    ['#ffd43b', 'Amarelo'], ['#8ce99a', 'Verde'], ['#faa2c1', 'Rosa'], ['#74c0fc', 'Azul'],
+    ['#ffa94d', 'Laranja'], ['#d0bfff', 'Lilás'], ['#66d9e8', 'Ciano'], ['#ff8787', 'Vermelho'],
+  ],
+  texto: [
+    ['#e5484d', 'Vermelho'], ['#2f6feb', 'Azul'], ['#2da44e', 'Verde'], ['#1f2328', 'Preto'],
+    ['#e8590c', 'Laranja'], ['#9c36b5', 'Roxo'], ['#0c8599', 'Ciano'], ['#d6336c', 'Rosa'],
+  ],
 };
 const FERRAMENTAS = [
   ['caneta', 'caneta', 'Caneta', 'Escrever à mão com o mouse'],
   ['marca', 'marcaTexto', 'Marca-texto', 'Arraste sobre um trecho para deixá-lo colorido'],
+  ['traduzir', 'traducao', 'Traduzir', 'Passe sobre um trecho em inglês e clique em OK para traduzir logo abaixo (salva explicação e gramática no Dicionário Pessoal)'],
   ['texto', 'texto', 'Texto', 'Clique onde quer escrever'],
   ['nota', 'nota', 'Nota', 'Clique para colar um post-it com um comentário'],
+  ['perguntar', 'interrogacao', '', 'Ferramenta ?: arraste sobre um trecho (ou clique na página) para perguntar ao agente — resposta direta em um post-it'],
   ['apagar', 'borracha', 'Apagar', 'Borracha: um toque apaga a marca inteira; passando por cima, apaga o que a borracha tocar (na caneta, só o pedaço)'],
 ];
 const TAM_NOTA = 20, TAM_TEXTO = 11, LARG_CANETA = 1.6;
@@ -26,7 +37,7 @@ const RAIO_BORRACHA = 9;              // px na tela (o raio em pontos do PDF dep
 const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // marca já corrigida pelo Claude fica apagada; a que ele não conseguiu fica com um contorno
 const estadoCls = (it) => (it.estado === 'feito' ? ' rev-feito' : it.estado === 'pendente' ? ' rev-pendente' : '');
-const NOMES = { nota: 'Nota', texto: 'Texto escrito', marca: 'Marca-texto', caneta: 'Caneta' };
+const NOMES = { nota: 'Nota', texto: 'Texto escrito', marca: 'Marca-texto', caneta: 'Caneta', traducao: 'Tradução' };
 
 // 3.15: numa revisão cabem pedidos de alteração (o agente muda o .tex) e dúvidas (o agente só responde). O tipo sai do
 // que a pessoa escreveu (pergunta → dúvida) e ela pode trocar na janela de envio.
@@ -47,19 +58,52 @@ export class Revisao {
     this.historico = [];
     this.clicavel = false;
     this.notaAberta = null;
+    this.itemAberto = null;           // marca-texto ou texto selecionado para trocar cor, editar ou apagar
+    this.perguntaPendente = null;     // ferramenta '?': {pagina, x, y, trecho, enviando}
+    this.traducaoPendente = null;     // ferramenta Traduzir (só leitura): {pagina, quads, texto}
+    this.traduzindoIds = new Set();   // traduções aguardando o modelo responder
     this.textos = new Map();          // página → itens de texto (para o marca-texto grudar nas palavras)
     this.esperando = new Set();       // modo leitura: marcas enviadas ao agente, esperando a resposta
     this.respostaAberta = null;       // modo leitura: a marca cuja resposta está aberta no PDF
+    this._aguardandoEncerramento = false;
+    this._aceitouAgente = false;
     this.persistirDepois = debounce(() => this._persistir(), 500);
     cursorBorracha();
     this._barra();
     $('#pdf-rolagem').addEventListener('keydown', (e) => this._teclas(e));
     // barra estreita (painel do agente ou código ao lado): as ferramentas ficam só com o ícone, numa linha só
     new ResizeObserver(() => this._compactar()).observe($('#lado-pdf'));
-    // clicar fora do balão da resposta o fecha
-    $('#pdf-paginas').addEventListener('pointerdown', (e) => {
+    // clicar fora do balão da resposta ou do menu da marca os fecha; clicar numa marca-texto sem ferramenta abre o menu dela
+    let cliqueIni = null;
+    const pags = $('#pdf-paginas');
+    pags.addEventListener('pointerdown', (e) => {
+      if (e.button === 0) cliqueIni = { x: e.clientX, y: e.clientY, tinhaSel: !!this.visor.selecionado?.() };
       if (this.respostaAberta && !e.target.closest('.rev-resposta, .rev-selo-marca')) this._fecharResposta();
+      if (this.itemAberto && !e.target.closest('.rev-acao-popup, .rev-texto, .rev-marca-nota')) this._fecharItem();
+      if (this.perguntaPendente && !this.perguntaPendente.enviando && !e.target.closest('.rev-perg-popup')) { this.perguntaPendente = null; this.desenhar(); }
+      if (this.traducaoPendente && !e.target.closest('.rev-trad-conf')) { this.traducaoPendente = null; this.desenhar(); }
     });
+    pags.addEventListener('click', (e) => {
+      if (!this.ativa || this.ferramenta) return;
+      if (e.target.closest('.rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-trad-tag, .rev-nota, .rev-selo-marca, .rev-marca-nota, .rev-texto, .pdf-link')) return;
+      if (cliqueIni && (Math.hypot(e.clientX - cliqueIni.x, e.clientY - cliqueIni.y) > 4 || cliqueIni.tinhaSel)) return;
+      if (this.visor.selecionado?.()) return;
+      const pag = e.target.closest('.pagina');
+      const cam = pag?.querySelector('.rev-camada');
+      if (!pag || !cam) return;
+      const i = +pag.dataset.i;
+      const ponto = this._paraPdf(i, e, cam);
+      const hitTrad = this._tocados(i, ponto, 2).filter((x) => x.tipo === 'traducao').at(-1);
+      if (hitTrad) {
+        e.stopPropagation();
+        this._alternarTraducao(hitTrad.id);
+        return;
+      }
+      const hit = this._tocados(i, ponto, 2).filter((x) => x.tipo === 'marca').at(-1);
+      if (!hit) return;
+      e.stopPropagation();
+      this._abrirItem(hit.id);
+    }, true);
   }
 
   get visor() { return this.app.visor; }
@@ -75,6 +119,8 @@ export class Revisao {
     this.clicavel = !!this.info.clicavel;
     this.historico = [];
     this.textos.clear();
+    this._aguardandoEncerramento = false;
+    this._aceitouAgente = false;
     this._atualizarBarra();
     return this.info;
   }
@@ -82,10 +128,14 @@ export class Revisao {
   // ------------------------------------------------------------ criar / recomeçar / excluir
   async criar() {
     if (!this.app.projeto) return false;
+    const raiz = this.app.raizAtiva || this.app.projeto.principal;
     try {
-      this.info = await rpc('revisao_criar', { raiz: this.app.raizAtiva || this.app.projeto.principal });
+      this.info = await rpc('revisao_criar', { raiz });
     } catch (e) { avisar(e.message, 'aviso'); return false; }
+    const pos = this.visor.raiz && this.visor.raiz !== '::revisao' ? this.visor.posicao() : this.visor.posicoes[raiz];
+    if (pos) this.visor.restaurar('::revisao', { ...pos });
     this.itens = []; this.clicavel = false; this.historico = []; this.textos.clear();
+    this._aguardandoEncerramento = false; this._aceitouAgente = false;
     this._atualizarBarra();
     avisar('Cópia de revisão criada. Ela não muda quando você compila: leia tudo de uma vez e marque o que precisa mudar.', 'ok', { tempo: 6500 });
     return true;
@@ -102,6 +152,7 @@ export class Revisao {
     if (!ok) return;
     await rpc('revisao_excluir').catch(() => {});
     this.info = { existe: false }; this.itens = [];
+    this._aguardandoEncerramento = false; this._aceitouAgente = false;
     this.app.mostrarFonte('compilado');
     this.app.abas.render();
   }
@@ -120,14 +171,20 @@ export class Revisao {
       <button class="botao primario" id="bt-rev-salvar">${icone('salvar')}Salvar PDF</button>
       <button class="bt-mini" id="bt-rev-mais" title="Mais opções da revisão">${icone('maisOpcoes')}</button>`;
     $$('.rev-ferr[data-f]', b).forEach((bt) => {
-      // 3.15: texto já selecionado no PDF + Marca-texto = o trecho fica marcado (a seleção é guardada ao apertar o
-      // botão, antes que o clique a desfaça)
-      bt.onpointerdown = () => { this._selecaoGuardada = bt.dataset.f === 'marca' ? this._selecaoNoPdf() : null; };
+      // 3.15: texto já selecionado no PDF + Marca-texto / Traduzir / '?' age direto na seleção
+      bt.onpointerdown = () => {
+        const f = bt.dataset.f;
+        this._selecaoGuardada = (f === 'marca' || f === 'traduzir' || f === 'perguntar') ? this._selecaoNoPdf() : null;
+      };
       bt.onclick = () => {
-        const sel = bt.dataset.f === 'marca' ? this._selecaoGuardada || this._selecaoNoPdf() : null;
+        const f = bt.dataset.f;
+        if (f === 'traduzir' && !this.app.leitura) return;
+        const sel = (f === 'marca' || f === 'traduzir' || f === 'perguntar') ? this._selecaoGuardada || this._selecaoNoPdf() : null;
         this._selecaoGuardada = null;
-        if (sel && this._marcarSelecao(sel)) return;
-        this.escolher(this.ferramenta === bt.dataset.f ? null : bt.dataset.f);
+        if (sel && f === 'marca' && this._marcarSelecao(sel)) return;
+        if (sel && f === 'traduzir' && this._prepararTraducaoSelecao(sel)) return;
+        if (sel && f === 'perguntar' && this._prepararPerguntaSelecao(sel)) return;
+        this.escolher(this.ferramenta === f ? null : f);
       };
     });
     $('#bt-rev-desfazer').onclick = () => this.desfazer();
@@ -172,6 +229,7 @@ export class Revisao {
   }
 
   _atualizarBarra() {
+    if (this.ferramenta === 'traduzir' && !this.app.leitura) this.ferramenta = null;
     const b = $('#rev-barra');
     $$('.rev-ferr[data-f]', b).forEach((bt) => bt.classList.toggle('ligado', bt.dataset.f === this.ferramenta));
     const cores = $('.rev-cores', b);
@@ -220,8 +278,7 @@ export class Revisao {
     return r.cloneRange();
   }
 
-  // transforma a seleção em marcas de marca-texto (uma por página). true se marcou algo
-  _marcarSelecao(range) {
+  _extrairSelecaoQuads(range) {
     const porPagina = new Map();
     for (const q of range.getClientRects()) {
       if (q.width < 1 || q.height < 1) continue;
@@ -235,8 +292,6 @@ export class Revisao {
       if (!porPagina.has(i)) porPagina.set(i, []);
       porPagina.get(i).push(quad);
     }
-    if (!porPagina.size) return false;
-    // o texto de um Range com as quebras de linha do PDF (<br> da camada de texto) virando espaço
     const textoDe = (r) => {
       let t = '';
       const andar = (n) => { for (const f of n.childNodes) { if (f.nodeType === 3) t += f.nodeValue; else if (f.nodeName === 'BR') t += ' '; else andar(f); } };
@@ -244,7 +299,6 @@ export class Revisao {
       return t;
     };
     const textoDa = (i) => {
-      // o pedaço da seleção que está nesta página
       const camada = this.visor.paginas[i].div.querySelector('.textLayer');
       if (!camada || porPagina.size === 1) return textoDe(range);
       const pr = document.createRange();
@@ -253,6 +307,13 @@ export class Revisao {
       if (range.compareBoundaryPoints(Range.END_TO_END, pr) < 0) pr.setEnd(range.endContainer, range.endOffset);
       return textoDe(pr);
     };
+    return { porPagina, textoDa };
+  }
+
+  // transforma a seleção em marcas de marca-texto (uma por página). true se marcou algo
+  _marcarSelecao(range) {
+    const { porPagina, textoDa } = this._extrairSelecaoQuads(range);
+    if (!porPagina.size) return false;
     this._mudar(() => {
       for (const [i, quads] of porPagina) {
         this.itens.push({ id: novoId(), tipo: 'marca', pagina: i, cor: this.cor.marca, quads, texto: textoDa(i).replace(/\s+/g, ' ').trim().slice(0, 4000) });
@@ -262,10 +323,39 @@ export class Revisao {
     return true;
   }
 
+  // seleção de texto + botão Traduzir (somente modo leitura): abre confirmação OK logo abaixo do trecho
+  _prepararTraducaoSelecao(range) {
+    if (!this.app.leitura) return false;
+    const { porPagina, textoDa } = this._extrairSelecaoQuads(range);
+    if (!porPagina.size) return false;
+    const [[i, quads]] = [...porPagina.entries()];
+    const texto = textoDa(i).replace(/\s+/g, ' ').trim().slice(0, 2000);
+    window.getSelection()?.removeAllRanges();
+    this._abrirConfirmarTraducao(i, quads, texto);
+    return true;
+  }
+
+  // seleção de texto + botão '?': abre a pergunta rápida já com o trecho selecionado
+  _prepararPerguntaSelecao(range) {
+    const { porPagina, textoDa } = this._extrairSelecaoQuads(range);
+    if (!porPagina.size) return false;
+    const [[i, quads]] = [...porPagina.entries()];
+    const texto = textoDa(i).replace(/\s+/g, ' ').trim().slice(0, 2000);
+    window.getSelection()?.removeAllRanges();
+    const ult = quads[quads.length - 1];
+    this._abrirPerguntaRapida(i, ult[2] + 4, ult[3] + 4, texto, quads);
+    return true;
+  }
+
   escolher(f) {
+    if (f === 'traduzir' && !this.app.leitura) return;
     this.ferramenta = f;
     this._fecharNota();
+    this._fecharItem();
+    this.perguntaPendente = null;
+    this.traducaoPendente = null;
     this._atualizarBarra();
+    this.desenhar();
     this.visor.focar();
   }
 
@@ -283,7 +373,7 @@ export class Revisao {
   // ------------------------------------------------------------ corrigir com o Claude
   // A caixa de uma marca em pontos do PDF (origem embaixo): [x0, y0, x1, y1]
   _caixaMarca(it) {
-    if (it.tipo === 'marca') {
+    if (it.tipo === 'marca' || it.tipo === 'traducao') {
       const xs = it.quads.flatMap((q) => [q[0], q[2]]), ys = it.quads.flatMap((q) => [q[1], q[3]]);
       return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     }
@@ -297,7 +387,7 @@ export class Revisao {
 
   // o texto do PDF em volta da marca (para o Claude achar o lugar certo no código)
   async _textoPerto(it) {
-    if (it.tipo === 'marca') return it.texto || '';
+    if (it.tipo === 'marca' || it.tipo === 'traducao') return it.texto || '';
     const [x0, y0, x1, y1] = this._caixaMarca(it);
     const itens = await this._textoDaPagina(it.pagina);
     const meio = (y0 + y1) / 2, perto = it.tipo === 'caneta' ? 4 : 12;
@@ -379,7 +469,7 @@ export class Revisao {
   }
 
   async corrigirComClaude() {
-    const marcas = [...this.itens].sort((a, b) => a.pagina - b.pagina || this._caixaMarca(b)[3] - this._caixaMarca(a)[3]);
+    const marcas = this.itens.filter((it) => it.tipo !== 'traducao').sort((a, b) => a.pagina - b.pagina || this._caixaMarca(b)[3] - this._caixaMarca(a)[3]);
     if (!marcas.length) { avisar('Ainda não há marcas nesta revisão: marque o PDF com caneta, marca-texto, texto ou nota.', 'aviso', { tempo: 5000 }); return; }
     if (this.app.assistente.rodando) { avisar('Um agente de IA ainda está trabalhando no pedido anterior.', 'aviso'); return; }
     if (!this.ativa) await this.app.mostrarRevisao();
@@ -410,10 +500,11 @@ export class Revisao {
       const trecho = it.tipo === 'marca' ? (it.texto || '').trim() : '';
       let tipo = it.pedido_tipo || tipoDoPedido(it.instrucao || pedido);
       let escolhido = !!it.pedido_tipo;               // a pessoa trocou à mão: não adivinha mais
-      const cartao = el(`<div class="rc-cartao${feita ? ' rc-feita' : ''}">
+      const corStyle = it.cor ? ` style="--marca-cor:${esc(it.cor)}"` : '';
+      const cartao = el(`<div class="rc-cartao${feita ? ' rc-feita' : ''}"${corStyle}>
         <label class="rc-marcar"><input type="checkbox"${!feita && (pedido || it.instrucao) ? ' checked' : ''}></label>
         <div class="rc-corpo">
-          <div class="rc-topo"><b class="rc-num">M${k + 1}</b>
+          <div class="rc-topo"><b class="rc-num">${it.cor ? '<span class="rc-cor-ponto"></span>' : ''}M${k + 1}</b>
             ${it.estado === 'feito' ? '<span class="rc-ok">feita ✓</span>' : it.estado === 'respondida' ? '<span class="rc-ok">respondida ✓</span>' : it.estado === 'pendente' ? '<span class="rc-pend">não feita da última vez</span>' : ''}
             <span class="esp"></span>
             <div class="segmentos rc-tipo"><button data-t="editar" title="O agente muda o .tex">Alterar o .tex</button><button data-t="duvida" title="O agente só responde (não mexe no código)">Dúvida</button></div></div>
@@ -492,7 +583,7 @@ No fim da sua resposta:${duvidas.length ? `
     const rx = /^\s*[-*•]?\s*\**\s*M(\d+)\s*\**\s*[:—–-]\s*\**\s*(n[ãa]o\s+feit[oa]|feit[oa]|parcial)\**\s*(?:[—–:-]\s*(.*))?$/gim;
     for (const m of texto.matchAll(rx)) vistos.set(+m[1], { feito: /^feit/i.test(m[2]), motivo: (m[3] || '').trim() });
     if (!vistos.size && !respostas.size) {
-      if (fim.ok) { avisar(`O ${this.app.assistente.nomeDe(fim.agente)} terminou. Confira as mudanças no código; as marcas continuam na aba Revisão.`, 'info', { tempo: 6000 }); this._fecharDepoisDoAgente(); }
+      if (fim.ok) { avisar(`O ${this.app.assistente.nomeDe(fim.agente)} terminou. Confira as mudanças; ao aceitar e fechar o painel do agente, a revisão se encerra.`, 'info', { tempo: 7000 }); this._fecharDepoisDoAgente(fim); }
       return;
     }
     let feitas = 0, pendentes = 0, respondidas = 0;
@@ -515,16 +606,57 @@ No fim da sua resposta:${duvidas.length ? `
     const partes = [];
     if (feitas + pendentes) partes.push(`fez ${feitas} de ${feitas + pendentes} alteraç${feitas + pendentes > 1 ? 'ões' : 'ão'}${pendentes ? ` (${pendentes} em destaque na revisão)` : ''}`);
     if (respondidas) partes.push(`respondeu ${respondidas} dúvida${respondidas > 1 ? 's' : ''} (as respostas estão no painel e nos selos M da aba Revisão)`);
-    avisar(`O ${this.app.assistente.nomeDe(fim.agente)} ${partes.join(' e ')}. A revisão foi fechada; ela continua na aba Revisão.`, pendentes ? 'aviso' : 'ok', { tempo: 9000 });
-    this._fecharDepoisDoAgente();
+    const temEdicoes = !!(fim.editados?.length || this.app.editor.temClaudePendente());
+    const fecho = temEdicoes ? 'Aceite as mudanças e feche o painel do agente para encerrar a revisão.' : 'Feche o painel do agente para encerrar a revisão.';
+    avisar(`O ${this.app.assistente.nomeDe(fim.agente)} ${partes.join(' e ')}. ${fecho}`, pendentes ? 'aviso' : 'ok', { tempo: 9000 });
+    this._fecharDepoisDoAgente(fim);
   }
 
-  // 3.15 (pedido dele): terminada a revisão com o agente, o lado do PDF volta ao PDF compilado (já com as correções);
-  // a aba Revisão continua lá, com as marcas e as respostas
-  async _fecharDepoisDoAgente() {
+  // Terminada a revisão com o agente, o lado do PDF volta ao compilado; a aba/cópia de revisão fecha de vez
+  // assim que o usuário aceitar as mudanças no código e fechar o painel do agente (em qualquer ordem).
+  async _fecharDepoisDoAgente(fim = {}) {
     this.escolher(null);
     if (this.app.fontePdf === 'revisao') await this.app.mostrarFonte('compilado');
-    if (this.app.projeto && !this.app.leitura) this.app.compilar?.();
+    if (this.app.projeto && !this.app.leitura) {
+      const temEdicoes = !!(fim.editados?.length || this.app.editor.temClaudePendente());
+      this._aguardandoEncerramento = true;
+      this._aceitouAgente = !temEdicoes;
+      this.app.compilar?.();
+      this._tentarEncerrarRevisao();
+    }
+  }
+
+  aoDecidirAgente(aceitar) {
+    if (!this._aguardandoEncerramento) return;
+    if (!aceitar) {
+      this._aguardandoEncerramento = false;
+      this._aceitouAgente = false;
+      return;
+    }
+    if (!this.app.editor.temClaudePendente()) {
+      this._aceitouAgente = true;
+      this._tentarEncerrarRevisao();
+    }
+  }
+
+  aoFecharAssistente() {
+    if (!this._aguardandoEncerramento) return;
+    this._tentarEncerrarRevisao();
+  }
+
+  async _tentarEncerrarRevisao() {
+    if (!this._aguardandoEncerramento || this.app.leitura || !this.info?.existe) return;
+    if (!this._aceitouAgente || this.app.editor.temClaudePendente()) return;
+    if (this.app.assistente?.visivel) return;
+    this._aguardandoEncerramento = false;
+    this._aceitouAgente = false;
+    await rpc('revisao_excluir').catch(() => {});
+    this.info = { existe: false };
+    this.itens = [];
+    this.escolher(null);
+    if (this.app.fontePdf === 'revisao') await this.app.mostrarFonte('compilado');
+    this._atualizarBarra();
+    this.app.abas.render();
   }
 
   // ------------------------------------------------------------ histórico e gravação
@@ -579,6 +711,9 @@ No fim da sua resposta:${duvidas.length ? `
   _teclas(e) {
     if (!this.ativa) return;
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopPropagation(); this.desfazer(); }
+    else if (e.key === 'Escape' && this.traducaoPendente) { e.preventDefault(); this.traducaoPendente = null; this.desenhar(); }
+    else if (e.key === 'Escape' && this.perguntaPendente && !this.perguntaPendente.enviando) { e.preventDefault(); this.perguntaPendente = null; this.desenhar(); }
+    else if (e.key === 'Escape' && this.itemAberto) { e.preventDefault(); this._fecharItem(); }
     else if (e.key === 'Escape' && this.respostaAberta) { e.preventDefault(); this._fecharResposta(); }
     else if (e.key === 'Escape' && (this.ferramenta || this.notaAberta)) { e.preventDefault(); this._fecharNota(); this.escolher(null); }
   }
@@ -689,7 +824,7 @@ No fim da sua resposta:${duvidas.length ? `
     const ativa = this.ativa;
     $('#lado-pdf').classList.toggle('modo-revisao', ativa);
     requestAnimationFrame(() => this._compactar());
-    if (!ativa) { $$('#pdf-paginas .rev-camada').forEach((c) => c.remove()); this.notaAberta = null; }
+    if (!ativa) { $$('#pdf-paginas .rev-camada').forEach((c) => c.remove()); this.notaAberta = null; this.itemAberto = null; this.perguntaPendente = null; this.traducaoPendente = null; }
     else this.desenhar();
     this._atualizarBarra();
   }
@@ -714,7 +849,16 @@ No fim da sua resposta:${duvidas.length ? `
       for (const it of this.itens) {
         if (it.pagina !== i) continue;
         if (it.tipo === 'marca') {
-          s += `<g class="rev-item rev-marca${estadoCls(it)}" data-id="${it.id}" fill="${it.cor}">${it.quads.map((q) => { const c = this._caixa(i, q); return `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="1"/>`; }).join('')}<title>${esc(it.texto || 'Trecho marcado')}</title></g>`;
+          const dica = it.instrucao?.trim() ? `${it.instrucao.trim()}\n—\n${it.texto || 'Trecho marcado'}` : (it.texto || 'Trecho marcado');
+          s += `<g class="rev-item rev-marca${estadoCls(it)}" data-id="${it.id}" fill="${it.cor}">${it.quads.map((q) => { const c = this._caixa(i, q); return `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="1"/>`; }).join('')}<title>${esc(dica)}</title></g>`;
+          if (it.instrucao?.trim() && it.quads?.length) {
+            const q0 = it.quads[0];
+            const [bx, by] = this._naTela(i, q0[2], q0[3]);
+            const badge = el(`<button class="rev-marca-nota${this.itemAberto === it.id ? ' aberto' : ''}" data-id="${it.id}" style="left:${bx / vp.width * 100}%;top:${by / vp.height * 100}%;--c:${it.cor}" title="${esc(it.instrucao.trim())}">${icone('nota')}</button>`);
+            badge.addEventListener('pointerdown', (e) => e.stopPropagation());
+            badge.addEventListener('click', (e) => { e.stopPropagation(); this._abrirItem(it.id); });
+            html.append(badge);
+          }
         } else if (it.tipo === 'caneta') {
           const pts = it.pontos.map(([x, y]) => this._naTela(i, x, y).map((v) => v.toFixed(2)).join(',')).join(' ');
           s += `<g class="rev-item rev-caneta${estadoCls(it)}" data-id="${it.id}"><polyline points="${pts}" stroke="${it.cor}" stroke-width="${it.largura}" fill="none" stroke-linecap="round" stroke-linejoin="round"/><polyline class="rev-alvo" points="${pts}" stroke-width="${Math.max(8, it.largura * 4)}" fill="none"/></g>`;
@@ -723,17 +867,74 @@ No fim da sua resposta:${duvidas.length ? `
           const t = el(`<div class="rev-item rev-texto${estadoCls(it)}" data-id="${it.id}" style="left:${vx / vp.width * 100}%;top:${vy / vp.height * 100}%;color:${it.cor};font-size:calc(var(--esc) * ${it.tamanho}px)"></div>`);
           t.textContent = it.texto;
           html.append(t);
+        } else if (it.tipo === 'traducao') {
+          const dica = it.traducao ? `Tradução: ${it.traducao}\n—\nClique para mostrar/esconder` : 'Traduzindo…';
+          s += `<g class="rev-item rev-trad" data-id="${it.id}">${it.quads.map((q) => {
+            const c = this._caixa(i, q);
+            const yLin = (c.y + c.h).toFixed(2);
+            return `<rect class="rev-trad-fundo" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="2"/><line class="rev-trad-linha" x1="${c.x}" y1="${yLin}" x2="${c.x + c.w}" y2="${yLin}"/>`;
+          }).join('')}<title>${esc(dica)}</title></g>`;
+          if (it.quads?.length) {
+            const [x0, y0, , y1] = this._caixaMarca(it);
+            const q0 = it.quads[0];
+            const [tx, ty] = this._naTela(i, q0[0], q0[3]);
+            const tag = el(`<button class="rev-trad-tag${it.oculta ? ' ocultada' : ''}" data-id="${it.id}" style="left:${tx / vp.width * 100}%;top:${ty / vp.height * 100}%" title="${it.oculta ? 'Mostrar tradução' : 'Esconder tradução'}">${icone('traducao')}</button>`);
+            tag.addEventListener('pointerdown', (e) => e.stopPropagation());
+            tag.addEventListener('click', (e) => { e.stopPropagation(); this._alternarTraducao(it.id); });
+            html.append(tag);
+
+            if (!it.oculta || this.traduzindoIds.has(it.id)) {
+              const [bx, by] = this._naTela(i, x0, y0);
+              const esperando = this.traduzindoIds.has(it.id);
+              const box = el(`<div class="rev-trad-box${esperando ? ' carregando' : ''}" data-id="${it.id}" style="left:${bx / vp.width * 100}%;top:${by / vp.height * 100}%">
+                <span class="rev-trad-ic">${icone('traducao')}</span>
+                <span class="rev-trad-txt">${esperando ? 'Traduzindo trecho…' : esc(it.traducao || '')}</span>
+                ${!esperando ? `<button class="bt-mini rev-trad-esc" title="Recolher tradução">${icone('menos')}</button><button class="bt-mini rev-trad-del" title="Apagar tradução">${icone('lixeira')}</button>` : ''}
+              </div>`);
+              box.addEventListener('pointerdown', (e) => e.stopPropagation());
+              box.addEventListener('click', (e) => e.stopPropagation());
+              $('.rev-trad-esc', box)?.addEventListener('click', () => this._alternarTraducao(it.id));
+              $('.rev-trad-del', box)?.addEventListener('click', () => this._mudar(() => { this.itens = this.itens.filter((x) => x.id !== it.id); }));
+              html.append(box);
+              requestAnimationFrame(() => {
+                const pg = box.closest('.pagina')?.getBoundingClientRect(), r = box.getBoundingClientRect();
+                if (pg && r.right > pg.right - 6) box.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
+              });
+            }
+          }
         } else if (it.tipo === 'nota') {
           const [vx, vy] = this._naTela(i, it.x, it.y);
-          const n = el(`<div class="rev-item rev-nota${estadoCls(it)}${this.notaAberta === it.id ? ' aberta' : ''}" data-id="${it.id}" style="left:${vx / vp.width * 100}%;top:${vy / vp.height * 100}%" title="${esc(it.texto)}"><span class="rev-postit"></span></div>`);
+          const ehPerg = it.origem === 'pergunta';
+          const dica = ehPerg && it.pergunta ? `Pergunta: ${it.pergunta}\n—\n${it.texto}` : it.texto;
+          const n = el(`<div class="rev-item rev-nota${ehPerg ? ' rev-nota-ia' : ''}${estadoCls(it)}${this.notaAberta === it.id ? ' aberta' : ''}" data-id="${it.id}" style="left:${vx / vp.width * 100}%;top:${vy / vp.height * 100}%" title="${esc(dica)}"><span class="rev-postit${ehPerg ? ' rev-postit-ia' : ''}">${ehPerg ? '?' : ''}</span></div>`);
           html.append(n);
           if (this.notaAberta === it.id) this._popupNota(n, it);
         }
       }
+      if (this.traducaoPendente?.pagina === i) {
+        s += `<g class="rev-trad rev-previa">${this.traducaoPendente.quads.map((q) => {
+          const c = this._caixa(i, q);
+          const yLin = (c.y + c.h).toFixed(2);
+          return `<rect class="rev-trad-fundo" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="2"/><line class="rev-trad-linha" x1="${c.x}" y1="${yLin}" x2="${c.x + c.w}" y2="${yLin}"/>`;
+        }).join('')}</g>`;
+      }
+      if (this.perguntaPendente?.pagina === i && this.perguntaPendente.quads?.length) {
+        s += `<g class="rev-perg-previa">${this.perguntaPendente.quads.map((q) => {
+          const c = this._caixa(i, q);
+          return `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="2"/>`;
+        }).join('')}</g>`;
+      }
       svg.innerHTML = s;
       if (this.app.leitura || this.itens.some((it) => it.pagina === i && it.resposta)) this._selos(i, vp, html);
-      const aberto = [this.notaAberta, this.respostaAberta].filter(Boolean);
-      p.div.classList.toggle('com-nota-aberta', this.itens.some((it) => aberto.includes(it.id) && it.pagina === i));
+      if (this.itemAberto) {
+        const it = this.itens.find((x) => x.id === this.itemAberto && x.pagina === i && (x.tipo === 'marca' || x.tipo === 'texto'));
+        if (it) this._popupItem(html, it, i, vp);
+      }
+      if (this.perguntaPendente?.pagina === i) this._popupPerguntaRapida(html, this.perguntaPendente, i, vp);
+      if (this.traducaoPendente?.pagina === i) this._popupConfirmarTraducao(html, this.traducaoPendente, i, vp);
+      const aberto = [this.notaAberta, this.respostaAberta, this.itemAberto].filter(Boolean);
+      const temPend = this.perguntaPendente?.pagina === i || this.traducaoPendente?.pagina === i || this.itens.some((it) => it.tipo === 'traducao' && it.pagina === i && !it.oculta);
+      p.div.classList.toggle('com-nota-aberta', temPend || this.itens.some((it) => aberto.includes(it.id) && it.pagina === i));
     });
   }
 
@@ -782,6 +983,7 @@ No fim da sua resposta:${duvidas.length ? `
   abrirResposta(id) {
     this.respostaAberta = id;
     this._fecharNota();
+    this._fecharItem();
     this.desenhar();
     this.visor.focar();             // o selo clicado é redesenhado: sem isto, o Esc não chegaria ao PDF
   }
@@ -826,6 +1028,119 @@ No fim da sua resposta:${duvidas.length ? `
     });
   }
 
+  // ------------------------------------------------------------ menu flutuante (marca-texto e texto)
+  _abrirItem(id) {
+    this.respostaAberta = null;
+    this._fecharNota();
+    this.itemAberto = this.itemAberto === id ? null : id;
+    this.desenhar();
+    this.visor.focar();
+  }
+
+  _fecharItem() {
+    if (!this.itemAberto) return;
+    this.itemAberto = null;
+    this.desenhar();
+  }
+
+  _popupItem(html, it, i, vp) {
+    const [x0, y0, x1, y1] = this._caixaMarca(it);
+    const [cx, cy] = this._naTela(i, (x0 + x1) / 2, y1);
+    const cores = CORES[it.tipo] || [];
+    const ehMarca = it.tipo === 'marca';
+    const temCom = !!(it.instrucao && it.instrucao.trim());
+    const bar = el(`<div class="rev-acao-popup" style="left:${cx / vp.width * 100}%;top:${cy / vp.height * 100}%">
+      <div class="rev-acao-topo">
+        <div class="rev-acao-cores">${cores.map(([c, nome]) => `<button class="rev-cor${it.cor === c ? ' escolhida' : ''}" data-c="${c}" style="--c:${c}" title="${nome}"></button>`).join('')}</div>
+        <span class="rev-acao-sep"></span>
+        ${ehMarca ? `<button class="bt-mini rev-acao-comentar${temCom ? ' ligado' : ''}" title="${temCom ? 'Editar comentário' : 'Adicionar comentário'}">${icone('nota')}</button>` : ''}
+        ${it.tipo === 'texto' ? `<button class="bt-mini rev-acao-editar" title="Alterar texto">${icone('lapis')}</button>` : ''}
+        <button class="bt-mini rev-acao-apagar" title="Apagar">${icone('lixeira')}</button>
+      </div>
+      ${ehMarca ? `<div class="rev-acao-nota${temCom ? '' : ' oculto'}">
+        <textarea class="rev-acao-comentario" rows="2" placeholder="Escreva um comentário sobre este trecho…" spellcheck="true"></textarea>
+        <div class="rev-acao-nota-pe"><span class="esp"></span><button class="botao rev-acao-pronto">Pronto</button></div>
+      </div>` : ''}
+    </div>`);
+    bar.addEventListener('pointerdown', (e) => e.stopPropagation());
+    bar.addEventListener('click', (e) => e.stopPropagation());
+    const ajustarPos = () => {
+      const pg = bar.closest('.pagina')?.getBoundingClientRect(), r = bar.getBoundingClientRect();
+      if (!pg) return;
+      if (r.top < pg.top + 6 && !bar.classList.contains('embaixo')) {
+        const [, by] = this._naTela(i, (x0 + x1) / 2, y0);
+        bar.style.top = `${by / vp.height * 100}%`;
+        bar.classList.add('embaixo');
+      }
+      bar.style.marginLeft = '';
+      const r2 = bar.getBoundingClientRect();
+      if (r2.right > pg.right - 6) bar.style.marginLeft = `${-(r2.right - pg.right + 8)}px`;
+      else if (r2.left < pg.left + 6) bar.style.marginLeft = `${pg.left - r2.left + 8}px`;
+    };
+    $$('.rev-cor', bar).forEach((b) => {
+      b.onclick = () => {
+        const cor = b.dataset.c;
+        this._mudar(() => {
+          const alvo = this.itens.find((x) => x.id === it.id);
+          if (alvo) alvo.cor = cor;
+        });
+      };
+    });
+    if (ehMarca) {
+      const caixaNota = $('.rev-acao-nota', bar);
+      const area = $('.rev-acao-comentario', bar);
+      const btCom = $('.rev-acao-comentar', bar);
+      area.value = it.instrucao || '';
+      let antes = area.value;
+      btCom.onclick = () => {
+        const abrir = caixaNota.classList.contains('oculto');
+        caixaNota.classList.toggle('oculto', !abrir);
+        btCom.classList.toggle('ligado', abrir || !!area.value.trim());
+        if (abrir) { requestAnimationFrame(() => { ajustarPos(); area.focus(); }); }
+      };
+      area.addEventListener('input', () => {
+        const alvo = this.itens.find((x) => x.id === it.id);
+        if (alvo) alvo.instrucao = area.value.trim();
+        this.persistirDepois();
+        this.app.registrarAtividade();
+      });
+      area.addEventListener('focus', () => { antes = it.instrucao || ''; });
+      area.addEventListener('blur', () => {
+        const agora = area.value.trim();
+        if (agora !== antes) {
+          this.historico.push(JSON.stringify(this.itens.map((x) => (x.id === it.id ? { ...x, instrucao: antes } : x))));
+          this._atualizarBarra();
+        }
+      });
+      area.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+          e.preventDefault();
+          area.blur();
+          this._fecharItem();
+        }
+      });
+      $('.rev-acao-pronto', bar).onclick = () => { area.blur(); this._fecharItem(); };
+    }
+    const btEd = $('.rev-acao-editar', bar);
+    if (btEd) {
+      btEd.onclick = () => {
+        this.itemAberto = null;
+        this.desenhar(i);
+        const p = this.visor.paginas[i];
+        const t = p?.div.querySelector(`.rev-texto[data-id="${it.id}"]`);
+        const alvo = this.itens.find((x) => x.id === it.id);
+        if (t && alvo) this._editarTexto(t, alvo, i);
+      };
+    }
+    $('.rev-acao-apagar', bar).onclick = () => {
+      this.itemAberto = null;
+      this._mudar(() => { this.itens = this.itens.filter((x) => x.id !== it.id); });
+    };
+    html.append(bar);
+    requestAnimationFrame(ajustarPos);
+  }
+
   // ------------------------------------------------------------ interação
   _eventos(cam, i) {
     cam.addEventListener('pointerdown', (e) => this._pointerdown(e, cam, i));
@@ -836,7 +1151,20 @@ No fim da sua resposta:${duvidas.length ? `
       if (!it) return;
       if (this.ferramenta === 'apagar') { e.stopPropagation(); return; }          // a borracha já cuidou (pointerdown)
       if (it.tipo === 'nota' && !e.target.closest('.rev-popup')) { e.stopPropagation(); this._abrirNota(it.id); }
-      else if (it.tipo === 'texto' && this.ferramenta === 'texto') { e.stopPropagation(); this._editarTexto(alvo, it, i); }
+      else if (it.tipo === 'texto' && !alvo.isContentEditable && (!this.ferramenta || this.ferramenta === 'texto')) {
+        e.stopPropagation();
+        this._abrirItem(it.id);
+      }
+    });
+    cam.addEventListener('dblclick', (e) => {
+      const alvo = e.target.closest('.rev-texto');
+      if (!alvo || alvo.isContentEditable || this.ferramenta === 'apagar') return;
+      const it = this.itens.find((x) => x.id === alvo.dataset.id);
+      if (!it) return;
+      e.stopPropagation();
+      this._fecharItem();
+      const novoAlvo = cam.querySelector(`.rev-texto[data-id="${it.id}"]`) || alvo;
+      this._editarTexto(novoAlvo, it, i);
     });
   }
 
@@ -844,10 +1172,10 @@ No fim da sua resposta:${duvidas.length ? `
     // a camada bloqueia o mousedown (que é quem dá o foco ao PDF): dá o foco aqui, para as setas rolarem o PDF pelo
     // caminho do app (visor._teclado), e não pelo do WebKit a partir do botão da ferramenta que ficou com o foco
     if (e.button === 0) this.visor.rolagem.focus({ preventScroll: true });
-    if (e.button === 0 && this.ferramenta === 'apagar' && !e.target.closest('.rev-popup, .rev-selo-marca')) { this._borracha(e, cam, i); return; }
+    if (e.button === 0 && this.ferramenta === 'apagar' && !e.target.closest('.rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-selo-marca')) { this._borracha(e, cam, i); return; }
     if (e.button !== 0 || !this.ferramenta || this.ferramenta === 'apagar') return;
-    if (e.target.closest('.rev-nota, .rev-texto[contenteditable], .rev-popup')) return;
-    if (e.target.closest('.rev-texto') && this.ferramenta === 'texto') return;      // o clique edita o texto
+    if (e.target.closest('.rev-nota, .rev-texto[contenteditable], .rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-trad-tag')) return;
+    if (e.target.closest('.rev-texto') && this.ferramenta === 'texto') return;      // o clique abre o menu / duplo clique edita
     e.preventDefault();
     e.stopPropagation();
     if (!this._paginaAlinhada(i, cam, e)) return;          // a página na tela não bate com a camada: não grava no lugar errado
@@ -882,14 +1210,34 @@ No fim da sua resposta:${duvidas.length ? `
         if (simples.length < 2) simples.push([simples[0][0] + 0.5, simples[0][1]]);      // um clique vira um pontinho
         this._mudar(() => this.itens.push({ id: novoId(), tipo: 'caneta', pagina: i, cor: this.cor.caneta, largura: LARG_CANETA, pontos: simples }));
       };
-    } else if (f === 'marca') {
+    } else if (f === 'marca' || f === 'traduzir' || f === 'perguntar') {
+      const ehTrad = f === 'traduzir';
+      const ehPerg = f === 'perguntar';
+      if (ehTrad && !this.app.leitura) return;
       // os eventos entram já; o trecho é calculado quando o texto da página chegar (arraste rápido não se perde)
-      let textos = null, ini = null, ultimo = ponto, pronto = false, solto = false, atual = null;
+      const x0 = e.clientX, y0 = e.clientY;
+      let textos = null, ini = null, ultimo = ponto, pronto = false, solto = false, atual = null, arrastou = false;
       const g = document.createElementNS(ns, 'g');
-      g.setAttribute('fill', this.cor.marca);
-      g.setAttribute('class', 'rev-marca rev-previa');
+      if (ehTrad) {
+        g.setAttribute('class', 'rev-trad rev-previa');
+      } else if (ehPerg) {
+        g.setAttribute('class', 'rev-perg-previa');
+      } else {
+        g.setAttribute('fill', this.cor.marca);
+        g.setAttribute('class', 'rev-marca rev-previa');
+      }
       svg.append(g);
-      const desenhar = (quads) => { g.innerHTML = quads.map((q) => { const c = this._caixa(i, q); return `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="1"/>`; }).join(''); };
+      const desenhar = (quads) => {
+        if (ehTrad) {
+          g.innerHTML = quads.map((q) => {
+            const c = this._caixa(i, q);
+            const yLin = (c.y + c.h).toFixed(2);
+            return `<rect class="rev-trad-fundo" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="2"/><line class="rev-trad-linha" x1="${c.x}" y1="${yLin}" x2="${c.x + c.w}" y2="${yLin}"/>`;
+          }).join('');
+        } else {
+          g.innerHTML = quads.map((q) => { const c = this._caixa(i, q); return `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="${ehPerg ? 2 : 1}"/>`; }).join('');
+        }
+      };
       const calcular = () => {
         if (!pronto) return;
         const q = ultimo;
@@ -898,16 +1246,51 @@ No fim da sua resposta:${duvidas.length ? `
         desenhar(atual.quads);
       };
       const concluir = () => {
+        if (!arrastou) {
+          if (ehTrad) {
+            const hitT = this._tocados(i, ponto, 2).filter((x) => x.tipo === 'traducao').at(-1);
+            if (hitT) { g.remove(); this._alternarTraducao(hitT.id); return; }
+          } else if (ehPerg) {
+            g.remove();
+            const px = ponto[0] - TAM_NOTA / 2, py = ponto[1] + TAM_NOTA / 2;
+            const trechoIni = atual?.texto || '';
+            const quadsIni = ini && atual?.quads?.length ? atual.quads : null;
+            this._abrirPerguntaRapida(i, px, py, trechoIni, quadsIni);
+            if (!trechoIni) {
+              this._textoPerto({ tipo: 'nota', pagina: i, x: px, y: py }).then((t) => {
+                if (this.perguntaPendente && this.perguntaPendente.pagina === i && this.perguntaPendente.x === px) {
+                  this.perguntaPendente.trecho = t || '';
+                  this.desenhar(i);
+                }
+              });
+            }
+            return;
+          } else {
+            const hit = this._tocados(i, ponto, 2).filter((x) => x.tipo === 'marca').at(-1);
+            if (hit) { g.remove(); this._abrirItem(hit.id); return; }
+          }
+        }
         calcular();
         g.remove();
         if (!atual || !atual.quads.length) return;
         const [q] = atual.quads;
         if (!ini && (q[2] - q[0] < 3 || q[3] - q[1] < 3)) return;
         const sel = atual;
-        this._mudar(() => this.itens.push({ id: novoId(), tipo: 'marca', pagina: i, cor: this.cor.marca, quads: sel.quads, texto: sel.texto }));
+        if (ehTrad) {
+          this._abrirConfirmarTraducao(i, sel.quads, sel.texto);
+        } else if (ehPerg) {
+          const ult = sel.quads[sel.quads.length - 1];
+          this._abrirPerguntaRapida(i, ult[2] + 4, ult[3] + 4, sel.texto, sel.quads);
+        } else {
+          this._mudar(() => this.itens.push({ id: novoId(), tipo: 'marca', pagina: i, cor: this.cor.marca, quads: sel.quads, texto: sel.texto }));
+        }
       };
       this._textoDaPagina(i).then((t) => { textos = t; ini = this._posicaoTexto(t, ponto); pronto = true; if (solto) concluir(); else calcular(); });
-      mover = (ev) => { ultimo = this._paraPdf(i, ev, cam); calcular(); };
+      mover = (ev) => {
+        if (!arrastou && Math.hypot(ev.clientX - x0, ev.clientY - y0) >= 4) arrastou = true;
+        ultimo = this._paraPdf(i, ev, cam);
+        calcular();
+      };
       soltar = () => { solto = true; if (pronto) concluir(); };
     }
     const fim = () => { cam.removeEventListener('pointermove', mover); cam.removeEventListener('pointerup', fim); cam.removeEventListener('pointercancel', fim); soltar(); };
@@ -979,7 +1362,7 @@ No fim da sua resposta:${duvidas.length ? `
     const naCaixa = ([a, b, c, d]) => Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d)) <= r;
     return this.itens.filter((it) => {
       if (it.pagina !== i) return false;
-      if (it.tipo === 'marca') return it.quads.some(naCaixa);
+      if (it.tipo === 'marca' || it.tipo === 'traducao') return it.quads.some(naCaixa);
       if (it.tipo === 'caneta') {
         const lim = r + (it.largura || LARG_CANETA) / 2;
         return it.pontos.some((p, k) => k > 0 && distSegmento([x, y], it.pontos[k - 1], p) <= lim) || (it.pontos.length === 1 && Math.hypot(it.pontos[0][0] - x, it.pontos[0][1] - y) <= lim);
@@ -1046,6 +1429,7 @@ No fim da sua resposta:${duvidas.length ? `
   // ------------------------------------------------------------ notas (post-it)
   _abrirNota(id, novo = false) {
     this.respostaAberta = null;
+    this.itemAberto = null;
     this.notaAberta = this.notaAberta === id && !novo ? null : id;
     this._notaNova = novo ? id : null;
     this.desenhar();
@@ -1062,6 +1446,40 @@ No fim da sua resposta:${duvidas.length ? `
   }
 
   _popupNota(n, it) {
+    if (it.origem === 'pergunta') {
+      const quem = AGENTES[it.agente]?.nome || 'agente';
+      let editando = false;
+      const p = el(`<div class="rev-popup rev-popup-ia">
+        <div class="rev-ia-cab"><span class="rev-ia-selo">?</span><span>Resposta do ${esc(quem)}</span><span class="esp"></span>
+          <button class="bt-mini rev-ia-edit" title="Editar texto do post-it">${icone('lapis')}</button></div>
+        ${it.pergunta ? `<div class="rev-ia-perg">${esc(it.pergunta)}</div>` : ''}
+        <div class="rev-ia-resp as-texto">${markdown(it.texto || '', { matematica: true })}</div>
+        <textarea class="rev-ia-area oculto" spellcheck="true"></textarea>
+        <div class="rev-popup-pe"><button class="bt-mini rev-ia-del" title="Apagar este post-it">${icone('lixeira')}</button><span class="esp"></span><button class="botao rev-ia-ok">Pronto</button></div></div>`);
+      const area = $('.rev-ia-area', p);
+      const respDiv = $('.rev-ia-resp', p);
+      area.value = it.texto || '';
+      p.addEventListener('pointerdown', (e) => e.stopPropagation());
+      p.addEventListener('click', (e) => e.stopPropagation());
+      p.addEventListener('wheel', (e) => { if (respDiv.scrollHeight > respDiv.clientHeight) e.stopPropagation(); }, { passive: true });
+      $('.rev-ia-edit', p).onclick = () => {
+        editando = !editando;
+        area.classList.toggle('oculto', !editando);
+        respDiv.classList.toggle('oculto', editando);
+        if (editando) area.focus();
+        else { respDiv.innerHTML = markdown(it.texto || '', { matematica: true }); }
+      };
+      area.addEventListener('input', () => { it.texto = area.value; this.persistirDepois(); n.title = area.value; this.app.registrarAtividade(); });
+      area.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); this._fecharNota(); } });
+      $('.rev-ia-del', p).onclick = () => { this.notaAberta = null; this._mudar(() => { this.itens = this.itens.filter((x) => x.id !== it.id); }); };
+      $('.rev-ia-ok', p).onclick = () => this._fecharNota();
+      n.append(p);
+      requestAnimationFrame(() => {
+        const pg = n.closest('.pagina')?.getBoundingClientRect(), r = p.getBoundingClientRect();
+        if (pg && r.right > pg.right + 4) p.classList.add('esquerda');
+      });
+      return;
+    }
     const dica = this.app.leitura ? 'Escreva a sua pergunta sobre este trecho…' : 'Escreva o comentário…';
     const p = el(`<div class="rev-popup"><textarea placeholder="${dica}" spellcheck="true"></textarea>
       <div class="rev-popup-pe"><button class="bt-mini" title="Apagar esta nota">${icone('lixeira')}</button><span class="esp"></span><button class="botao">Pronto</button></div></div>`);
@@ -1083,6 +1501,168 @@ No fim da sua resposta:${duvidas.length ? `
       if (r.right > pg.right + 4) p.classList.add('esquerda');
       if (this._notaNova === it.id || !it.texto) area.focus();
     });
+  }
+
+  // ------------------------------------------------------------ ferramenta '?' (selecionar trecho + pergunta direta → post-it)
+  _abrirPerguntaRapida(i, x, y, trecho = '', quads = null) {
+    this._fecharNota();
+    this._fecharItem();
+    this.traducaoPendente = null;
+    this.perguntaPendente = { pagina: i, x, y, trecho: trecho || '', quads: quads || null, enviando: false };
+    this.desenhar(i);
+  }
+
+  _popupPerguntaRapida(html, pend, i, vp) {
+    const [vx, vy] = this._naTela(i, pend.x + TAM_NOTA, pend.y);
+    const agNome = this.app.assistente?.nome || 'agente';
+    const trechoCurto = (pend.trecho || '').trim();
+    const p = el(`<div class="rev-popup rev-perg-popup" style="left:${vx / vp.width * 100}%;top:${vy / vp.height * 100}%">
+      <div class="rev-ia-cab"><span class="rev-ia-selo">?</span><span>Pergunta direta ao ${esc(agNome)}</span><span class="esp"></span>
+        <button class="bt-mini rev-perg-fechar" title="Cancelar (Esc)">${icone('fechar')}</button></div>
+      ${trechoCurto ? `<div class="rev-perg-trecho">“${esc(trechoCurto.slice(0, 220))}${trechoCurto.length > 220 ? '…' : ''}”</div>` : ''}
+      <textarea class="rev-perg-entrada" rows="3" placeholder="Escreva sua dúvida sobre este trecho… (Enter envia)" spellcheck="true"></textarea>
+      <div class="rev-popup-pe"><span class="rev-perg-st"></span><span class="esp"></span>
+        <button class="botao rev-perg-cancel">Cancelar</button>
+        <button class="botao primario rev-perg-ok">Perguntar</button></div></div>`);
+    const area = $('.rev-perg-entrada', p);
+    const btOk = $('.rev-perg-ok', p);
+    const btCancel = $('.rev-perg-cancel', p);
+    const st = $('.rev-perg-st', p);
+    p.addEventListener('pointerdown', (e) => e.stopPropagation());
+    p.addEventListener('click', (e) => e.stopPropagation());
+    const fechar = () => {
+      if (pend.enviando) return;
+      this.perguntaPendente = null;
+      this.desenhar(i);
+    };
+    $('.rev-perg-fechar', p).onclick = fechar;
+    btCancel.onclick = fechar;
+    const enviar = async () => {
+      const pergunta = area.value.trim();
+      if (!pergunta || pend.enviando) { area.focus(); return; }
+      pend.enviando = true;
+      area.disabled = true;
+      btOk.disabled = true;
+      btCancel.disabled = true;
+      st.textContent = `Consultando ${agNome}…`;
+      try {
+        const agId = this.app.assistente?.agente || undefined;
+        const r = await rpc('revisao_perguntar_rapido', {
+          pergunta, trecho: pend.trecho || '', pagina: i, agente: agId,
+        });
+        const it = {
+          id: novoId(), tipo: 'nota', origem: 'pergunta', pagina: i,
+          x: pend.x, y: pend.y, pergunta, texto: r.resposta, agente: r.agente,
+        };
+        this.perguntaPendente = null;
+        this._mudar(() => this.itens.push(it));
+        this._abrirNota(it.id, false);
+      } catch (err) {
+        pend.enviando = false;
+        area.disabled = false;
+        btOk.disabled = false;
+        btCancel.disabled = false;
+        st.textContent = '';
+        avisar(err.message, 'erro', 6000);
+        area.focus();
+      }
+    };
+    btOk.onclick = enviar;
+    area.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); fechar(); }
+      else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); enviar(); }
+    });
+    html.append(p);
+    requestAnimationFrame(() => {
+      const pg = p.closest('.pagina')?.getBoundingClientRect(), r = p.getBoundingClientRect();
+      if (pg && r.right > pg.right - 6) p.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
+      area.focus();
+    });
+  }
+
+  // ------------------------------------------------------------ ferramenta Traduzir (somente modo leitura de PDF)
+  _abrirConfirmarTraducao(i, quads, texto) {
+    if (!this.app.leitura) return;
+    this._fecharNota();
+    this._fecharItem();
+    this.perguntaPendente = null;
+    this.traducaoPendente = { pagina: i, quads, texto: texto || '' };
+    this.desenhar(i);
+  }
+
+  _popupConfirmarTraducao(html, pend, i, vp) {
+    const xs = pend.quads.flatMap((q) => [q[0], q[2]]), ys = pend.quads.flatMap((q) => [q[1], q[3]]);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys);
+    const [bx, by] = this._naTela(i, x0, y0);
+    const box = el(`<div class="rev-trad-conf" style="left:${bx / vp.width * 100}%;top:${by / vp.height * 100}%">
+      <div class="rev-trad-conf-topo"><span class="rev-trad-ic">${icone('traducao')}</span><span>Traduzir trecho</span></div>
+      <textarea class="rev-trad-conf-txt" rows="2" placeholder="Trecho em inglês para traduzir…" spellcheck="false"></textarea>
+      <div class="rev-trad-conf-pe"><span class="esp"></span>
+        <button class="botao rev-trad-cancel">Cancelar</button>
+        <button class="botao primario rev-trad-ok">OK</button></div></div>`);
+    const area = $('.rev-trad-conf-txt', box);
+    area.value = pend.texto || '';
+    box.addEventListener('pointerdown', (e) => e.stopPropagation());
+    box.addEventListener('click', (e) => e.stopPropagation());
+    const cancelar = () => { this.traducaoPendente = null; this.desenhar(i); };
+    const confirmarTrad = () => {
+      const trecho = area.value.replace(/\s+/g, ' ').trim();
+      if (!trecho) { avisar('Selecione ou digite um trecho para traduzir.', 'aviso'); area.focus(); return; }
+      const dados = { pagina: i, quads: pend.quads, texto: trecho };
+      this.traducaoPendente = null;
+      this._executarTraducao(dados);
+    };
+    $('.rev-trad-cancel', box).onclick = cancelar;
+    $('.rev-trad-ok', box).onclick = confirmarTrad;
+    area.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); cancelar(); }
+      else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); confirmarTrad(); }
+    });
+    html.append(box);
+    requestAnimationFrame(() => {
+      const pg = box.closest('.pagina')?.getBoundingClientRect(), r = box.getBoundingClientRect();
+      if (pg && r.right > pg.right - 6) box.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
+      $('.rev-trad-ok', box).focus();
+    });
+  }
+
+  async _executarTraducao({ pagina, quads, texto }) {
+    const id = novoId();
+    const it = { id, tipo: 'traducao', pagina, quads, texto, traducao: '' };
+    this.traduzindoIds.add(id);
+    this.itens.push(it);
+    this.desenhar(pagina);
+    try {
+      const contexto = await this._textoPerto({ tipo: 'nota', pagina, x: quads[0][0], y: quads[0][3] });
+      const agId = this.app.assistente?.agente || undefined;
+      const r = await rpc('leitura_traduzir', { trecho: texto, contexto, pagina, agente: agId });
+      this.traduzindoIds.delete(id);
+      this._mudar(() => {
+        const alvo = this.itens.find((x) => x.id === id);
+        if (alvo) {
+          alvo.traducao = r.traducao;
+          alvo.agente = r.agente;
+          alvo.dic_id = r.entrada?.id || '';
+        }
+      });
+      if (r.dicionario) this.app.dicionario = r.dicionario;
+      avisar('Trecho traduzido e salvo com gramática e dicas no Dicionário Pessoal.', 'ok', { tempo: 4200 });
+    } catch (err) {
+      this.traduzindoIds.delete(id);
+      this.itens = this.itens.filter((x) => x.id !== id);
+      this.desenhar(pagina);
+      avisar('Não consegui traduzir: ' + err.message, 'erro', 6500);
+    }
+  }
+
+  _alternarTraducao(id) {
+    const it = this.itens.find((x) => x.id === id && x.tipo === 'traducao');
+    if (!it || this.traduzindoIds.has(id)) return;
+    it.oculta = !it.oculta;
+    this.desenhar(it.pagina);
+    this.persistirDepois();
   }
 }
 

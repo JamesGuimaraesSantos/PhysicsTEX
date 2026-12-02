@@ -878,3 +878,49 @@ class Assistente:
             except Exception as falha:          # guardar o histórico nunca pode impedir o fim de chegar à página
                 print('assistente:', falha)
         self._evento('fim', **fim)
+
+
+def consulta_rapida(projeto, prompt, ident='claude', modelo='', esforco='', timeout=90):
+    """Chamada única, isolada e somente leitura a um agente (usada em '?' rápido e tradução).
+    Não altera arquivos e não interfere na conversa aberta no painel do assistente."""
+    ag = agente(ident)
+    exe = ag.programa()
+    if not exe:
+        raise FileNotFoundError('O %s não está instalado neste computador.' % ag.nome)
+    cwd = str(projeto) if projeto and Path(projeto).is_dir() else str(Path.home())
+    args, entrada = ag.argumentos(exe, prompt, None, modelo or '', False, 'leitura', (), esforco or '')
+    try:
+        r = subprocess.run(
+            args, cwd=cwd, input=entrada, capture_output=True, text=True,
+            encoding='utf-8', errors='replace', timeout=timeout, **plataforma.run_kwargs(),
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError('O %s demorou demais para responder.' % ag.nome)
+    except OSError as erro:
+        raise RuntimeError('Não consegui chamar o %s: %s' % (ag.nome, erro))
+
+    ctx, partes_texto, resultado = {}, [], None
+    for linha in (r.stdout or '').splitlines():
+        try:
+            ev = json.loads(linha)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        for tipo, dados in ag.traduzir(ev, ctx, cwd):
+            if tipo == 'texto' and dados.get('t'):
+                partes_texto.append(dados['t'])
+            elif tipo == 'fim':
+                resultado = dados
+            elif tipo == 'uso':
+                salvar_uso_claude(dados['info'])
+
+    stderr = (r.stderr or '').strip()
+    if resultado and resultado.get('erro'):
+        raise RuntimeError(str(resultado['erro']))
+    texto = (resultado.get('texto') if resultado else '') or ''.join(partes_texto)
+    texto = texto.strip()
+    if not texto:
+        erro = ctx.get('erro') or _resumo_erro(stderr) or ('O %s terminou sem responder.' % ag.nome)
+        raise RuntimeError(erro)
+    return texto, ag.id

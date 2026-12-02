@@ -23,7 +23,7 @@ from pathlib import Path
 
 from . import sincronia
 
-TIPOS = ('caneta', 'marca', 'texto', 'nota')
+TIPOS = ('caneta', 'marca', 'texto', 'nota', 'traducao')
 
 
 def pasta(projeto):
@@ -101,9 +101,13 @@ def limpar_itens(itens):
         # "Perguntar ao…" (leitura): a pergunta, a resposta, quem respondeu e o número dela (M3)
         if it.get('estado') in ('feito', 'pendente', 'respondida'):
             base['estado'] = it['estado']
-        for campo, limite in (('instrucao', 2000), ('motivo', 600), ('resposta', 20000)):
+        for campo, limite in (('instrucao', 2000), ('motivo', 600), ('resposta', 20000), ('pergunta', 2000)):
             if str(it.get(campo) or '').strip():
                 base[campo] = str(it[campo])[:limite]
+        if it.get('origem') in ('pergunta',):
+            base['origem'] = it['origem']
+        if it.get('dic_id'):
+            base['dic_id'] = str(it['dic_id'])[:40]
         if it.get('agente') in ('claude', 'agy', 'codex'):
             base['agente'] = it['agente']
         if it.get('pedido_tipo') in ('editar', 'duvida'):          # 3.15: pedido de alteração ou dúvida (escolhido à mão)
@@ -123,6 +127,14 @@ def limpar_itens(itens):
             if not quads:
                 continue
             base.update(cor=_cor(it.get('cor'), '#ffd43b'), quads=quads, texto=str(it.get('texto') or '')[:4000])
+        elif t == 'traducao':
+            quads = [[round(_num(q[i]), 2) for i in range(4)] for q in (it.get('quads') or [])[:500]
+                     if isinstance(q, (list, tuple)) and len(q) == 4]
+            if not quads:
+                continue
+            base.update(quads=quads, texto=str(it.get('texto') or '')[:4000], traducao=str(it.get('traducao') or '')[:4000])
+            if it.get('oculta') is True:
+                base['oculta'] = True
         else:
             base.update(x=round(_num(it.get('x')), 2), y=round(_num(it.get('y')), 2), texto=str(it.get('texto') or '')[:8000])
             if t == 'texto':
@@ -199,13 +211,14 @@ NOMES_AGENTES = {'claude': 'Claude', 'agy': 'Antigravity', 'codex': 'Codex'}
 
 
 def _com_resposta(texto, it):
-    """O texto da anotação com a pergunta e a resposta do agente (modo leitura), para o leitor de PDF mostrar."""
-    if not it.get('resposta'):
+    """O texto da anotação com o comentário/pergunta e a resposta do agente, para o leitor de PDF mostrar."""
+    if not it.get('resposta') and not it.get('instrucao'):
         return texto
     partes = [texto] if texto else []
     if it.get('instrucao'):
-        partes.append('Pergunta: ' + it['instrucao'])
-    partes.append('Resposta (%s): %s' % (NOMES_AGENTES.get(it.get('agente'), 'IA'), it['resposta']))
+        partes.append(('Pergunta: ' if it.get('resposta') else 'Comentário: ') + it['instrucao'])
+    if it.get('resposta'):
+        partes.append('Resposta (%s): %s' % (NOMES_AGENTES.get(it.get('agente'), 'IA'), it['resposta']))
     return '\n\n'.join(partes)
 
 
@@ -248,6 +261,17 @@ def _anotacoes(itens, pagina_ref, proximo, autor):
                               '/Resources': {'/ExtGState': {'/G0': {'/Type': '/ExtGState', '/ca': 0.42, '/BM': '/Multiply'}}}}, corpo.encode()))
             refs.append(novo(dict(comum(it, pg), **{'/Subtype': '/Highlight', '/Rect': rect, '/QuadPoints': quadpoints, '/C': [r, g, b],
                                                    '/CA': 1, '/AP': {'/N': ap}, '/Contents': 'u:' + _com_resposta(it.get('texto') or 'Trecho marcado', it)})))
+        elif t == 'traducao':
+            qs = it['quads']
+            rect = [min(q[0] for q in qs), min(q[1] for q in qs), max(q[2] for q in qs), max(q[3] for q in qs)]
+            quadpoints = [c for x0, y0, x1, y1 in qs for c in (x0, y1, x1, y1, x0, y0, x1, y0)]
+            r, g, b = _rgb('#4c5bd4')
+            corpo = '%s %s %s RG 1.1 w [3 2] 0 d ' % (_n(r), _n(g), _n(b)) + ' '.join(
+                '%s %s m %s %s l S' % (_n(x0), _n(y0 + 0.6), _n(x1), _n(y0 + 0.6)) for x0, y0, x1, y1 in qs)
+            ap = novo(_fluxo({'/Type': '/XObject', '/Subtype': '/Form', '/BBox': rect}, corpo.encode()))
+            conteudo = ('Tradução: %s\n\nOriginal: %s' % (it.get('traducao') or '', it.get('texto') or '')).strip()
+            refs.append(novo(dict(comum(it, pg), **{'/Subtype': '/Underline', '/Rect': rect, '/QuadPoints': quadpoints,
+                                                   '/C': [r, g, b], '/AP': {'/N': ap}, '/Contents': 'u:' + conteudo})))
         elif t == 'texto':
             tam, x, y = it['tamanho'], it['x'], it['y']
             linhas = it['texto'].split('\n')
@@ -434,7 +458,14 @@ def _item_resumo(i):
     t = i['tipo']
     rot = (i['rotulo'] + ' · ') if i.get('rotulo') and i.get('resposta') else ''
     if t == 'nota':
+        if i.get('origem') == 'pergunta' and i.get('pergunta'):
+            return r'\item \textbf{%sPergunta rápida:} %s\newline \textbf{Resposta:} %s' % (
+                rot, _latex_esc(i['pergunta']).replace('\n', r'\newline '), _latex_esc(i['texto']).replace('\n', r'\newline '))
         return r'\item \textbf{%sNota:} ' % rot + _latex_esc(i['texto']).replace('\n', r'\newline ')
+    if t == 'traducao':
+        orig = _latex_esc(i.get('texto') or '').replace('\n', ' ')
+        trad = _latex_esc(i.get('traducao') or '').replace('\n', ' ')
+        return r"\item \textbf{Tradução:} ``%s'' $\rightarrow$ %s" % (orig, trad)
     if t == 'texto':
         return r'\item \textbf{%sTexto escrito no PDF:} ' % rot + _latex_esc(i['texto']).replace('\n', r'\newline ')
     if t == 'marca':

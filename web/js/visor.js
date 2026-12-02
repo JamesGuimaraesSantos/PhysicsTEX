@@ -55,7 +55,11 @@ export class Visor {
     this.rolagem.tabIndex = 0;
     this.rolagem.addEventListener('scroll', () => this._aoRolar(), { passive: true });
     // clicar no PDF dá o foco a ele: as setas passam a rolar o PDF (e não o código)
-    this.rolagem.addEventListener('mousedown', () => this.rolagem.focus({ preventScroll: true }));
+    this.rolagem.addEventListener('mousedown', () => {
+      this._cancelarSincronia();
+      this._alvoTeclado = null;
+      this.rolagem.focus({ preventScroll: true });
+    });
     this.rolagem.addEventListener('keydown', (e) => this._teclado(e));
     this.rolagem.addEventListener('wheel', (e) => this._roda(e), { passive: false });
     new ResizeObserver(() => { cancelAnimationFrame(this._rafRedim); this._rafRedim = requestAnimationFrame(() => this._aoRedimensionar()); }).observe(this.rolagem);
@@ -152,6 +156,8 @@ export class Visor {
   }
 
   limpar(raiz = null) {
+    this._cancelarSincronia();
+    this._alvoTeclado = null;
     if (this.doc) destruir(this.doc);
     this.doc = null;
     this.paginas.forEach((p) => { p.tarefa?.cancel(); soltar(p.canvas); p.div.remove(); });
@@ -593,28 +599,56 @@ export class Visor {
   // ao abrir, ir para a página…) a TELA às vezes ficava mostrando uma posição um pouco acima da que o código usa:
   // a caneta e o marca-texto da revisão marcavam linhas abaixo do clique, até a pessoa rolar com a roda (que o
   // WebKit faz por conta própria e ressincroniza). Por isso toda rolagem por código: vai para uma posição absoluta
-  // em pixels inteiros da tela (_alinhar) e, no quadro seguinte, força a tela a receber a posição (_sincronizar).
+  // em pixels inteiros da tela (_alinhar) e, depois que a rolagem sossega, força a tela a receber a posição
+  // (_sincronizar). Tanto o timer quanto os dois requestAnimationFrame são canceláveis: antes, o segundo rAF
+  // ficava solto e devolvia scrollTop para uma posição antiga no meio da repetição das setas, causando travadas e saltos.
   _alinhar(y) { const d = window.devicePixelRatio || 1; return Math.round(Math.max(0, y) * d) / d; }
 
+  _limitarY(y) {
+    const max = Math.max(0, this.rolagem.scrollHeight - this.rolagem.clientHeight);
+    return this._alinhar(Math.min(max, Math.max(0, y)));
+  }
+
+  _cancelarSincronia() {
+    clearTimeout(this._tSinc);
+    cancelAnimationFrame(this._rafSinc1);
+    cancelAnimationFrame(this._rafSinc2);
+    this._tSinc = this._rafSinc1 = this._rafSinc2 = null;
+  }
+
   rolarPara(y, suave = false) {
-    this.rolagem.scrollTo({ top: this._alinhar(y), behavior: suave ? 'smooth' : 'auto' });
-    this._sincronizar(suave ? 700 : 0);
+    this._cancelarSincronia();
+    const alvo = this._limitarY(y);
+    this.rolagem.scrollTo({ top: alvo, behavior: suave ? 'smooth' : 'auto' });
+    this._sincronizar(suave ? 700 : 120);
+    return alvo;
   }
 
   _fixar(y, x = null) {
+    this._cancelarSincronia();
+    this._alvoTeclado = null;
     this.rolagem.scrollTop = this._alinhar(y);
     if (x != null) this.rolagem.scrollLeft = this._alinhar(x);
-    this._sincronizar();
+    this._sincronizar(120);
   }
 
   // mexe a rolagem um pixel da tela e devolve no quadro seguinte: o WebKit manda a posição nova para a tela
-  _sincronizar(atraso = 0) {
-    clearTimeout(this._tSinc);
-    this._tSinc = setTimeout(() => requestAnimationFrame(() => {
-      const r = this.rolagem, y = r.scrollTop, um = 1 / (window.devicePixelRatio || 1);
-      r.scrollTop = y + um <= r.scrollHeight - r.clientHeight ? y + um : Math.max(0, y - um);
-      requestAnimationFrame(() => { r.scrollTop = y; });
-    }), atraso);
+  _sincronizar(atraso = 120) {
+    this._cancelarSincronia();
+    this._tSinc = setTimeout(() => {
+      this._tSinc = null;
+      this._rafSinc1 = requestAnimationFrame(() => {
+        this._rafSinc1 = null;
+        const r = this.rolagem, y = r.scrollTop, um = 1 / (window.devicePixelRatio || 1);
+        const max = Math.max(0, r.scrollHeight - r.clientHeight);
+        if (!max) return;
+        r.scrollTop = y + um <= max ? y + um : Math.max(0, y - um);
+        this._rafSinc2 = requestAnimationFrame(() => {
+          this._rafSinc2 = null;
+          r.scrollTop = y;
+        });
+      });
+    }, atraso);
   }
 
   _teclado(e) {
@@ -625,11 +659,25 @@ export class Visor {
     if (e.ctrlKey || e.metaKey || e.altKey || !this.paginas.length) return;
     const r = this.rolagem, h = r.clientHeight;
     const passo = { ArrowDown: 70, ArrowUp: -70, PageDown: h * 0.9, PageUp: -h * 0.9, ' ': e.shiftKey ? -h * 0.9 : h * 0.9 }[e.key];
-    if (passo !== undefined) { this.rolarPara((this._alvoTeclado ?? r.scrollTop) + passo, Math.abs(passo) > 100); this._alvoTeclado = this._alinhar((this._alvoTeclado ?? r.scrollTop) + passo); clearTimeout(this._tAlvo); this._tAlvo = setTimeout(() => { this._alvoTeclado = null; }, 400); e.preventDefault(); return; }
+    if (passo !== undefined) {
+      const suave = Math.abs(passo) > 100;
+      const base = suave ? (this._alvoTeclado ?? r.scrollTop) : r.scrollTop;
+      const alvo = this.rolarPara(base + passo, suave);
+      clearTimeout(this._tAlvo);
+      if (suave) {
+        this._alvoTeclado = alvo;
+        this._tAlvo = setTimeout(() => { this._alvoTeclado = null; }, 450);
+      } else {
+        this._alvoTeclado = null;
+      }
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'g' || e.key === 'G') { this.focarPagina(); e.preventDefault(); return; }
-    if (e.key === 'Home') { this.rolarPara(0); e.preventDefault(); }
-    else if (e.key === 'End') { this.rolarPara(r.scrollHeight); e.preventDefault(); }
+    if (e.key === 'Home') { this._alvoTeclado = null; this.rolarPara(0); e.preventDefault(); }
+    else if (e.key === 'End') { this._alvoTeclado = null; this.rolarPara(r.scrollHeight); e.preventDefault(); }
     else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      this._alvoTeclado = null;
       const atual = this.paginaAtual(), p = this.paginas[atual];
       const inicioDela = p ? p.div.offsetTop - MARGEM : 0;
       let alvo = e.key === 'ArrowRight' ? atual + 2 : (r.scrollTop > inicioDela + 8 ? atual + 1 : atual);
@@ -672,6 +720,8 @@ export class Visor {
   zoomEm(fator, x, y) { this.definirZoom(this.escala * fator, { x, y }); }
 
   _roda(e) {
+    this._cancelarSincronia();
+    this._alvoTeclado = null;
     if (!e.ctrlKey) return;
     e.preventDefault();
     this.zoomEm(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0022)), e.clientX, e.clientY);

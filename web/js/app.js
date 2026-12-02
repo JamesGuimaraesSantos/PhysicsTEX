@@ -113,6 +113,7 @@ class App {
       '#busca-maiusculas': 'maiusculas', '#busca-regex': 'regex',
       '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-pdf-pacote': 'enviar', '#bt-buscar-cmd': 'busca', '#bt-pdf-duas': 'duasPaginas',
       '#bt-comandos-ant': 'setaEsq', '#bt-comandos-prox': 'setaDir', '#bt-comandos-quebra': 'quebra', '#bt-comandos-gerenciar': 'config',
+      '#bt-abas-ant': 'setaEsq', '#bt-abas-prox': 'setaDir',
       '#bt-zoom-menos': 'menos', '#bt-zoom-mais': 'mais', '#bt-zoom-largura': 'largura', '#bt-zoom-pagina': 'pagina',
       '#bt-pdf-escuro': 'lua', '#bt-pdf-revisao': 'revisao', '#pdf-voltar': 'setaEsq', '#bt-assistente': 'assistente',
           };
@@ -312,7 +313,10 @@ class App {
     this._botoesComandos();
     requestAnimationFrame(() => this._altComandos());
     this.registrarAtividade();                  // ir e voltar da tela inicial é uma ação (e fecha a conta do que corria)
-    if (ver) this.atualizarCartoes();           // dúvidas respondidas desde a última vez viram cartões
+    if (ver) {
+      this.atualizarCartoes();           // dúvidas respondidas desde a última vez viram cartões
+      this.atualizarDicionario();        // trechos traduzidos no modo leitura alimentam o Dicionário Pessoal (PDF)
+    }
     if (ver) {
       if (this.leitura) leitura.salvarPosicao(this);
       paineis.desenharInicio(this);
@@ -550,6 +554,21 @@ class App {
     this.cartoes = r;
     if (mudou && this.inicioVisivel) paineis.desenharInicio(this);
   }
+
+  // dicionário pessoal de inglês (4.1): trechos traduzidos no modo leitura → PDF com explicação, gramática e dicas
+  async atualizarDicionario() {
+    const r = await rpc('dicionario_resumo').catch(() => ({ total: 0, tem_pdf: false, ultimas: [] }));
+    const mudou = JSON.stringify(r) !== JSON.stringify(this.dicionario);
+    this.dicionario = r;
+    if (mudou && this.inicioVisivel) paineis.desenharInicio(this);
+  }
+  async abrirDicionarioPdf() {
+    try {
+      await rpc('dicionario_abrir_pdf');
+      this.atualizarDicionario();
+    } catch (e) { avisar('Não consegui abrir o PDF do dicionário: ' + e.message, 'erro'); }
+  }
+  abrirDicionario() { return paineis.abrirDicionario(this); }
 
   abrirFormulario() { return formulario.abrir(this); }
   abrirHistorico(c = null) { return historico.abrir(this, c); }

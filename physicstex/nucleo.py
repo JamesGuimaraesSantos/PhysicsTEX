@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, estudo, estatisticas, estrutura, historico, leitura, locais, modelos, nuvem, ortografia, pacote, plataforma, referencias, revisao, scan, sincronia, vigia
+from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, dicionario, estudo, estatisticas, estrutura, historico, leitura, locais, modelos, nuvem, ortografia, pacote, plataforma, referencias, revisao, scan, sincronia, vigia
 from .eventos import Eventos
 
 PADRAO = {
@@ -1701,6 +1701,93 @@ class Nucleo:
         if not self.leitura:
             raise LookupError('Nenhum PDF aberto para leitura.')
         return leitura.gravar_recortes(self.leitura['chave'], imagens)
+
+    def rpc_revisao_perguntar_rapido(self, pergunta, trecho='', pagina=0, agente=None):
+        """Pergunta rápida da ferramenta '?' (revisão de projeto ou leitura): resposta direta em post-it."""
+        pergunta = str(pergunta or '').strip()
+        if not pergunta:
+            raise ValueError('Escreva a pergunta primeiro.')
+        ag = self._agente(agente)
+        esforco = str(self.cfg.get('assistente_esforco') or 'low').lower()
+        if esforco not in ('low', 'medium', 'high'):
+            esforco = 'low'
+        base = self._base_revisao() if (self.leitura or self.projeto) else None
+        nome_doc = self.leitura['nome'] if self.leitura else (self.projeto.name if self.projeto else 'documento')
+        partes = [
+            dicionario.PROMPT_PERGUNTA_RAPIDA,
+            f'\nDocumento: {nome_doc} (página {int(pagina or 0) + 1})',
+        ]
+        if str(trecho or '').strip():
+            partes.append(f'Trecho próximo no PDF: "{str(trecho).strip()[:700]}"')
+        partes.append(f'Pergunta: {pergunta}')
+        resposta, ag_usado = assistente.consulta_rapida(
+            base, '\n'.join(partes), ident=ag, modelo=self._modelo(ag), esforco=esforco, timeout=90,
+        )
+        return {'resposta': resposta, 'agente': ag_usado}
+
+    def rpc_leitura_traduzir(self, trecho, contexto='', pagina=0, agente=None):
+        """Traduz um trecho no modo leitura de PDF e grava tradução + explicação + gramática no Dicionário Pessoal (PDF)."""
+        if not self.leitura:
+            raise PermissionError('A ferramenta de tradução está disponível apenas no modo de leitura de PDF.')
+        trecho = ' '.join(str(trecho or '').split()).strip()
+        if not trecho:
+            raise ValueError('Selecione um trecho para traduzir.')
+        ag = self._agente(agente)
+        esforco = str(self.cfg.get('assistente_esforco') or 'low').lower()
+        if esforco not in ('low', 'medium', 'high'):
+            esforco = 'low'
+        partes = [
+            dicionario.PROMPT_TRADUCAO,
+            f'\nDocumento: {self.leitura["nome"]} (página {int(pagina or 0) + 1})',
+            f'Trecho em inglês: "{trecho[:2000]}"',
+        ]
+        if str(contexto or '').strip() and str(contexto).strip() != trecho:
+            partes.append(f'Contexto ao redor: "{str(contexto).strip()[:800]}"')
+        bruto, ag_usado = assistente.consulta_rapida(
+            self.leitura['pasta'], '\n'.join(partes), ident=ag, modelo=self._modelo(ag), esforco=esforco, timeout=90,
+        )
+        parsed = dicionario.extrair_json_traducao(bruto)
+        entrada = dicionario.adicionar(
+            trecho=trecho,
+            traducao=parsed['traducao'],
+            explicacao=parsed['explicacao'],
+            gramatica=parsed['gramatica'],
+            dicas=parsed['dicas'],
+            livro=self.leitura['nome'],
+            pagina=int(pagina or 0),
+            agente=ag_usado,
+        )
+        return {
+            'traducao': entrada['traducao'],
+            'entrada': entrada,
+            'agente': ag_usado,
+            'dicionario': dicionario.resumo(),
+        }
+
+    # ------------------------------------------------------------------ dicionário pessoal (4.1)
+    def rpc_dicionario_resumo(self):
+        return dicionario.resumo()
+
+    def rpc_dicionario_listar(self):
+        return {'entradas': dicionario.listar(), 'resumo': dicionario.resumo()}
+
+    def rpc_dicionario_excluir(self, id):
+        ok = dicionario.excluir(str(id))
+        return {'ok': ok, 'resumo': dicionario.resumo()}
+
+    def rpc_dicionario_abrir_pdf(self):
+        pdf = dicionario.caminho_pdf()
+        if not pdf.is_file():
+            pdf = dicionario.gerar_pdf()
+        plataforma.abrir_externo(pdf)
+        return {'caminho': str(pdf)}
+
+    def rpc_dicionario_mostrar_pasta(self):
+        pdf = dicionario.caminho_pdf()
+        if not pdf.is_file():
+            pdf = dicionario.gerar_pdf()
+        plataforma.mostrar_na_pasta(pdf)
+        return {'caminho': str(pdf)}
 
     def miniatura_leitura(self, chave):
         try:

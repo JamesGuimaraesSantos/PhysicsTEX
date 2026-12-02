@@ -493,10 +493,10 @@ export async function novidades(app) {
     <span style="flex:none;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--destaque-suave);color:var(--destaque)">${icone(ic)}</span>
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
-    <p>Onde fica cada coisa nova:</p>
-    ${item('marcaTexto', 'Marcar o que já está selecionado', 'Na revisão, selecione um trecho do PDF e clique em <b>Marca-texto</b>: ele fica marcado na hora.')}
-    ${item('pergunta', 'Dúvidas e alterações na mesma revisão', 'Em <b>Revisar com o agente</b>, cada marca é um pedido de alteração ou uma <b>dúvida</b> (o agente só responde). A resposta fica no selo <b>M</b> na margem do PDF. Quando o agente termina, a revisão fecha e o PDF volta ao compilado.')}
-    ${item('assistente', 'Agente instalado no caminho', 'Se o agente ainda não estiver instalado, o pedido espera e segue sozinho depois da instalação. O terminal fecha sozinho quando dá certo.')}
+    <p>O que há de novo nesta versão:</p>
+    ${item('interrogacao', 'Ferramenta ? (pergunta rápida em post-it)', 'Na revisão e na leitura de PDF, clique em qualquer ponto para fazer uma pergunta simples ao agente e receber a resposta direta colada em um post-it.')}
+    ${item('traducao', 'Traduzir na leitura + Dicionário Pessoal em PDF', 'No modo de leitura de PDF, passe sobre trechos em inglês e clique em OK para ver a tradução logo abaixo — e monte automaticamente seu Dicionário Pessoal em PDF na tela inicial com explicação, gramática e dicas.')}
+    ${item('marcaTexto', 'Revisão e editor mais fluidos', 'Marca-texto e texto clicáveis (8 cores e comentários), cor original preservada ao enviar à IA, diff palavra por palavra no editor, rolagem pelas setas sem travar e setas na barra de abas.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });
