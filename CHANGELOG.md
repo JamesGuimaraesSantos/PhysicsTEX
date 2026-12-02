@@ -1,12 +1,22 @@
 # Mudanças
 
+## 5.1 — 2026-12-02
+
+Visual de fichas físicas 3D integrado ao tema, fallback automático em conflitos de modelo de IA e painel de novidades organizado por série.
+
+- **Dicionário Pessoal abre direto para leitura dentro do app.** Removido o botão *Ver entradas* da tela inicial; clicar em **Abrir** no Dicionário Pessoal abre o PDF diretamente dentro do PhysicsTEX com todas as ferramentas de revisão (Caneta, Marca-texto, Texto, Nota, `?`, Apagar e Perguntar ao agente), ocultando a ferramenta **Traduzir**.
+- **Abertura na tela inicial (Home) por padrão.** Ao abrir o PhysicsTEX normalmente, ele agora começa pela tela inicial (com acesso direto a *Projetos*, *Leituras*, *Cartões de revisão* e *Dicionário Pessoal*); quem preferir abrir direto no último projeto pode mudar em Configurações → Geral.
+- **Upgrade visual dos Cartões de revisão + 100% integrado ao tema.** Na aba `Cartões de revisão` da tela inicial, cada pasta (`Cartões de revisão - <nome do projeto>`) aparece como um cartão limpo em pilha sutil (sem texto interno nem tela intermediária — basta clicar para abrir direto os cartões); ao estudar, a janela exibe cabeçalho único com botão de fechar (`×`) e virada 3D sem sobreposição no WebKitGTK entre a capa e o verso LaTeX em KaTeX, acompanhando automaticamente todas as cores do tema visual escolhido nas Configurações.
+- **Seletor de modelos de IA menos ambíguo + fallback automático para o Padrão.** O botão de modelo indica explicitamente a qual agente pertence (`Claude: …`, `Antigravity: …`, `Codex: …`) e o menu exibe o cabeçalho do agente ativo. Em caso de conflito ou incompatibilidade com o modelo/esforço selecionado (no painel, `?`, `Traduzir` ou `Cartões de revisão`), o app troca automaticamente para o **Padrão** do agente, grava a correção e exibe um aviso.
+- **Janela de Novidades com resumo da série inteira e correções agrupadas.** O resumo da versão mantém os destaques principais da série `5.x` inteira e agrupa ajustes e correções em um bloco recolhível **Correções e ajustes**.
+
 ## 5.0 — 2026-12-02
 
 Cartões de revisão a partir do código LaTeX dos seus projetos.
 
 - **Ferramenta `Cartão` na revisão de projetos LaTeX (seleção retangular → código LaTeX da fonte).** Na tela de revisão de projetos, arraste um retângulo sobre qualquer fórmula, teorema, demonstração ou parágrafo do PDF (como um recorte de tela): o PhysicsTEX mapeia a região via SyncTeX, extrai o código LaTeX real da fonte `.tex` (expandindo automaticamente ambientes como `equation`, `align`, `theorem`, `proof`, `\[...\]` e trazendo as macros do preâmbulo) e abre a caixinha para definir a frase de capa (sem resposta).
 - **Capa manual ou gerada por IA em segundo plano (com escolha de agente e modelo).** Escreva a frase de capa manualmente ou clique em **Gerar título com IA** escolhendo Claude, Antigravity ou Codex (e modelo/esforço): o cartão some da tela na hora para você continuar selecionando vários trechos em sequência enquanto a IA gera a frase de resumo em segundo plano e salva automaticamente.
-- **Aba `Cartões de revisão` na página inicial agrupada em pastas por projeto.** Na tela inicial, ao lado de *Projetos* e *Leituras*, a nova aba agrupa os cartões em pastas nomeadas **`Cartões de revisão - <nome do projeto>`**, com acesso rápido para **Estudar** (frente com a frase de resumo sem resposta → virar para ver o verso LaTeX renderizado em KaTeX, com opção de ver o código `.tex`, embaralhar, revisar com repetição espaçada e pular direto para a linha do projeto) ou **Abrir pasta** (buscar, editar capa/LaTeX, regenerar capa com IA ou apagar).
+- **Aba `Cartões de revisão` na página inicial agrupada em pastas por projeto.** Na tela inicial, ao lado de *Projetos* e *Leituras*, a nova aba agrupa os cartões em pastas nomeadas **`Cartões de revisão - <nome do projeto>`**, com acesso rápido para **Estudar** e **Abrir**.
 
 ## 4.1 — 2026-12-02
 

@@ -472,8 +472,16 @@ def resumo(agora=None):
             'hoje': 0,
             'gerando': 0,
             'atualizado_em': 0,
+            'previa': '',
+            'previas': [],
         })
         p['total'] += 1
+        tit = str(it.get('titulo') or '').strip()
+        if tit and it.get('titulo_estado') != 'gerando':
+            if not p['previa']:
+                p['previa'] = tit
+            if len(p['previas']) < 3:
+                p['previas'].append(tit)
         eh_hoje = (it.get('vezes', 0) == 0) or (it.get('proxima', 0) <= agora + 3600)
         if eh_hoje:
             p['hoje'] += 1

@@ -123,8 +123,8 @@ export function seletorAgente(app, { rotulo = 'Agente:', comModelo = true } = {}
     });
     if (btMod) {
       const txt = app.assistente.rotuloModelo();
-      btMod.innerHTML = `<span>${esc(txt)}</span>${icone('setaBaixo', 'seta')}`;
-      btMod.title = `Modelo e esforço do ${app.assistente.nome}: ${txt}. Clique para trocar.`;
+      btMod.innerHTML = `<span class="as-mod-ag">${esc(app.assistente.nome)}:</span><span>${esc(txt)}</span>${icone('setaBaixo', 'seta')}`;
+      btMod.title = `Modelo e esforço exclusivos do ${app.assistente.nome}: ${txt}. Clique para trocar.`;
     }
   };
   s.querySelectorAll('button[data-ag]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); app.assistente.trocar(b.dataset.ag); marcar(); }; });
@@ -198,8 +198,26 @@ export class Assistente {
     if (this.rodando) { avisar(`Espere o ${this.nome} terminar (ou pare) para trocar de agente.`, 'aviso'); return; }
     this._agente = id;
     this._desenharTopo();
+    this._conferirModelo(id);
     for (const f of this.aoTrocar) { try { f(id); } catch (e) { console.error(e); } }
     if (this.visivel) this.carregar();
+  }
+
+  async _conferirModelo(ag) {
+    const k = this._chaveModelo(ag), atual = this.app.cfg?.[k] || '';
+    if (!atual) return;
+    let lista = ag === 'claude' ? Object.entries(MODELOS_CLAUDE) : null;
+    if (!lista) {
+      lista = await rpc('assistente_modelos', { agente: ag }).catch(() => []);
+      if (lista.length) this._nomesModelos = { ...(this._nomesModelos || {}), [ag]: Object.fromEntries(lista) };
+    }
+    if (lista.length && !lista.some(([v]) => v === atual)) {
+      await this.app.mudarConfig({ [k]: '' });
+      this._desenharModelo();
+      avisar(`O modelo “${atual}” entrou em conflito com o ${AGENTES[ag].nome} e foi trocado para o Padrão.`, 'aviso', { tempo: 6500 });
+    } else if (lista.length) {
+      this._desenharModelo();
+    }
   }
 
   // menu do botão ✦ e do título do painel: os três agentes, o atual marcado
@@ -261,6 +279,14 @@ export class Assistente {
       lista = await rpc('assistente_modelos', { agente: ag }).catch(() => []);
       this._nomesModelos = { ...(this._nomesModelos || {}), [ag]: Object.fromEntries(lista) };
     }
+    let atualEfetivo = atual;
+    if (atualEfetivo && lista.length && !lista.some(([v]) => v === atualEfetivo)) {
+      await this.app.mudarConfig({ [k]: '' });
+      atualEfetivo = '';
+      this._desenharModelo();
+      if (aoMudar) aoMudar();
+      avisar(`O modelo “${atual}” não está disponível no ${AGENTES[ag].nome}: trocado automaticamente para o Padrão.`, 'aviso', { tempo: 6500 });
+    }
     const sub = { haiku: 'o mais rápido e econômico', opus: 'mais caprichado, gasta mais do limite' };
     const aplicar = async (mud) => {
       await this.app.mudarConfig(mud);
@@ -268,9 +294,10 @@ export class Assistente {
       if (aoMudar) aoMudar();
     };
     menu(r.left, r.bottom + 4, [
-      { texto: 'Padrão', sub: `o mesmo do ${AGENTES[ag].programa} no terminal`, marcado: !atual, acao: () => aplicar({ [k]: '' }) },
+      { texto: `Modelo do ${AGENTES[ag].nome}`, classe: 'apagado' },
+      { texto: `Padrão (${AGENTES[ag].nome})`, sub: `o mesmo do ${AGENTES[ag].programa} no terminal`, marcado: !atualEfetivo, acao: () => aplicar({ [k]: '' }) },
       '-',
-      ...lista.map(([v, n]) => ({ texto: n, sub: ag === 'claude' ? sub[v] : undefined, marcado: v === atual, acao: () => aplicar({ [k]: v }) })),
+      ...lista.map(([v, n]) => ({ texto: n, sub: ag === 'claude' ? sub[v] : undefined, marcado: v === atualEfetivo, acao: () => aplicar({ [k]: v }) })),
       ...(lista.length ? [] : [{ texto: ag === 'agy' ? 'Entre na conta para ver os modelos' : 'Faça um pedido para o Codex listar os modelos', classe: 'apagado' }]),
       '-',
       ...ESFORCOS.map(([id, rot, desc]) => ({

@@ -102,6 +102,13 @@ class TesteFerramentas41(unittest.TestCase):
         self.assertEqual(res['dicionario']['total'], 1)
         self.assertTrue(dicionario.caminho_pdf().is_file())
 
+        # Abrir o Dicionário Pessoal em modo leitura dentro do app: funciona, mas bloqueia Traduzir
+        r_dic = nuc.rpc_dicionario_abrir_leitura()
+        self.assertTrue(r_dic['eh_dicionario'])
+        self.assertTrue(Path(r_dic['caminho']).is_file())
+        with self.assertRaises(PermissionError):
+            nuc.rpc_leitura_traduzir('Should not translate inside dictionary')
+
 
 if __name__ == '__main__':
     unittest.main()

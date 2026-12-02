@@ -350,7 +350,7 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
       }
       corpo.append(chave('mostrar_ocultos', 'Mostrar arquivos ocultos e auxiliares', 'Mostra na árvore o que normalmente fica escondido: pastas como .git e .vscode e os temporários da compilação (.aux, .log…).'));
       h('Projetos');
-      corpo.append(escolha('ao_abrir', 'Ao abrir o PhysicsTEX', 'Abrir direto o último projeto em que você trabalhou ou começar pela tela inicial.', [['ultimo', 'Último projeto'], ['inicio', 'Tela inicial']]));
+      corpo.append(escolha('ao_abrir', 'Ao abrir o PhysicsTEX', 'Começar pela tela inicial (Home) ou abrir direto o último projeto em que você trabalhou.', [['inicio', 'Tela inicial'], ['ultimo', 'Último projeto']]));
       const autor = el(`<div class="opcao"><div class="txt"><b>Seu nome</b><span>Aparece na saudação da tela inicial e vai como autor nos projetos novos.</span></div><input class="entrada" style="width:240px" value="${esc(app.cfg.autor || '')}"></div>`);
       $('input', autor).onchange = (e) => mudar({ autor: e.target.value.trim(), nome_confirmado: true });
       corpo.append(autor);
@@ -488,17 +488,42 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
 export const limparModelo = (m) => m.replace(/\$\{(\d+:)?((?:\\[{}]|[^{}])*)\}/g, '$2').replace(/\\([{}])/g, '$1');
 
 // ---------------------------------------------------------------- novidades da versão (aparece uma vez)
+// Regra da série (5.0+): mostrar sempre as novidades principais da versão inteira (ex.: na 5.1, manter o resumo
+// completo da 5.0 + destaques relevantes da 5.1) e agrupar todas as correções num bloco próprio "Correções".
+const NOVIDADES_SERIE = {
+  serie: '5',
+  principais: [
+    ['cartaoRevisao', 'Cartões de revisão direto do código LaTeX',
+      'Na revisão de projetos, use a ferramenta <b>Cartão</b> para recortar qualquer área do PDF: o app extrai o código LaTeX real da fonte via SyncTeX, gera a frase de capa com IA em segundo plano (ou manualmente) e organiza tudo na aba <b>Cartões de revisão</b> da tela inicial em maços de fichas por projeto (<i>“Cartões de revisão - Nome do projeto”</i>), com estudo em virada 3D e fórmulas em KaTeX integrados ao seu tema visual.'],
+    ['interrogacao', 'Ferramenta ? (pergunta rápida em post-it)',
+      'Na revisão de projetos e na leitura de PDF, selecione um trecho, escolha o agente e o modelo/esforço e faça uma pergunta simples para receber a resposta direta colada em um post-it.'],
+    ['traducao', 'Traduzir na leitura + Dicionário Pessoal em PDF',
+      'No modo de leitura de PDF, passe sobre trechos em inglês e clique em OK para ver a tradução logo abaixo — e monte automaticamente seu <b>Dicionário Pessoal em PDF</b> na tela inicial com explicação de vocabulário, gramática e dicas de leitura.'],
+  ],
+  correcoes: [
+    'O PhysicsTEX agora abre na tela inicial (Home) por padrão (configurável em Configurações → Geral).',
+    'Visual limpo e virada 3D sem sobreposição nos Cartões de revisão, com botão de fechar (×) e integração total ao tema.',
+    'Seletor de modelos de IA menos ambíguo (indica o agente dono do modelo) com troca automática para o Padrão e aviso em caso de conflito.',
+    'Marca-texto e texto clicáveis (8 cores, comentários e cor original preservada ao enviar à IA).',
+    'Diff palavra por palavra nas mudanças do agente, encerramento automático da revisão após aceitar/fechar e abertura na mesma página do PDF principal.',
+    'Rolagem do PDF pelas setas sem travar, setas de rolagem na barra de abas e saída das sugestões do editor com duplo toque nas setas.',
+  ],
+};
+
 export async function novidades(app) {
-  const item = (ic, titulo, texto) => `<div style="display:flex;gap:12px;margin:12px 0;align-items:flex-start">
-    <span style="flex:none;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--destaque-suave);color:var(--destaque)">${icone(ic)}</span>
-    <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
-  const corpo = el(`<div>
-    <p>O que há de novo nesta versão:</p>
-    ${item('cartaoRevisao', 'Cartões de revisão direto do código LaTeX', 'Na revisão de projetos, use a ferramenta <b>Cartão</b> para selecionar qualquer área do PDF (como um recorte): o app extrai o código LaTeX real da fonte via SyncTeX, cria a capa com IA em segundo plano (ou manualmente) e organiza tudo na aba <b>Cartões de revisão</b> da tela inicial em pastas <i>“Cartões de revisão - Nome do projeto”</i>.')}
-    ${item('interrogacao', 'Ferramenta ? (pergunta rápida em post-it)', 'Na revisão e na leitura de PDF, selecione um trecho, escolha o agente/modelo e faça uma pergunta simples para receber a resposta direta colada em um post-it.')}
-    ${item('traducao', 'Traduzir na leitura + Dicionário Pessoal em PDF', 'No modo de leitura de PDF, passe sobre trechos em inglês e clique em OK para ver a tradução logo abaixo — e monte automaticamente seu Dicionário Pessoal em PDF na tela inicial com explicação, gramática e dicas.')}
+  const item = (ic, titulo, texto) => `<div class="nov-item">
+    <span class="nov-ic">${icone(ic)}</span>
+    <div><b>${titulo}</b><div>${texto}</div></div></div>`;
+  const versao = String(app.versao || `${NOVIDADES_SERIE.serie}.0`);
+  const corpo = el(`<div class="nov-corpo">
+    <p class="nov-sub">Resumo das principais novidades da versão ${esc(NOVIDADES_SERIE.serie)}:</p>
+    <div class="nov-lista">${NOVIDADES_SERIE.principais.map(([ic, t, d]) => item(ic, t, d)).join('')}</div>
+    ${NOVIDADES_SERIE.correcoes.length ? `<details class="nov-correcoes">
+      <summary>${icone('ok')}<span>Correções e ajustes</span><i>${NOVIDADES_SERIE.correcoes.length}</i></summary>
+      <ul>${NOVIDADES_SERIE.correcoes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
+    </details>` : ''}
   </div>`);
-  await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
+  await modal({ titulo: `Novidades do PhysicsTEX ${versao}`, corpo, classe: 'nov-modal', botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });
 }
 

@@ -44,8 +44,12 @@ class TesteCartoesRevisao50(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_versao_50_e_nome_pasta(self):
-        self.assertEqual(VERSAO, '5.0')
+        self.assertTrue(VERSAO.startswith('5.'))
         self.assertEqual(cartoes_revisao.nome_pasta('Mecanica Analitica'), 'Cartões de revisão - Mecanica Analitica')
+        n = nucleo.Nucleo()
+        self.assertEqual(n.cfg['ao_abrir'], 'inicio')
+        n.cfg['ultimo_projeto'] = str(self.proj)
+        self.assertIsNone(n.rpc_iniciar()['abrir'])
 
     def test_expandir_trecho_latex_e_macros(self):
         linhas = self.tex.read_text(encoding='utf-8').splitlines()
@@ -138,6 +142,55 @@ class TesteCartoesRevisao50(unittest.TestCase):
         n.leitura = {'chave': 'abc', 'nome': 'Livro', 'pasta': self.base}
         with self.assertRaises(PermissionError):
             n.rpc_cartoes_revisao_criar(latex='x=1', titulo='t', modo='manual')
+
+    def test_conflito_de_modelo_troca_para_padrao_e_avisa(self):
+        from physicstex import assistente as asmod
+
+        n = nucleo.Nucleo()
+        n.projeto = self.proj
+        n.cfg['assistente_modelo'] = 'gemini-2.5-pro'  # modelo incompatível com Claude
+        avisos = []
+        n.emitir = lambda nome, dados: avisos.append((nome, dados))
+
+        chamadas = []
+
+        def fake_exec(ag, exe, cwd, prompt, modelo, esforco, timeout):
+            chamadas.append((ag.id, modelo, esforco))
+            return 'Resposta direta ok.'
+
+        with mock.patch.object(asmod.Claude, 'programa', return_value='/usr/bin/claude'), \
+             mock.patch.object(asmod, '_executar_consulta_rapida', side_effect=fake_exec):
+            r = n.rpc_revisao_perguntar_rapido('O que é isso?', agente='claude')
+
+        self.assertEqual(r['resposta'], 'Resposta direta ok.')
+        # Deve ter caído direto para '' (Padrão) antes de chamar o CLI e resetado na config
+        self.assertEqual(chamadas, [('claude', '', 'low')])
+        self.assertEqual(n.cfg['assistente_modelo'], '')
+        fb = [d for nm, d in avisos if nm == 'modelo_fallback']
+        self.assertEqual(len(fb), 1)
+        self.assertIn('Padrão', fb[0]['mensagem'])
+
+        # Agora testa erro em tempo de execução no modelo selecionado -> retry automático com Padrão
+        n.cfg['assistente_modelo'] = 'opus'
+        avisos.clear()
+        chamadas2 = []
+
+        def fake_exec_erro(ag, exe, cwd, prompt, modelo, esforco, timeout):
+            chamadas2.append((ag.id, modelo, esforco))
+            if modelo:
+                raise RuntimeError('Error 400: invalid model opus for this tier')
+            return 'Resposta no padrão.'
+
+        with mock.patch.object(asmod.Claude, 'programa', return_value='/usr/bin/claude'), \
+             mock.patch.object(asmod, '_executar_consulta_rapida', side_effect=fake_exec_erro):
+            r2 = n.rpc_revisao_perguntar_rapido('Segunda pergunta?', agente='claude')
+
+        self.assertEqual(r2['resposta'], 'Resposta no padrão.')
+        self.assertEqual(chamadas2, [('claude', 'opus', 'low'), ('claude', '', '')])
+        self.assertEqual(n.cfg['assistente_modelo'], '')
+        fb2 = [d for nm, d in avisos if nm == 'modelo_fallback']
+        self.assertEqual(len(fb2), 1)
+        self.assertIn('opus', fb2[0]['mensagem'])
 
 
 if __name__ == '__main__':

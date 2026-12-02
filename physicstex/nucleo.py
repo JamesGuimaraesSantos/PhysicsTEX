@@ -55,7 +55,7 @@ PADRAO = {
     'novidades_vistas': '',
     'versao_config': 7,
     'pdf_zoom': 'largura',            # largura | pagina
-    'ao_abrir': 'ultimo',             # ultimo | inicio
+    'ao_abrir': 'inicio',             # inicio | ultimo
     'tamanho_botoes_janela': 26,      # px dos botões minimizar/maximizar/fechar
     'tamanho_icones': 22,             # px dos ícones das barras
     'comandos': None,                 # None = só os padrões (physicstex/comandos.py)
@@ -202,6 +202,8 @@ class Nucleo:
             cfg['barra_auto'] = False
         if salvo and salvo.get('versao_config', 1) < 6:   # 2.0: o tutorial aparece uma vez também para quem já usava
             cfg['tutorial_estado'] = 'pendente'
+        if salvo and salvo.get('versao_config', 1) < 8:   # 5.1: abrir na tela inicial (Home) por padrão
+            cfg['ao_abrir'] = 'inicio'
         if cfg.get('tema_personalizado') and not cfg.get('temas_personalizados'):
             # 2.3: o tema personalizado único (sem nome) vira o primeiro "visual personalizado" da lista
             antigo = _tema_limpo(cfg['tema_personalizado'])
@@ -218,7 +220,7 @@ class Nucleo:
             if cfg.get(k) == 'personalizado':
                 cfg[k] = 'p:p1' if cfg.get('temas_personalizados') else PADRAO[k]
         cfg['temas_personalizados'] = _temas_limpos(cfg.get('temas_personalizados'))
-        cfg['versao_config'] = 7
+        cfg['versao_config'] = 8
         for k in LIMITES:
             if k in cfg:
                 cfg[k] = limitar(k, cfg[k])
@@ -1411,8 +1413,35 @@ class Nucleo:
     def rpc_assistente_modelos(self, agente):
         return assistente.agente(self._agente(agente)).modelos()
 
+    def _chave_modelo(self, agente):
+        return 'assistente_modelo' if agente == 'claude' else 'assistente_modelo_' + agente
+
     def _modelo(self, agente):
-        return self.cfg.get('assistente_modelo' if agente == 'claude' else 'assistente_modelo_' + agente) or ''
+        return self.cfg.get(self._chave_modelo(agente)) or ''
+
+    def _resetar_modelo_padrao(self, ag, modelo_antigo, motivo=''):
+        """Em conflito de modelo/esforço, volta o agente para o Padrão e avisa a página."""
+        chave = self._chave_modelo(ag)
+        ag_nome = assistente.agente(ag).nome
+        with self.lock:
+            self.cfg[chave] = ''
+            if str(modelo_antigo or '').startswith('esforço '):
+                self.cfg['assistente_esforco'] = 'medium'
+            self._salvar_cfg()
+            cfg_copia = dict(self.cfg)
+        msg = f'Conflito com o modelo “{modelo_antigo}” no {ag_nome}: trocado automaticamente para o modelo Padrão.'
+        self.emitir('modelo_fallback', {
+            'agente': ag, 'agente_nome': ag_nome, 'modelo': str(modelo_antigo or ''),
+            'motivo': str(motivo or '')[:240], 'mensagem': msg, 'cfg': cfg_copia,
+        })
+        return msg
+
+    def _consulta_rapida_segura(self, base, prompt, ag, esforco='low', timeout=90):
+        modelo = self._modelo(ag)
+        return assistente.consulta_rapida(
+            base, prompt, ident=ag, modelo=modelo, esforco=esforco, timeout=timeout,
+            ao_fallback=self._resetar_modelo_padrao,
+        )
 
     def rpc_assistente_enviar(self, pedido, contexto='', agente=None, imagens=None):
         """Manda o pedido ao agente, na pasta do projeto (ou da leitura). A resposta chega pelos eventos 'assistente'."""
@@ -1455,7 +1484,8 @@ class Nucleo:
         if esforco not in ('low', 'medium', 'high'):
             esforco = 'medium'
         self.assistente.enviar(projeto, texto, sessao, self._modelo(agente), bool(self.cfg.get('assistente_internet')),
-                               terminou, agente, modo=modo, imagens=imagens, esforco=esforco)
+                               terminou, agente, modo=modo, imagens=imagens, esforco=esforco,
+                               ao_fallback=self._resetar_modelo_padrao)
         return True
 
     def rpc_assistente_base(self, c):
@@ -1720,15 +1750,15 @@ class Nucleo:
         if str(trecho or '').strip():
             partes.append(f'Trecho próximo no PDF: "{str(trecho).strip()[:700]}"')
         partes.append(f'Pergunta: {pergunta}')
-        resposta, ag_usado = assistente.consulta_rapida(
-            base, '\n'.join(partes), ident=ag, modelo=self._modelo(ag), esforco=esforco, timeout=90,
-        )
+        resposta, ag_usado = self._consulta_rapida_segura(base, '\n'.join(partes), ag, esforco=esforco, timeout=90)
         return {'resposta': resposta, 'agente': ag_usado}
 
     def rpc_leitura_traduzir(self, trecho, contexto='', pagina=0, agente=None):
         """Traduz um trecho no modo leitura de PDF e grava tradução + explicação + gramática no Dicionário Pessoal (PDF)."""
         if not self.leitura:
             raise PermissionError('A ferramenta de tradução está disponível apenas no modo de leitura de PDF.')
+        if self.leitura.get('eh_dicionario'):
+            raise PermissionError('A ferramenta de tradução não é usada dentro do próprio Dicionário Pessoal.')
         trecho = ' '.join(str(trecho or '').split()).strip()
         if not trecho:
             raise ValueError('Selecione um trecho para traduzir.')
@@ -1743,9 +1773,7 @@ class Nucleo:
         ]
         if str(contexto or '').strip() and str(contexto).strip() != trecho:
             partes.append(f'Contexto ao redor: "{str(contexto).strip()[:800]}"')
-        bruto, ag_usado = assistente.consulta_rapida(
-            self.leitura['pasta'], '\n'.join(partes), ident=ag, modelo=self._modelo(ag), esforco=esforco, timeout=90,
-        )
+        bruto, ag_usado = self._consulta_rapida_segura(self.leitura['pasta'], '\n'.join(partes), ag, esforco=esforco, timeout=90)
         parsed = dicionario.extrair_json_traducao(bruto)
         entrada = dicionario.adicionar(
             trecho=trecho,
@@ -1782,6 +1810,18 @@ class Nucleo:
         plataforma.abrir_externo(pdf)
         return {'caminho': str(pdf)}
 
+    def rpc_dicionario_abrir_leitura(self):
+        """Abre o PDF do Dicionário Pessoal dentro do próprio PhysicsTEX, em modo leitura com ferramentas de revisão (sem Traduzir)."""
+        pdf = dicionario.caminho_pdf()
+        if not pdf.is_file():
+            pdf = dicionario.gerar_pdf()
+        r = leitura.abrir_dicionario(pdf)
+        self.assistente.parar()
+        if self.projeto:
+            self.rpc_fechar_projeto()
+        self.leitura = r
+        return dict(r, revisao=revisao.info(r['pasta']), posicao=leitura.posicao(r['chave']))
+
     def rpc_dicionario_mostrar_pasta(self):
         pdf = dicionario.caminho_pdf()
         if not pdf.is_file():
@@ -1803,6 +1843,7 @@ class Nucleo:
             try:
                 bruto, ag_usado = assistente.consulta_rapida(
                     proj, '\n'.join(partes), ident=ag, modelo=modelo, esforco=esforco, timeout=90,
+                    ao_fallback=self._resetar_modelo_padrao,
                 )
                 titulo = cartoes_revisao.limpar_titulo_ia(bruto)
                 if not titulo:

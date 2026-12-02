@@ -254,116 +254,193 @@ export async function estudarPasta(app, { projeto = null, nome = 'Cartões de re
   }
   if (embaralhar) lista = embaralharLista(lista);
   let i = inicioId ? Math.max(0, lista.findIndex((c) => c.id === inicioId)) : 0;
-  let virado = false, verCodigo = false, feitos = 0, errados = 0;
+  let virado = false, verCodigo = false, virando = false, feitos = 0, errados = 0;
 
   const corpo = el(`<div class="cr-estudo">
-    <div class="cr-est-topo">
-      <span class="cr-est-onde"></span>
-      <span class="esp"></span>
-      <button type="button" class="bt-mini cr-est-shuf" title="Embaralhar cartões">${icone('atualizar')}</button>
-      <span class="cr-est-conta"></span>
+    <div class="cr-est-cab">
+      <div class="cr-est-tit">
+        <strong>${esc(nome)}</strong>
+        <span class="cr-est-conta"></span>
+      </div>
+      <div class="cr-est-acoes">
+        <button type="button" class="bt-mini cr-ac-shuf" title="Embaralhar cartões">${icone('atualizar')}</button>
+        <button type="button" class="bt-mini cr-ac-tex" title="Abrir este trecho no .tex">${icone('externo')}</button>
+        <button type="button" class="bt-mini cr-ac-edit" title="Editar capa e código LaTeX">${icone('lapis')}</button>
+        <button type="button" class="bt-mini cr-ac-del" title="Apagar cartão">${icone('lixeira')}</button>
+        <span class="cr-est-sep"></span>
+        <button type="button" class="bt-mini cr-ac-fechar" title="Fechar (Esc)">${icone('fechar')}</button>
+      </div>
     </div>
-    <div class="est-barra"><i></i></div>
+    <div class="cr-prog"><i></i></div>
     <div class="cr-deck"></div>
+    <div class="cr-est-extra"></div>
     <div class="cr-est-pe"></div>
   </div>`);
   const deck = $('.cr-deck', corpo);
+  const extra = $('.cr-est-extra', corpo);
   const pe = $('.cr-est-pe', corpo);
 
-  const desenhar = () => {
-    const c = lista[i];
-    if (!c) { fim(); return; }
-    const loc = c.arquivo ? `${c.arquivo}${c.linha_de ? ` · L${c.linha_de}${c.linha_ate && c.linha_ate !== c.linha_de ? `–${c.linha_ate}` : ''}` : ''}` : '';
-    $('.cr-est-onde', corpo).innerHTML = `${icone('cartoesAba')}<b>${esc(c.pasta_nome)}</b>${loc ? `<span> · ${esc(loc)}</span>` : ''}`;
-    $('.cr-est-conta', corpo).textContent = `${i + 1} de ${lista.length}`;
-    $('.est-barra i', corpo).style.width = `${((i) / Math.max(1, lista.length)) * 100}%`;
+  $('.cr-ac-fechar', corpo).onclick = () => fecharModal();
 
+  const montarFaceHtml = (c) => {
+    const loc = c.arquivo ? `${c.arquivo.split('/').pop()}${c.linha_de ? ` · L${c.linha_de}${c.linha_ate && c.linha_ate !== c.linha_de ? `–${c.linha_ate}` : ''}` : ''}` : '';
     const gerando = c.titulo_estado === 'gerando';
-    const frente = `<div class="cr-face cr-frente">
-      <div class="cr-face-rot">CAPA · TENTE LEMBRAR OU DEMONSTRAR</div>
-      <div class="cr-titulo-frente${gerando ? ' gerando' : ''}">${esc(c.titulo || 'Sem título')}</div>
-      ${!virado ? '<div class="cr-dica-frente">Pense na resposta ou faça a demonstração no papel e depois vire o cartão para comparar.</div>' : ''}
-    </div>`;
-
-    const verso = virado ? `<div class="cr-face cr-verso">
-      <div class="cr-verso-cab">
-        <span class="cr-face-rot">VERSO · TRECHO DO PROJETO</span>
-        <span class="esp"></span>
-        <button type="button" class="link cr-toggle-cod">${verCodigo ? 'Ver renderizado' : 'Ver código LaTeX'}</button>
-      </div>
-      ${verCodigo
-        ? `<pre class="cr-cod-raw">${esc(c.latex || '')}</pre>`
-        : `<div class="cr-latex-render">${renderizarLatexCartao(c.latex, c.macros)}</div>`}
-    </div>` : '';
-
-    deck.innerHTML = frente + verso;
-    if (virado) {
-      $('.cr-toggle-cod', deck).onclick = () => { verCodigo = !verCodigo; desenhar(); };
+    if (!virado) {
+      return `<div class="cr-carta cr-lado-frente" title="Clique ou aperte Espaço para virar">
+        <div class="cr-carta-meta">
+          <span class="cr-face-rot">Capa</span>
+          ${loc ? `<span class="cr-carta-loc" title="${esc(c.arquivo)}">${esc(loc)}</span>` : ''}
+        </div>
+        <div class="cr-frente-centro">
+          <div class="cr-titulo-frente${gerando ? ' gerando' : ''}">${esc(c.titulo || 'Sem título')}</div>
+        </div>
+      </div>`;
     }
+    return `<div class="cr-carta cr-lado-verso">
+      <div class="cr-carta-meta">
+        <span class="cr-face-rot verso">Verso</span>
+        <span class="esp"></span>
+        <button type="button" class="link cr-toggle-cod">${verCodigo ? 'Ver renderizado' : 'Código LaTeX'}</button>
+        <button type="button" class="link cr-voltar-capa">↺ Capa</button>
+      </div>
+      <div class="cr-verso-corpo">
+        ${verCodigo
+          ? `<pre class="cr-cod-raw">${esc(c.latex || '')}</pre>`
+          : `<div class="cr-latex-render">${renderizarLatexCartao(c.latex, c.macros)}</div>`}
+      </div>
+    </div>`;
+  };
 
+  const ligarEventosCarta = (c) => {
+    if (!virado) {
+      $('.cr-carta', deck)?.addEventListener('click', () => alternarVirada(true));
+    } else {
+      $('.cr-toggle-cod', deck)?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        verCodigo = !verCodigo;
+        renderizarCarta(c);
+      });
+      $('.cr-voltar-capa', deck)?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        alternarVirada(false);
+      });
+    }
+  };
+
+  const renderizarCarta = (c) => {
+    deck.innerHTML = `<div class="cr-palco">${montarFaceHtml(c)}</div>`;
+    ligarEventosCarta(c);
+  };
+
+  // Virada 3D em duas metades (sem backface-visibility sobreposto: 100% imune ao bug do WebKitGTK)
+  const alternarVirada = (paraVerso) => {
+    const c = lista[i];
+    if (!c || virando) return;
+    const novo = typeof paraVerso === 'boolean' ? paraVerso : !virado;
+    if (novo === virado) return;
+    virando = true;
+    const carta = $('.cr-carta', deck);
+    if (!carta) { virado = novo; virando = false; desenhar(); return; }
+    carta.classList.add('virando-sai');
+    setTimeout(() => {
+      virado = novo;
+      renderizarCarta(c);
+      desenharControles(c);
+      const nova = $('.cr-carta', deck);
+      if (nova) {
+        nova.classList.add('virando-entra');
+        requestAnimationFrame(() => requestAnimationFrame(() => nova.classList.remove('virando-entra')));
+      }
+      setTimeout(() => { virando = false; }, 170);
+    }, 130);
+  };
+
+  const desenharControles = (c) => {
     if (!virado) {
       pe.innerHTML = `<div class="cr-nav-row">
-        <button type="button" class="botao cr-ant" ${i === 0 ? 'disabled' : ''} title="Cartão anterior (←)">← Anterior</button>
-        <button type="button" class="botao primario cr-virar">Virar cartão <kbd>Espaço</kbd></button>
-        <button type="button" class="botao cr-prox" ${i >= lista.length - 1 ? 'disabled' : ''} title="Pular para o próximo (→)">Próximo →</button>
+        <button type="button" class="botao cr-ant" ${i === 0 ? 'disabled' : ''} title="Cartão anterior (←)">←</button>
+        <button type="button" class="botao primario cr-virar">Virar cartão <span class="cr-atalho">Espaço</span></button>
+        <button type="button" class="botao cr-prox" ${i >= lista.length - 1 ? 'disabled' : ''} title="Próximo cartão (→)">→</button>
       </div>`;
-      $('.cr-virar', pe).onclick = () => { virado = true; desenhar(); };
+      $('.cr-virar', pe).onclick = () => alternarVirada(true);
       $('.cr-ant', pe).onclick = () => { if (i > 0) { i--; virado = false; verCodigo = false; desenhar(); } };
       $('.cr-prox', pe).onclick = () => { if (i < lista.length - 1) { i++; virado = false; verCodigo = false; desenhar(); } };
     } else {
       const [p0, p1, p2] = c.previsoes || [600, 86400, 86400];
       pe.innerHTML = `<div class="cr-notas-row">
-        <button type="button" class="botao est-r0" data-n="0"><b>Não lembrei</b><span>${quando(p0)}</span><kbd>1</kbd></button>
-        <button type="button" class="botao est-r1" data-n="1"><b>Difícil</b><span>${quando(p1)}</span><kbd>2</kbd></button>
-        <button type="button" class="botao est-r2" data-n="2"><b>Lembrei</b><span>${quando(p2)}</span><kbd>3</kbd></button>
+        <button type="button" class="botao est-r0" data-n="0"><b>Não lembrei</b><span>${quando(p0)}</span></button>
+        <button type="button" class="botao est-r1" data-n="1"><b>Difícil</b><span>${quando(p1)}</span></button>
+        <button type="button" class="botao est-r2" data-n="2"><b>Lembrei</b><span>${quando(p2)}</span></button>
       </div>`;
       pe.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => responder(+b.dataset.n); });
     }
-    pe.insertAdjacentHTML('beforeend', `<div class="est-mais">
-      ${c.arquivo ? `<button type="button" class="link" data-a="tex">${icone('externo')}Abrir no .tex</button>` : ''}
-      <button type="button" class="link" data-a="editar">${icone('lapis')}Editar cartão</button>
-      <button type="button" class="link" data-a="apagar">${icone('lixeira')}Apagar cartão</button>
+  };
+
+  const desenhar = () => {
+    extra.innerHTML = '';
+    const c = lista[i];
+    if (!c) { fim(); return; }
+    $('.cr-est-conta', corpo).textContent = `${i + 1} / ${lista.length}`;
+    $('.cr-prog i', corpo).style.width = `${((i + (virado ? 0.5 : 0)) / Math.max(1, lista.length)) * 100}%`;
+    $('.cr-ac-tex', corpo).classList.toggle('oculto', !c.arquivo);
+    $('.cr-ac-shuf', corpo).classList.toggle('oculto', lista.length < 2);
+    $('.cr-ac-edit', corpo).classList.remove('oculto');
+    $('.cr-ac-del', corpo).classList.remove('oculto');
+    renderizarCarta(c);
+    desenharControles(c);
+  };
+
+  $('.cr-ac-tex', corpo).onclick = () => {
+    const c = lista[i];
+    if (!c) return;
+    removeEventListener('keydown', teclas, true);
+    abrirNoProjeto(app, c);
+  };
+
+  $('.cr-ac-edit', corpo).onclick = () => {
+    const c = lista[i];
+    if (!c) return;
+    if (extra.querySelector('.cr-inline-edit')) { extra.innerHTML = ''; return; }
+    extra.innerHTML = '';
+    const box = el(`<div class="cr-inline-edit">
+      <input class="entrada cr-ie-tit" value="${esc(c.titulo || '')}" placeholder="Capa do cartão">
+      <textarea class="entrada cr-ie-tex" rows="5" spellcheck="false"></textarea>
+      <div class="cr-ie-pe"><button type="button" class="botao">Cancelar</button><button type="button" class="botao primario">Salvar</button></div>
     </div>`);
-    $('[data-a=tex]', pe)?.addEventListener('click', () => { removeEventListener('keydown', teclas, true); abrirNoProjeto(app, c); });
-    $('[data-a=editar]', pe).onclick = async () => {
-      // Edição inline sem fechar o deck
-      const box = el(`<div class="cr-inline-edit">
-        <input class="entrada cr-ie-tit" value="${esc(c.titulo || '')}">
-        <textarea class="entrada cr-ie-tex" rows="5" spellcheck="false"></textarea>
-        <div class="cr-ie-pe"><button type="button" class="botao">Cancelar</button><button type="button" class="botao primario">Salvar</button></div>
-      </div>`);
-      $('.cr-ie-tex', box).value = c.latex || '';
-      const [btCan, btSal] = box.querySelectorAll('button');
-      btCan.onclick = () => box.remove();
-      btSal.onclick = async () => {
-        const nt = $('.cr-ie-tit', box).value.trim(), nl = $('.cr-ie-tex', box).value.trim();
-        if (!nt || !nl) { avisar('Preencha capa e LaTeX.', 'aviso'); return; }
-        try {
-          const r = await rpc('cartoes_revisao_atualizar', { id: c.id, titulo: nt, latex: nl });
-          lista[i] = r.cartao;
-          if (r.resumo) app.cartoesRevisao = r.resumo;
-          desenhar();
-        } catch (err) { avisar(err.message, 'erro'); }
-      };
-      pe.append(box);
-      $('.cr-ie-tit', box).focus();
+    $('.cr-ie-tex', box).value = c.latex || '';
+    const [btCan, btSal] = box.querySelectorAll('button');
+    btCan.onclick = () => { extra.innerHTML = ''; };
+    btSal.onclick = async () => {
+      const nt = $('.cr-ie-tit', box).value.trim(), nl = $('.cr-ie-tex', box).value.trim();
+      if (!nt || !nl) { avisar('Preencha capa e LaTeX.', 'aviso'); return; }
+      try {
+        const r = await rpc('cartoes_revisao_atualizar', { id: c.id, titulo: nt, latex: nl });
+        lista[i] = r.cartao;
+        if (r.resumo) app.cartoesRevisao = r.resumo;
+        desenhar();
+      } catch (err) { avisar(err.message, 'erro'); }
     };
-    $('[data-a=apagar]', pe).onclick = async () => {
-      const box = el('<div class="est-confirma"><b>Apagar este cartão de revisão?</b><span>Esta ação remove o cartão da pasta (o código .tex do projeto não muda).</span><div><button type="button" class="botao">Cancelar</button><button type="button" class="botao perigo">Apagar</button></div></div>');
-      const [nao, sim] = box.querySelectorAll('button');
-      nao.onclick = () => box.remove();
-      sim.onclick = async () => {
-        box.remove();
-        const r = await rpc('cartoes_revisao_excluir', { id: c.id }).catch(() => null);
-        if (r?.resumo) app.cartoesRevisao = r.resumo;
-        lista.splice(i, 1);
-        if (i >= lista.length) i = Math.max(0, lista.length - 1);
-        virado = false; verCodigo = false;
-        if (!lista.length) fim(); else desenhar();
-      };
-      pe.append(box);
+    extra.append(box);
+    $('.cr-ie-tit', box).focus();
+  };
+
+  $('.cr-ac-del', corpo).onclick = () => {
+    const c = lista[i];
+    if (!c) return;
+    extra.innerHTML = '';
+    const box = el('<div class="est-confirma"><b>Apagar este cartão?</b><span>O código .tex do projeto não é alterado.</span><div><button type="button" class="botao">Cancelar</button><button type="button" class="botao perigo">Apagar</button></div></div>');
+    const [nao, sim] = box.querySelectorAll('button');
+    nao.onclick = () => { extra.innerHTML = ''; };
+    sim.onclick = async () => {
+      extra.innerHTML = '';
+      const r = await rpc('cartoes_revisao_excluir', { id: c.id }).catch(() => null);
+      if (r?.resumo) app.cartoesRevisao = r.resumo;
+      lista.splice(i, 1);
+      if (i >= lista.length) i = Math.max(0, lista.length - 1);
+      virado = false; verCodigo = false;
+      if (!lista.length) fim(); else desenhar();
     };
-    deck.scrollTop = 0;
+    extra.append(box);
   };
 
   const responder = async (nota) => {
@@ -380,17 +457,20 @@ export async function estudarPasta(app, { projeto = null, nome = 'Cartões de re
 
   const fim = () => {
     removeEventListener('keydown', teclas, true);
-    $('.est-barra i', corpo).style.width = '100%';
-    $('.cr-est-conta', corpo).textContent = '';
-    deck.innerHTML = `<div class="est-fim">${icone('ok')}<h3>Sessão concluída!</h3>
-      <p>${feitos ? `${feitos} cartão${feitos === 1 ? '' : 'ões'} revisado${feitos === 1 ? '' : 's'}${errados ? ` (${errados} reforçado${errados === 1 ? '' : 's'})` : ''}.` : 'Todos os cartões da pasta foram percorridos.'}</p>
-      <p class="est-dica">Você pode estudar esta pasta novamente quando quiser ou adicionar mais trechos na Revisão do projeto.</p></div>`;
+    $('.cr-prog i', corpo).style.width = '100%';
+    $('.cr-est-conta', corpo).textContent = 'Concluído';
+    $('.cr-ac-tex', corpo).classList.add('oculto');
+    $('.cr-ac-edit', corpo).classList.add('oculto');
+    $('.cr-ac-del', corpo).classList.add('oculto');
+    extra.innerHTML = '';
+    deck.innerHTML = `<div class="cr-fim">${icone('ok')}<h3>Sessão concluída!</h3>
+      <p>${feitos ? `${feitos} cartão${feitos === 1 ? '' : 'ões'} revisado${feitos === 1 ? '' : 's'}${errados ? ` (${errados} reforçado${errados === 1 ? '' : 's'})` : ''}.` : 'Todos os cartões da pasta foram percorridos.'}</p></div>`;
     pe.innerHTML = '<div class="cr-nav-row"><button type="button" class="botao cr-repetir">Estudar de novo</button><button type="button" class="botao primario cr-fechar">Fechar</button></div>';
     $('.cr-repetir', pe).onclick = () => { i = 0; feitos = 0; errados = 0; virado = false; verCodigo = false; addEventListener('keydown', teclas, true); desenhar(); };
     $('.cr-fechar', pe).onclick = () => fecharModal();
   };
 
-  $('.cr-est-shuf', corpo).onclick = () => {
+  $('.cr-ac-shuf', corpo).onclick = () => {
     lista = embaralharLista(lista);
     i = 0; virado = false; verCodigo = false;
     avisar('Cartões embaralhados.', 'info', 2000);
@@ -400,14 +480,15 @@ export async function estudarPasta(app, { projeto = null, nome = 'Cartões de re
   const teclas = (e) => {
     if (!document.body.contains(corpo) || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.target.closest?.('input, textarea')) return;
-    if (!virado && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); if (lista[i]) { virado = true; desenhar(); } return; }
+    if (!virado && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); if (lista[i]) alternarVirada(true); return; }
+    if (virado && e.key === ' ') { e.preventDefault(); e.stopPropagation(); alternarVirada(false); return; }
     if (!virado && e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); i--; verCodigo = false; desenhar(); return; }
     if (!virado && e.key === 'ArrowRight' && i < lista.length - 1) { e.preventDefault(); i++; verCodigo = false; desenhar(); return; }
     if (virado && ['1', '2', '3'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); responder(+e.key - 1); }
   };
   addEventListener('keydown', teclas, true);
   desenhar();
-  await modal({ titulo: nome, corpo, classe: 'est-modal cr-estudo-modal', fecharFora: false });
+  await modal({ titulo: '', corpo, classe: 'cr-estudo-modal', fecharFora: true });
   removeEventListener('keydown', teclas, true);
   app.atualizarCartoesRevisao?.();
 }

@@ -749,8 +749,14 @@ class Assistente:
         return self.proc is not None and self.proc.poll() is None
 
     def enviar(self, projeto, pedido, sessao=None, modelo='', internet=False, ao_terminar=None, ident='claude',
-               modo='projeto', imagens=(), esforco=''):
+               modo='projeto', imagens=(), esforco='', ja_fallback=False, ao_fallback=None):
         ag = agente(ident)
+        if modelo and not modelo_compativel(ag.id, modelo) and not ja_fallback:
+            if ao_fallback:
+                ao_fallback(ag.id, modelo, f'modelo incompatível com {ag.nome}')
+            self._evento('aviso', texto=f'Conflito com o modelo “{modelo}” no {ag.nome}: trocado automaticamente para o Padrão.')
+            modelo = ''
+            ja_fallback = True
         with self._lock:
             if self.rodando():
                 raise RuntimeError('O %s ainda está trabalhando no pedido anterior.' % agente(self.agente_atual).nome)
@@ -773,7 +779,7 @@ class Assistente:
                 proc.stdin.close()
             except OSError:
                 pass
-        argumentos = (ag, proc, str(projeto), pedido, sessao, modelo, internet, ao_terminar, modo, imagens, esforco)
+        argumentos = (ag, proc, str(projeto), pedido, sessao, modelo, internet, ao_terminar, modo, imagens, esforco, ja_fallback, ao_fallback)
         threading.Thread(target=self._ler, args=argumentos, daemon=True, name='ptex-agente').start()
         return True
 
@@ -803,7 +809,8 @@ class Assistente:
             editados.append({'c': rel, 'linha': linha})
             self._evento('editou', c=rel, linha=linha, novo=rel not in self.foto)
 
-    def _ler(self, ag, proc, projeto, pedido, sessao, modelo, internet, ao_terminar, modo='projeto', imagens=(), esforco=''):
+    def _ler(self, ag, proc, projeto, pedido, sessao, modelo, internet, ao_terminar, modo='projeto', imagens=(), esforco='',
+             ja_fallback=False, ao_fallback=None):
         leitura = modo == 'leitura'          # só lê: nada de procurar arquivos mudados
         inicio = time.time()
         erros = []
@@ -846,7 +853,7 @@ class Assistente:
         if sessao and not resultado and not self._parado and ag.sessao_perdida(stderr):
             self.proc = None
             self._evento('aviso', texto='A conversa anterior não existe mais no %s; comecei uma nova.' % ag.nome)
-            self.enviar(projeto, pedido, None, modelo, internet, ao_terminar, ag.id, modo, imagens, esforco)
+            self.enviar(projeto, pedido, None, modelo, internet, ao_terminar, ag.id, modo, imagens, esforco, ja_fallback, ao_fallback)
             return
         if sessao and ag.id == 'agy' and re.search(r'conversation .* not found', stderr):
             self._evento('aviso', texto='A conversa anterior não existe mais no Antigravity; comecei uma nova.')
@@ -864,6 +871,19 @@ class Assistente:
             erro = ctx.get('erro') or _resumo_erro(stderr) or 'O %s terminou sem responder.' % ag.nome
         elif r.get('erro'):
             erro = r['erro']
+
+        # Conflito de modelo/esforço selecionado: troca automaticamente para o Padrão do agente e avisa
+        if erro and not self._parado and not ja_fallback and (modelo or esforco) and _eh_conflito_modelo(erro, modelo, esforco):
+            self.proc = None
+            alvo = modelo or f'esforço {esforco}'
+            if ao_fallback:
+                try:
+                    ao_fallback(ag.id, alvo, erro)
+                except Exception:
+                    pass
+            self._evento('aviso', texto=f'Conflito com o modelo “{alvo}” no {ag.nome}: trocado automaticamente para o Padrão.')
+            self.enviar(projeto, pedido, sessao, '', internet, ao_terminar, ag.id, modo, imagens, '', True, ao_fallback)
+            return
         if erro and not self._parado and re.search(r'usage limit|rate limit|quota|RESOURCE_EXHAUSTED|out of credits', erro, re.I):
             erro = 'Você chegou ao limite de uso do %s. (%s)' % (ag.nome, erro.strip()[:300])
         fim = {
@@ -880,14 +900,47 @@ class Assistente:
         self._evento('fim', **fim)
 
 
-def consulta_rapida(projeto, prompt, ident='claude', modelo='', esforco='', timeout=90):
-    """Chamada única, isolada e somente leitura a um agente (usada em '?' rápido e tradução).
-    Não altera arquivos e não interfere na conversa aberta no painel do assistente."""
-    ag = agente(ident)
-    exe = ag.programa()
-    if not exe:
-        raise FileNotFoundError('O %s não está instalado neste computador.' % ag.nome)
-    cwd = str(projeto) if projeto and Path(projeto).is_dir() else str(Path.home())
+_MODELOS_CLAUDE_OK = {'haiku', 'sonnet', 'opus', 'fable'}
+_RX_ERRO_AUT = re.compile(r'sign\s*in|not\s+logged|login|unauthoriz|não está instalado|demorou demais|rate\s*limit|usage\s*limit|out of credits', re.I)
+_RX_ERRO_MODELO = re.compile(
+    r'model|effort|reasoning|invalid|not\s*found|unsupported|unavailable|unknown|does\s+not\s+exist|'
+    r'not\s+available|not\s+enabled|incompatible|conflict|not\s+supported|terminou sem responder|\b400\b|\b404\b',
+    re.I,
+)
+
+
+def modelo_compativel(ident, modelo):
+    """Confere incompatibilidades óbvias entre agente e nome de modelo antes mesmo de chamar o CLI."""
+    m = str(modelo or '').strip().lower()
+    if not m:
+        return True
+    if ident == 'claude':
+        return m in _MODELOS_CLAUDE_OK or m.startswith('claude')
+    if ident == 'codex':
+        return m not in _MODELOS_CLAUDE_OK and not m.startswith(('claude', 'gemini'))
+    if ident == 'agy':
+        _, lista = Antigravity._cache_modelos
+        if lista:
+            ids = {str(x[0]).strip().lower() for x in lista if x}
+            if m in ids:
+                return True
+            # Se temos cache fresco do Antigravity e o modelo não está lá, é incompatível
+            return False
+        if m in _MODELOS_CLAUDE_OK or m.startswith('codex'):
+            return False
+    return True
+
+
+def _eh_conflito_modelo(erro, modelo, esforco):
+    if not (modelo or esforco):
+        return False
+    txt = str(erro or '')
+    if _RX_ERRO_AUT.search(txt):
+        return False
+    return bool(_RX_ERRO_MODELO.search(txt) or modelo)
+
+
+def _executar_consulta_rapida(ag, exe, cwd, prompt, modelo, esforco, timeout):
     args, entrada = ag.argumentos(exe, prompt, None, modelo or '', False, 'leitura', (), esforco or '')
     try:
         r = subprocess.run(
@@ -923,4 +976,33 @@ def consulta_rapida(projeto, prompt, ident='claude', modelo='', esforco='', time
     if not texto:
         erro = ctx.get('erro') or _resumo_erro(stderr) or ('O %s terminou sem responder.' % ag.nome)
         raise RuntimeError(erro)
-    return texto, ag.id
+    return texto
+
+
+def consulta_rapida(projeto, prompt, ident='claude', modelo='', esforco='', timeout=90, ao_fallback=None):
+    """Chamada única, isolada e somente leitura a um agente ('?', tradução, capa de cartão).
+    Se houver conflito com o modelo/esforço selecionado, tenta automaticamente com o Padrão e chama `ao_fallback`."""
+    ag = agente(ident)
+    exe = ag.programa()
+    if not exe:
+        raise FileNotFoundError('O %s não está instalado neste computador.' % ag.nome)
+    cwd = str(projeto) if projeto and Path(projeto).is_dir() else str(Path.home())
+    mod_atual = str(modelo or '').strip()
+    esf_atual = str(esforco or '').strip()
+
+    if mod_atual and not modelo_compativel(ag.id, mod_atual):
+        if ao_fallback:
+            ao_fallback(ag.id, mod_atual, f'modelo incompatível com {ag.nome}')
+        mod_atual = ''
+
+    try:
+        texto = _executar_consulta_rapida(ag, exe, cwd, prompt, mod_atual, esf_atual, timeout)
+        return texto, ag.id
+    except RuntimeError as erro:
+        if (mod_atual or esf_atual) and _eh_conflito_modelo(str(erro), mod_atual, esf_atual):
+            alvo = mod_atual or f'esforço {esf_atual}'
+            texto = _executar_consulta_rapida(ag, exe, cwd, prompt, '', '', timeout)
+            if ao_fallback:
+                ao_fallback(ag.id, alvo, str(erro))
+            return texto, ag.id
+        raise

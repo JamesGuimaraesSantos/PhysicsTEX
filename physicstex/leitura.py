@@ -26,6 +26,9 @@ def pasta_base():
     return p
 
 
+CHAVE_DICIONARIO = 'd1c10a10d1c10a10d1c1'
+
+
 def chave_de(pdf):
     h = hashlib.sha256()
     with open(pdf, 'rb') as f:
@@ -87,6 +90,36 @@ def abrir(caminho, nome=None):
         meta['caminho'] = str(pdf.resolve())
     _gravar_meta(p, meta)
     return {'chave': chave, 'nome': meta['nome'], 'caminho': meta.get('caminho') or '', 'pasta': str(p)}
+
+
+def abrir_dicionario(caminho):
+    """Abre o PDF do Dicionário Pessoal em uma leitura dedicada (atualiza o PDF mantendo as anotações)."""
+    pdf = Path(caminho)
+    if not pdf.is_file():
+        raise FileNotFoundError('Não achei o PDF do Dicionário Pessoal: %s' % caminho)
+    chave = CHAVE_DICIONARIO
+    p = pasta(chave)
+    if not revisao.info(p).get('existe'):
+        revisao.criar(p, None, pdf)
+    else:
+        # Atualiza a cópia do PDF com as entradas mais recentes preservando as anotações em revisao.json
+        alvo = revisao.caminho_pdf(p)
+        if alvo:
+            shutil.copyfile(pdf, alvo)
+    doc = p / 'documento.pdf'
+    shutil.copyfile(pdf, doc)
+    meta = _meta(p)
+    meta.update(
+        nome='Dicionário Pessoal de Inglês',
+        criada=meta.get('criada') or time.time(),
+        caminho=str(pdf.resolve()),
+        eh_dicionario=True,
+    )
+    _gravar_meta(p, meta)
+    return {
+        'chave': chave, 'nome': meta['nome'], 'caminho': meta['caminho'],
+        'pasta': str(p), 'eh_dicionario': True,
+    }
 
 
 def resumo(chave):

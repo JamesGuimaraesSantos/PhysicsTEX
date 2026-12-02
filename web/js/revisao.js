@@ -181,7 +181,7 @@ export class Revisao {
       };
       bt.onclick = () => {
         const f = bt.dataset.f;
-        if (f === 'traduzir' && !this.app.leitura) return;
+        if (f === 'traduzir' && (!this.app.leitura || this.app.leitura.eh_dicionario)) return;
         if (f === 'cartao' && this.app.leitura) return;
         const sel = (f === 'marca' || f === 'traduzir' || f === 'perguntar') ? this._selecaoGuardada || this._selecaoNoPdf() : null;
         this._selecaoGuardada = null;
@@ -233,7 +233,7 @@ export class Revisao {
   }
 
   _atualizarBarra() {
-    if (this.ferramenta === 'traduzir' && !this.app.leitura) this.ferramenta = null;
+    if (this.ferramenta === 'traduzir' && (!this.app.leitura || this.app.leitura.eh_dicionario)) this.ferramenta = null;
     const b = $('#rev-barra');
     $$('.rev-ferr[data-f]', b).forEach((bt) => bt.classList.toggle('ligado', bt.dataset.f === this.ferramenta));
     const cores = $('.rev-cores', b);
@@ -329,7 +329,7 @@ export class Revisao {
 
   // seleção de texto + botão Traduzir (somente modo leitura): abre confirmação OK logo abaixo do trecho
   _prepararTraducaoSelecao(range) {
-    if (!this.app.leitura) return false;
+    if (!this.app.leitura || this.app.leitura.eh_dicionario) return false;
     const { porPagina, textoDa } = this._extrairSelecaoQuads(range);
     if (!porPagina.size) return false;
     const [[i, quads]] = [...porPagina.entries()];
@@ -352,7 +352,7 @@ export class Revisao {
   }
 
   escolher(f) {
-    if (f === 'traduzir' && !this.app.leitura) return;
+    if (f === 'traduzir' && (!this.app.leitura || this.app.leitura.eh_dicionario)) return;
     if (f === 'cartao' && this.app.leitura) return;
     this.ferramenta = f;
     this._fecharNota();
@@ -893,11 +893,15 @@ No fim da sua resposta:${duvidas.length ? `
             if (!it.oculta || this.traduzindoIds.has(it.id)) {
               const [bx, by] = this._naTela(i, x0, y0);
               const esperando = this.traduzindoIds.has(it.id);
-              const box = el(`<div class="rev-trad-box${esperando ? ' carregando' : ''}" data-id="${it.id}" style="left:${bx / vp.width * 100}%;top:${by / vp.height * 100}%">
-                <span class="rev-trad-ic">${icone('traducao')}</span>
-                <span class="rev-trad-txt">${esperando ? 'Traduzindo trecho…' : esc(it.traducao || '')}</span>
-                ${!esperando ? `<button class="bt-mini rev-trad-esc" title="Recolher tradução">${icone('menos')}</button><button class="bt-mini rev-trad-del" title="Apagar tradução">${icone('lixeira')}</button>` : ''}
-              </div>`);
+              const box = esperando
+                ? el(`<div class="rev-trad-box carregando" data-id="${it.id}" style="left:${bx / vp.width * 100}%;top:${by / vp.height * 100}%" title="Traduzindo trecho…">
+                    <span class="rev-trad-ic">${icone('traducao')}</span>
+                  </div>`)
+                : el(`<div class="rev-trad-box" data-id="${it.id}" style="left:${bx / vp.width * 100}%;top:${by / vp.height * 100}%">
+                    <span class="rev-trad-ic">${icone('traducao')}</span>
+                    <span class="rev-trad-txt">${esc(it.traducao || '')}</span>
+                    <button class="bt-mini rev-trad-esc" title="Recolher tradução">${icone('menos')}</button><button class="bt-mini rev-trad-del" title="Apagar tradução">${icone('lixeira')}</button>
+                  </div>`);
               box.addEventListener('pointerdown', (e) => e.stopPropagation());
               box.addEventListener('click', (e) => e.stopPropagation());
               $('.rev-trad-esc', box)?.addEventListener('click', () => this._alternarTraducao(it.id));
@@ -1225,7 +1229,7 @@ No fim da sua resposta:${duvidas.length ? `
     } else if (f === 'marca' || f === 'traduzir' || f === 'perguntar') {
       const ehTrad = f === 'traduzir';
       const ehPerg = f === 'perguntar';
-      if (ehTrad && !this.app.leitura) return;
+      if (ehTrad && (!this.app.leitura || this.app.leitura.eh_dicionario)) return;
       // os eventos entram já; o trecho é calculado quando o texto da página chegar (arraste rápido não se perde)
       const x0 = e.clientX, y0 = e.clientY;
       let textos = null, ini = null, ultimo = ponto, pronto = false, solto = false, atual = null, arrastou = false;
@@ -1629,7 +1633,7 @@ No fim da sua resposta:${duvidas.length ? `
 
   // ------------------------------------------------------------ ferramenta Traduzir (somente modo leitura de PDF)
   _abrirConfirmarTraducao(i, quads, texto) {
-    if (!this.app.leitura) return;
+    if (!this.app.leitura || this.app.leitura.eh_dicionario) return;
     this._fecharNota();
     this._fecharItem();
     this.perguntaPendente = null;

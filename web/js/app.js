@@ -572,6 +572,7 @@ class App {
       this.atualizarDicionario();
     } catch (e) { avisar('Não consegui abrir o PDF do dicionário: ' + e.message, 'erro'); }
   }
+  abrirDicionarioLeitura() { return leitura.abrir(this, { dicionario: true }); }
   abrirDicionario() { return paineis.abrirDicionario(this); }
 
   // cartões de revisão LaTeX (5.0): trechos selecionados na revisão de projetos, agrupados em pastas por projeto
@@ -1746,6 +1747,11 @@ class App {
       } else if (ev?.acao === 'titulo_erro') {
         avisar(`Não consegui gerar a capa com IA (${ev.erro || 'erro'}) — o cartão foi salvo e você pode editar a capa na pasta.`, 'aviso', { tempo: 6500 });
       }
+    });
+    ouvir('modelo_fallback', (ev) => {
+      if (ev?.cfg) this.cfg = ev.cfg;
+      this.assistente?._desenharModelo();
+      if (ev?.mensagem) avisar(ev.mensagem, 'aviso', { tempo: 7500 });
     });
     window.ptex = this;
     this.alternarComandos = this.alternarComandos.bind(this);

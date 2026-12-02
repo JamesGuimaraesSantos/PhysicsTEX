@@ -158,8 +158,7 @@ export function desenharInicio(app) {
           : 'Use a ferramenta Traduzir no modo de leitura de PDF: cada trecho gera tradução, explicação, gramática e dicas neste PDF.'}</p>
       </div>
       <div class="ini-dic-acoes">
-        <button class="botao" data-a="dic-ver" title="Ver, buscar ou gerenciar as entradas do dicionário">${icone('busca')}Ver entradas</button>
-        <button class="botao primario" data-a="dic-pdf" title="Abrir o arquivo PDF do Dicionário Pessoal">${icone('externo')}Abrir PDF</button>
+        <button class="botao primario" data-a="dic-abrir" title="Abrir o Dicionário Pessoal para leitura dentro do PhysicsTEX">${icone('lerPdf')}Abrir</button>
       </div>
     </div>
     <div class="ini-secao"><h3>Atalhos</h3><span class="linha"></span></div>
@@ -181,6 +180,7 @@ export function desenharInicio(app) {
   let aba = ['projetos', 'leituras', 'cartoes'].includes(app.cfg.inicio_aba) ? app.cfg.inicio_aba : 'projetos';
   const desenharGrade = (filtro = '') => {
     grade.innerHTML = '';
+    grade.classList.toggle('grade-cartoes', aba === 'cartoes');
     const f = filtro.toLowerCase();
     $$('.ini-aba-botoes button', ini).forEach((b) => b.classList.toggle('ativo', b.dataset.aba === aba));
     const busca = $('.ini-busca', ini);
@@ -188,44 +188,57 @@ export function desenharInicio(app) {
     const qtdAba = aba === 'leituras' ? leituras.length : aba === 'cartoes' ? pastasCartoes.length : projetos.length;
     busca.classList.toggle('oculto', qtdAba <= 4);
     if (aba === 'cartoes') {
-      const lista = pastasCartoes.filter((p) => !f || p.nome.toLowerCase().includes(f) || p.projeto_nome.toLowerCase().includes(f));
+      const lista = pastasCartoes.filter((p) => !f || p.nome.toLowerCase().includes(f) || p.projeto_nome.toLowerCase().includes(f) || (p.previa || '').toLowerCase().includes(f));
       if (!lista.length) {
-        grade.append(el(`<div class="cartao-projeto cartao-vazio cartao-pasta-vazia">
-          <div class="capa">${icone('cartoesAba')}</div>
-          <div class="info"><div class="nome">${f ? 'Nenhuma pasta encontrada' : 'Nenhum cartão de revisão ainda'}</div>
-          <div class="quando">${f ? 'Tente outra palavra' : 'Abra um projeto LaTeX → Revisão → use a ferramenta Cartão para selecionar um trecho do PDF'}</div></div></div>`));
+        grade.append(el(`<div class="cr-vazio-home">
+          <div class="cr-vazio-ic">${icone('cartoesAba')}</div>
+          <strong>${f ? 'Nenhuma pasta encontrada' : 'Nenhum cartão de revisão ainda'}</strong>
+          <p>${f ? 'Tente buscar por outro nome de projeto ou frase.' : 'Abra um projeto LaTeX → clique em <b>Revisão</b> → selecione qualquer fórmula ou demonstração com a ferramenta <b>Cartão</b>.'}</p>
+        </div>`));
         return;
       }
       for (const p of lista) {
-        const sub = `${p.total} ${p.total === 1 ? 'cartão' : 'cartões'}${p.gerando ? ` · ${p.gerando} gerando título…` : ''}${p.atualizado_em ? ` · ${haQuanto(p.atualizado_em)}` : ''}`;
-        const c = el(`<div class="cartao-projeto cartao-pasta-revisao" role="button" tabindex="0" title="${esc(p.nome)}">
-          <div class="capa capa-pasta-rev">
-            ${iconePasta(p.projeto_nome, true)}
-            <span class="selo-cartoes">${p.total} ${p.total === 1 ? 'cartão' : 'cartões'}</span>
-            ${p.gerando ? '<span class="selo-gerando">IA…</span>' : ''}
-          </div>
-          <div class="info">
-            <div class="nome">${esc(p.nome)}</div>
-            <div class="quando">${esc(sub)}</div>
-            <div class="pasta-rev-acoes">
-              <button type="button" class="botao primario bt-pasta-estudar">${icone('estrela')}Estudar</button>
-              <button type="button" class="botao bt-pasta-abrir">Abrir</button>
+        const qtd = `${p.total} ${p.total === 1 ? 'cartão' : 'cartões'}`;
+        const meta = [
+          p.hoje ? `${p.hoje} para revisar` : 'em dia',
+          p.atualizado_em ? haQuanto(p.atualizado_em) : '',
+        ].filter(Boolean).join(' · ');
+        const c = el(`<div class="cr-pasta-deck" role="button" tabindex="0" title="${esc(p.nome)}">
+          <div class="cr-deck-cartao">
+            <div class="cr-deck-topo">
+              <span class="cr-deck-ic">${icone('cartoesAba')}</span>
+              <span class="esp"></span>
+              ${p.gerando ? '<span class="cr-deck-gerando">IA…</span>' : ''}
+              <span class="cr-deck-cont">${esc(qtd)}</span>
+            </div>
+            <div class="cr-deck-corpo">
+              <div class="cr-deck-nome">${esc(p.nome)}</div>
+            </div>
+            <div class="cr-deck-pe">
+              <span class="cr-deck-meta">${esc(meta)}</span>
             </div>
           </div>
         </div>`);
-        c.onclick = (e) => {
-          if (e.target.closest('button')) return;
-          cartoesRevisao.abrirPasta(app, p);
-        };
-        c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cartoesRevisao.abrirPasta(app, p); } };
-        $('.bt-pasta-estudar', c).onclick = (e) => { e.stopPropagation(); cartoesRevisao.estudarPasta(app, { projeto: p.projeto, nome: p.nome }); };
-        $('.bt-pasta-abrir', c).onclick = (e) => { e.stopPropagation(); cartoesRevisao.abrirPasta(app, p); };
+        const abrirDeck = () => cartoesRevisao.estudarPasta(app, { projeto: p.projeto, nome: p.nome });
+        c.onclick = abrirDeck;
+        c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirDeck(); } };
         c.oncontextmenu = (e) => {
           e.preventDefault();
           menu(e.clientX, e.clientY, [
-            { texto: 'Estudar pasta', icone: 'estrela', acao: () => cartoesRevisao.estudarPasta(app, { projeto: p.projeto, nome: p.nome }) },
+            { texto: 'Estudar', icone: 'estrela', acao: abrirDeck },
             { texto: 'Embaralhar e estudar', icone: 'atualizar', acao: () => cartoesRevisao.estudarPasta(app, { projeto: p.projeto, nome: p.nome, embaralhar: true }) },
-            { texto: 'Abrir pasta (gerenciar cartões)', icone: 'pastaAbrir', acao: () => cartoesRevisao.abrirPasta(app, p) },
+            '-',
+            {
+              texto: 'Apagar pasta', icone: 'lixeira', perigo: true,
+              acao: async () => {
+                const { confirmar } = await import('./ui.js');
+                const ok = await confirmar(`Apagar "${p.nome}"?`, `Todos os ${p.total} cartões desta pasta serão removidos (os arquivos .tex do projeto não mudam).`, { sim: 'Apagar pasta', perigo: true });
+                if (!ok) return;
+                const r = await rpc('cartoes_revisao_excluir_pasta', { projeto: p.projeto }).catch(() => null);
+                if (r?.resumo) { app.cartoesRevisao = r.resumo; desenharInicio(app); }
+                avisar('Pasta de cartões apagada.', 'ok', 2800);
+              },
+            },
           ]);
         };
         grade.append(c);
@@ -285,8 +298,7 @@ export function desenharInicio(app) {
   const bCartoes = $('.ini-cartoes', ini);
   if (bCartoes) bCartoes.onclick = () => app.revisarCartoes();
   $('[data-a=scan]', ini).onclick = () => app.transcreverScan();
-  $('[data-a=dic-pdf]', ini).onclick = () => app.abrirDicionarioPdf();
-  $('[data-a=dic-ver]', ini).onclick = () => app.abrirDicionario();
+  $('[data-a=dic-abrir]', ini).onclick = () => app.abrirDicionarioLeitura();
   $('[data-a=feedback]', ini).onclick = () => abrirFeedback(app);
   if (!ini._arraste) { ini._arraste = true; leitura.aceitarArraste(app, ini); }      // arrastar um PDF para a tela inicial abre
   const contL = $('.continuar-leitura', ini);

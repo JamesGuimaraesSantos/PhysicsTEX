@@ -25,7 +25,8 @@ export async function abrir(app, origem = {}) {
   if (app.leitura) await salvarPosicao(app);
   let r;
   try {
-    if (origem.chave) r = await rpc('leitura_abrir_chave', { chave: origem.chave });
+    if (origem.dicionario) r = await rpc('dicionario_abrir_leitura');
+    else if (origem.chave) r = await rpc('leitura_abrir_chave', { chave: origem.chave });
     else if (origem.arquivo) {
       const f = origem.arquivo;
       if (f.size > MAX_ARQUIVO) throw new Error('O PDF passa de 200 MB: abra pelo botão "Ler um PDF".');
@@ -41,9 +42,11 @@ export async function abrir(app, origem = {}) {
   } catch (e) { avisar(e.message, 'erro', { tempo: 6000 }); return false; }
 
   if (app.projeto) app._limparProjeto();          // o núcleo já fechou o projeto
-  app.leitura = { chave: r.chave, nome: r.nome, caminho: r.caminho };
+  app.leitura = { chave: r.chave, nome: r.nome, caminho: r.caminho, eh_dicionario: !!r.eh_dicionario };
   $('#app').classList.add('modo-leitura');
+  $('#app').classList.toggle('modo-dicionario', !!r.eh_dicionario);
   $('#app').classList.remove('sem-projeto');
+  if (r.eh_dicionario && app.revisao.ferramenta === 'traduzir') app.revisao.escolher(null);
   rpc('janela', { acao: 'titulo', dados: `${r.nome} — PhysicsTEX` }).catch(() => {});
   app.revisao.esperando.clear();
   app.revisao.respostaAberta = null;
@@ -67,7 +70,7 @@ export async function abrir(app, origem = {}) {
 export function limpar(app) {
   if (!app.leitura) return;
   app.leitura = null;
-  $('#app').classList.remove('modo-leitura');
+  $('#app').classList.remove('modo-leitura', 'modo-dicionario');
   if (app.assistente.visivel) app.assistente.alternar(false);
   app.revisao.esperando.clear();
   app.revisao.respostaAberta = null;
