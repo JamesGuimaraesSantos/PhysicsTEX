@@ -23,6 +23,7 @@ import { abrirTabela } from './tabela.js';
 import { abrirScan } from './scan.js';
 import * as formulario from './formulario.js';
 import * as historico from './historico.js';
+import * as cartoesRevisao from './cartoes_revisao.js';
 import * as estudo from './estudo.js';
 
 class App {
@@ -75,6 +76,8 @@ class App {
     this.leituras = ini.leituras || [];
     formulario.carregar(this);                // Minhas equações (3.13), para a lupa
     this.atualizarCartoes();                  // cartões de estudo (3.14), para a tela inicial
+    this.atualizarDicionario();               // dicionário pessoal em PDF (4.1)
+    this.atualizarCartoesRevisao();           // cartões de revisão LaTeX por projeto (5.0)
     this.modelos = ini.modelos;
     this.comandos = ini.comandos || { tipos: [], comuns: [] };
     this.limites = ini.limites || {};
@@ -316,6 +319,7 @@ class App {
     if (ver) {
       this.atualizarCartoes();           // dúvidas respondidas desde a última vez viram cartões
       this.atualizarDicionario();        // trechos traduzidos no modo leitura alimentam o Dicionário Pessoal (PDF)
+      this.atualizarCartoesRevisao();    // cartões de revisão LaTeX por projeto (5.0)
     }
     if (ver) {
       if (this.leitura) leitura.salvarPosicao(this);
@@ -569,6 +573,16 @@ class App {
     } catch (e) { avisar('Não consegui abrir o PDF do dicionário: ' + e.message, 'erro'); }
   }
   abrirDicionario() { return paineis.abrirDicionario(this); }
+
+  // cartões de revisão LaTeX (5.0): trechos selecionados na revisão de projetos, agrupados em pastas por projeto
+  async atualizarCartoesRevisao() {
+    const r = await cartoesRevisao.resumo();
+    const mudou = JSON.stringify(r) !== JSON.stringify(this.cartoesRevisao);
+    this.cartoesRevisao = r;
+    if (mudou && this.inicioVisivel) paineis.desenharInicio(this);
+  }
+  abrirPastaCartoesRevisao(pasta) { return cartoesRevisao.abrirPasta(this, pasta); }
+  estudarCartoesRevisao(opts) { return cartoesRevisao.estudarPasta(this, opts); }
 
   abrirFormulario() { return formulario.abrir(this); }
   abrirHistorico(c = null) { return historico.abrir(this, c); }
@@ -1722,6 +1736,17 @@ class App {
     ouvir('tema_sistema', (t) => { this.temaSistema = t; this.aplicarTema(); });
     ouvir('dependencias', () => {});
     ouvir('pedido_fechar', () => this._pedidoFechar());
+    ouvir('cartoes_revisao', (ev) => {
+      if (ev?.resumo) {
+        this.cartoesRevisao = ev.resumo;
+        if (this.inicioVisivel) paineis.desenharInicio(this);
+      }
+      if (ev?.acao === 'titulo_pronto' && ev.cartao?.titulo) {
+        avisar(`Capa do cartão pronta: “${ev.cartao.titulo}”`, 'ok', { tempo: 4500 });
+      } else if (ev?.acao === 'titulo_erro') {
+        avisar(`Não consegui gerar a capa com IA (${ev.erro || 'erro'}) — o cartão foi salvo e você pode editar a capa na pasta.`, 'aviso', { tempo: 6500 });
+      }
+    });
     window.ptex = this;
     this.alternarComandos = this.alternarComandos.bind(this);
     this.alternarTrilho = this.alternarTrilho.bind(this);

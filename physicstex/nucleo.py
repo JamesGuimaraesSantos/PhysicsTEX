@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, comparacao, compilacao, dependencias, dicionario, estudo, estatisticas, estrutura, historico, leitura, locais, modelos, nuvem, ortografia, pacote, plataforma, referencias, revisao, scan, sincronia, vigia
+from . import VERSAO, assistente, cartoes_revisao, comandos, comparacao, compilacao, dependencias, dicionario, estudo, estatisticas, estrutura, historico, leitura, locais, modelos, nuvem, ortografia, pacote, plataforma, referencias, revisao, scan, sincronia, vigia
 from .eventos import Eventos
 
 PADRAO = {
@@ -416,7 +416,7 @@ class Nucleo:
                         v = 'claude'
                     if k.startswith('assistente_modelo') and not re.match(r'^[\w.-]{0,80}$', str(v or '')):
                         v = ''
-                    if k == 'inicio_aba' and v not in ('projetos', 'leituras'):
+                    if k == 'inicio_aba' and v not in ('projetos', 'leituras', 'cartoes'):
                         v = 'projetos'
                     if k == 'comandos_grupos':
                         v = [g for g in ('comuns', 'tipo', 'projeto') if g in (v if isinstance(v, list) else [])]
@@ -1788,6 +1788,152 @@ class Nucleo:
             pdf = dicionario.gerar_pdf()
         plataforma.mostrar_na_pasta(pdf)
         return {'caminho': str(pdf)}
+
+    # ------------------------------------------------------------------ cartões de revisão LaTeX (5.0)
+    def _gerar_titulo_cartao_async(self, cid, proj, latex, texto_pdf, ag, modelo, esforco):
+        """Gera a frase de capa do cartão de revisão em segundo plano e avisa a interface quando terminar."""
+        def _worker():
+            partes = [
+                cartoes_revisao.PROMPT_TITULO_CARTAO,
+                f'\nProjeto: {Path(proj).name if proj else "LaTeX"}',
+                f'Trecho LaTeX do verso:\n```latex\n{str(latex or "")[:6000]}\n```',
+            ]
+            if str(texto_pdf or '').strip():
+                partes.append(f'Texto visível no PDF (contexto): "{str(texto_pdf).strip()[:600]}"')
+            try:
+                bruto, ag_usado = assistente.consulta_rapida(
+                    proj, '\n'.join(partes), ident=ag, modelo=modelo, esforco=esforco, timeout=90,
+                )
+                titulo = cartoes_revisao.limpar_titulo_ia(bruto)
+                if not titulo:
+                    raise RuntimeError('A IA não retornou uma frase de resumo.')
+                card = cartoes_revisao.atualizar(
+                    cid, titulo=titulo, titulo_estado='pronto', titulo_origem='ia', agente=ag_usado,
+                )
+                if card:
+                    self.emitir('cartoes_revisao', {
+                        'acao': 'titulo_pronto', 'cartao': card, 'resumo': cartoes_revisao.resumo(),
+                    })
+            except Exception as err:
+                fallback = (str(texto_pdf or '').strip() or str(latex or '').strip()).splitlines()[0][:90] if (texto_pdf or latex) else 'Cartão sem título (clique para editar)'
+                card = cartoes_revisao.atualizar(
+                    cid, titulo=fallback, titulo_estado='erro', titulo_origem='ia',
+                )
+                if card:
+                    self.emitir('cartoes_revisao', {
+                        'acao': 'titulo_erro', 'cartao': card, 'erro': str(err), 'resumo': cartoes_revisao.resumo(),
+                    })
+
+        threading.Thread(target=_worker, name=f'ptex-cartao-{cid}', daemon=True).start()
+
+    def rpc_cartoes_revisao_extrair_latex(self, pagina=0, pontos=None, texto_pdf=''):
+        """Extrai o código LaTeX da fonte do projeto correspondente à região retangular selecionada na revisão."""
+        if self.leitura:
+            raise PermissionError('Cartões de revisão a partir do código LaTeX estão disponíveis apenas na revisão de projetos.')
+        proj = self._projeto_aberto()
+        try:
+            raiz = self._raiz(revisao.info(proj).get('raiz'))
+        except LookupError:
+            raiz = None
+        return cartoes_revisao.extrair_latex(proj, raiz, pontos or [], texto_pdf=texto_pdf)
+
+    def rpc_cartoes_revisao_criar(self, latex, titulo='', modo='manual', texto_pdf='', macros=None,
+                                  arquivo='', linha_de=0, linha_ate=0, pagina=0, agente=None):
+        """Salva um cartão de revisão na pasta do projeto; no modo 'ia', gera o título em segundo plano."""
+        if self.leitura:
+            raise PermissionError('Cartões de revisão a partir do código LaTeX estão disponíveis apenas na revisão de projetos.')
+        proj = self._projeto_aberto()
+        latex = str(latex or '').strip()
+        if not latex:
+            raise ValueError('Não há conteúdo LaTeX selecionado para este cartão.')
+        modo = 'ia' if str(modo or '').lower() == 'ia' else 'manual'
+        if modo == 'manual':
+            titulo = str(titulo or '').strip()
+            if not titulo:
+                raise ValueError('Escreva a frase de capa do cartão ou escolha gerar com IA.')
+            card = cartoes_revisao.criar(
+                proj, proj.name, titulo, latex, texto_pdf=texto_pdf, macros=macros,
+                arquivo=arquivo, linha_de=linha_de, linha_ate=linha_ate, pagina=pagina,
+                titulo_estado='pronto', titulo_origem='manual',
+            )
+            res = cartoes_revisao.resumo()
+            self.emitir('cartoes_revisao', {'acao': 'criado', 'cartao': card, 'resumo': res})
+            return {'cartao': card, 'resumo': res, 'em_segundo_plano': False}
+
+        ag = self._agente(agente)
+        esforco = str(self.cfg.get('assistente_esforco') or 'low').lower()
+        if esforco not in ('low', 'medium', 'high'):
+            esforco = 'low'
+        modelo = self._modelo(ag)
+        card = cartoes_revisao.criar(
+            proj, proj.name, 'Gerando título com IA…', latex, texto_pdf=texto_pdf, macros=macros,
+            arquivo=arquivo, linha_de=linha_de, linha_ate=linha_ate, pagina=pagina,
+            titulo_estado='gerando', titulo_origem='ia', agente=ag,
+        )
+        res = cartoes_revisao.resumo()
+        self.emitir('cartoes_revisao', {'acao': 'criado', 'cartao': card, 'resumo': res})
+        self._gerar_titulo_cartao_async(card['id'], proj, latex, texto_pdf, ag, modelo, esforco)
+        return {'cartao': card, 'resumo': res, 'em_segundo_plano': True}
+
+    def rpc_cartoes_revisao_resumo(self):
+        return cartoes_revisao.resumo()
+
+    def rpc_cartoes_revisao_listar(self, projeto=None):
+        return {'cartoes': cartoes_revisao.listar(projeto), 'resumo': cartoes_revisao.resumo()}
+
+    def rpc_cartoes_revisao_atualizar(self, id, titulo=None, latex=None):
+        campos = {}
+        if titulo is not None:
+            t = str(titulo).strip()
+            if not t:
+                raise ValueError('O título do cartão não pode ficar vazio.')
+            campos['titulo'] = t
+            campos['titulo_estado'] = 'pronto'
+        if latex is not None:
+            lx = str(latex).strip()
+            if not lx:
+                raise ValueError('O código LaTeX do verso não pode ficar vazio.')
+            campos['latex'] = lx
+        card = cartoes_revisao.atualizar(str(id), **campos)
+        if not card:
+            raise LookupError('Cartão não encontrado.')
+        res = cartoes_revisao.resumo()
+        self.emitir('cartoes_revisao', {'acao': 'atualizado', 'cartao': card, 'resumo': res})
+        return {'cartao': card, 'resumo': res}
+
+    def rpc_cartoes_revisao_regenerar_titulo(self, id, agente=None):
+        card = cartoes_revisao.obter(str(id))
+        if not card:
+            raise LookupError('Cartão não encontrado.')
+        ag = self._agente(agente)
+        esforco = str(self.cfg.get('assistente_esforco') or 'low').lower()
+        if esforco not in ('low', 'medium', 'high'):
+            esforco = 'low'
+        modelo = self._modelo(ag)
+        atualizado = cartoes_revisao.atualizar(card['id'], titulo='Gerando título com IA…', titulo_estado='gerando', titulo_origem='ia', agente=ag)
+        res = cartoes_revisao.resumo()
+        self.emitir('cartoes_revisao', {'acao': 'atualizado', 'cartao': atualizado, 'resumo': res})
+        proj = Path(card['projeto']) if card.get('projeto') and Path(card['projeto']).is_dir() else self.projeto
+        self._gerar_titulo_cartao_async(card['id'], proj, card.get('latex', ''), card.get('texto_pdf', ''), ag, modelo, esforco)
+        return {'cartao': atualizado, 'resumo': res}
+
+    def rpc_cartoes_revisao_responder(self, id, nota):
+        card = cartoes_revisao.responder(str(id), nota)
+        if not card:
+            raise LookupError('Cartão não encontrado.')
+        return {'cartao': card, 'resumo': cartoes_revisao.resumo()}
+
+    def rpc_cartoes_revisao_excluir(self, id):
+        ok = cartoes_revisao.excluir(str(id))
+        res = cartoes_revisao.resumo()
+        self.emitir('cartoes_revisao', {'acao': 'excluido', 'id': str(id), 'resumo': res})
+        return {'ok': ok, 'resumo': res}
+
+    def rpc_cartoes_revisao_excluir_pasta(self, projeto):
+        n = cartoes_revisao.excluir_pasta(str(projeto or ''))
+        res = cartoes_revisao.resumo()
+        self.emitir('cartoes_revisao', {'acao': 'pasta_excluida', 'projeto': str(projeto or ''), 'resumo': res})
+        return {'removidos': n, 'resumo': res}
 
     def miniatura_leitura(self, chave):
         try:

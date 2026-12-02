@@ -5,6 +5,7 @@ import { $, $$, el, esc, menu, modal, haQuanto, avisar, nomeDe, pastaDe, debounc
 import { rpc, instalarPacotes } from './ponte.js';
 import { gatoFrente } from './gato.js';
 import * as leitura from './leitura.js';
+import * as cartoesRevisao from './cartoes_revisao.js';
 
 const casa = (c) => c.replace(/^(\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/i, '~');
 
@@ -107,6 +108,7 @@ export function desenharInicio(app) {
   const atual = app.projeto?.caminho, lendo = app.leitura?.chave;
   const projetos = app.projetos.filter((p) => p.existe);
   const leituras = app.leituras || [];
+  const pastasCartoes = app.cartoesRevisao?.pastas || [];
   // "Continuar": o que foi aberto por último, projeto ou leitura
   const ultimaLeitura = leituras.find((l) => l.aberto_em) || null;
   let destaque = projetos.find((p) => p.aberto_em) || null;
@@ -138,7 +140,8 @@ export function desenharInicio(app) {
       <span class="botao primario">${icone('lerPdf')}${destaqueLeitura.chave === lendo ? 'Voltar a ler' : 'Continuar lendo'}</span></div></button>` : ''}
     <div class="ini-secao ini-abas"><div class="ini-aba-botoes" role="tablist">
         <button role="tab" data-aba="projetos">${icone('projetos')}Projetos <i>${projetos.length}</i></button>
-        <button role="tab" data-aba="leituras">${icone('lerPdf')}Leituras <i>${leituras.length}</i></button></div><span class="linha"></span>
+        <button role="tab" data-aba="leituras">${icone('lerPdf')}Leituras <i>${leituras.length}</i></button>
+        <button role="tab" data-aba="cartoes">${icone('cartoesAba')}Cartões de revisão <i>${app.cartoesRevisao?.total || 0}</i></button></div><span class="linha"></span>
       ${app.cartoes?.total ? `<button class="ini-cartoes${app.cartoes.hoje ? ' tem' : ''}" title="Cartões de estudo: as dúvidas respondidas no modo leitura, para revisar e fixar">${icone('estrela')}${app.cartoes.hoje ? `Revisar cartões <i>${app.cartoes.hoje}</i>` : 'Cartões em dia'}</button>` : ''}
       <input class="ini-busca" placeholder="Buscar…" spellcheck="false"></div>
     <div class="grade-projetos"></div>
@@ -174,15 +177,61 @@ export function desenharInicio(app) {
   if ((app.cfg.tutorial_ate || 0) > Date.now() / 1000) {
     app._tTutorial = setTimeout(() => { if (app.inicioVisivel) desenharInicio(app); }, (app.cfg.tutorial_ate - Date.now() / 1000) * 1000 + 500);
   }
-  // projetos e leituras em abas separadas (3.9); a escolhida fica lembrada
-  let aba = app.cfg.inicio_aba === 'leituras' ? 'leituras' : 'projetos';
+  // projetos, leituras e cartões de revisão em abas separadas (3.9 / 5.0); a escolhida fica lembrada
+  let aba = ['projetos', 'leituras', 'cartoes'].includes(app.cfg.inicio_aba) ? app.cfg.inicio_aba : 'projetos';
   const desenharGrade = (filtro = '') => {
     grade.innerHTML = '';
     const f = filtro.toLowerCase();
     $$('.ini-aba-botoes button', ini).forEach((b) => b.classList.toggle('ativo', b.dataset.aba === aba));
     const busca = $('.ini-busca', ini);
-    busca.placeholder = aba === 'leituras' ? 'Buscar nas leituras…' : 'Buscar nos projetos…';
-    busca.classList.toggle('oculto', (aba === 'leituras' ? leituras.length : projetos.length) <= 4);
+    busca.placeholder = aba === 'leituras' ? 'Buscar nas leituras…' : aba === 'cartoes' ? 'Buscar nas pastas de cartões…' : 'Buscar nos projetos…';
+    const qtdAba = aba === 'leituras' ? leituras.length : aba === 'cartoes' ? pastasCartoes.length : projetos.length;
+    busca.classList.toggle('oculto', qtdAba <= 4);
+    if (aba === 'cartoes') {
+      const lista = pastasCartoes.filter((p) => !f || p.nome.toLowerCase().includes(f) || p.projeto_nome.toLowerCase().includes(f));
+      if (!lista.length) {
+        grade.append(el(`<div class="cartao-projeto cartao-vazio cartao-pasta-vazia">
+          <div class="capa">${icone('cartoesAba')}</div>
+          <div class="info"><div class="nome">${f ? 'Nenhuma pasta encontrada' : 'Nenhum cartão de revisão ainda'}</div>
+          <div class="quando">${f ? 'Tente outra palavra' : 'Abra um projeto LaTeX → Revisão → use a ferramenta Cartão para selecionar um trecho do PDF'}</div></div></div>`));
+        return;
+      }
+      for (const p of lista) {
+        const sub = `${p.total} ${p.total === 1 ? 'cartão' : 'cartões'}${p.gerando ? ` · ${p.gerando} gerando título…` : ''}${p.atualizado_em ? ` · ${haQuanto(p.atualizado_em)}` : ''}`;
+        const c = el(`<div class="cartao-projeto cartao-pasta-revisao" role="button" tabindex="0" title="${esc(p.nome)}">
+          <div class="capa capa-pasta-rev">
+            ${iconePasta(p.projeto_nome, true)}
+            <span class="selo-cartoes">${p.total} ${p.total === 1 ? 'cartão' : 'cartões'}</span>
+            ${p.gerando ? '<span class="selo-gerando">IA…</span>' : ''}
+          </div>
+          <div class="info">
+            <div class="nome">${esc(p.nome)}</div>
+            <div class="quando">${esc(sub)}</div>
+            <div class="pasta-rev-acoes">
+              <button type="button" class="botao primario bt-pasta-estudar">${icone('estrela')}Estudar</button>
+              <button type="button" class="botao bt-pasta-abrir">Abrir</button>
+            </div>
+          </div>
+        </div>`);
+        c.onclick = (e) => {
+          if (e.target.closest('button')) return;
+          cartoesRevisao.abrirPasta(app, p);
+        };
+        c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cartoesRevisao.abrirPasta(app, p); } };
+        $('.bt-pasta-estudar', c).onclick = (e) => { e.stopPropagation(); cartoesRevisao.estudarPasta(app, { projeto: p.projeto, nome: p.nome }); };
+        $('.bt-pasta-abrir', c).onclick = (e) => { e.stopPropagation(); cartoesRevisao.abrirPasta(app, p); };
+        c.oncontextmenu = (e) => {
+          e.preventDefault();
+          menu(e.clientX, e.clientY, [
+            { texto: 'Estudar pasta', icone: 'estrela', acao: () => cartoesRevisao.estudarPasta(app, { projeto: p.projeto, nome: p.nome }) },
+            { texto: 'Embaralhar e estudar', icone: 'atualizar', acao: () => cartoesRevisao.estudarPasta(app, { projeto: p.projeto, nome: p.nome, embaralhar: true }) },
+            { texto: 'Abrir pasta (gerenciar cartões)', icone: 'pastaAbrir', acao: () => cartoesRevisao.abrirPasta(app, p) },
+          ]);
+        };
+        grade.append(c);
+      }
+      return;
+    }
     if (aba === 'leituras') {
       const lista = leituras.filter((x) => !f || x.nome.toLowerCase().includes(f) || (x.caminho || '').toLowerCase().includes(f));
       for (const l of lista) {

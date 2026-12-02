@@ -30,6 +30,7 @@ const FERRAMENTAS = [
   ['texto', 'texto', 'Texto', 'Clique onde quer escrever'],
   ['nota', 'nota', 'Nota', 'Clique para colar um post-it com um comentário'],
   ['perguntar', 'interrogacao', '', 'Ferramenta ?: arraste sobre um trecho (ou clique na página) para perguntar ao agente — resposta direta em um post-it'],
+  ['cartao', 'cartaoRevisao', 'Cartão', 'Selecione uma região do PDF (como um recorte) para criar um cartão de revisão com o código LaTeX da fonte'],
   ['apagar', 'borracha', 'Apagar', 'Borracha: um toque apaga a marca inteira; passando por cima, apaga o que a borracha tocar (na caneta, só o pedaço)'],
 ];
 const TAM_NOTA = 20, TAM_TEXTO = 11, LARG_CANETA = 1.6;
@@ -61,6 +62,7 @@ export class Revisao {
     this.itemAberto = null;           // marca-texto ou texto selecionado para trocar cor, editar ou apagar
     this.perguntaPendente = null;     // ferramenta '?': {pagina, x, y, trecho, enviando}
     this.traducaoPendente = null;     // ferramenta Traduzir (só leitura): {pagina, quads, texto}
+    this.cartaoPendente = null;       // ferramenta Cartão (só projeto): {pagina, rect, latex, ...}
     this.traduzindoIds = new Set();   // traduções aguardando o modelo responder
     this.textos = new Map();          // página → itens de texto (para o marca-texto grudar nas palavras)
     this.esperando = new Set();       // modo leitura: marcas enviadas ao agente, esperando a resposta
@@ -82,10 +84,11 @@ export class Revisao {
       if (this.itemAberto && !e.target.closest('.rev-acao-popup, .rev-texto, .rev-marca-nota')) this._fecharItem();
       if (this.perguntaPendente && !this.perguntaPendente.enviando && !e.target.closest('.rev-perg-popup')) { this.perguntaPendente = null; this.desenhar(); }
       if (this.traducaoPendente && !e.target.closest('.rev-trad-conf')) { this.traducaoPendente = null; this.desenhar(); }
+      if (this.cartaoPendente && !this.cartaoPendente.salvando && !e.target.closest('.rev-cartao-popup')) { this.cartaoPendente = null; this.desenhar(); }
     });
     pags.addEventListener('click', (e) => {
       if (!this.ativa || this.ferramenta) return;
-      if (e.target.closest('.rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-trad-tag, .rev-nota, .rev-selo-marca, .rev-marca-nota, .rev-texto, .pdf-link')) return;
+      if (e.target.closest('.rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-trad-tag, .rev-cartao-popup, .rev-nota, .rev-selo-marca, .rev-marca-nota, .rev-texto, .pdf-link')) return;
       if (cliqueIni && (Math.hypot(e.clientX - cliqueIni.x, e.clientY - cliqueIni.y) > 4 || cliqueIni.tinhaSel)) return;
       if (this.visor.selecionado?.()) return;
       const pag = e.target.closest('.pagina');
@@ -179,6 +182,7 @@ export class Revisao {
       bt.onclick = () => {
         const f = bt.dataset.f;
         if (f === 'traduzir' && !this.app.leitura) return;
+        if (f === 'cartao' && this.app.leitura) return;
         const sel = (f === 'marca' || f === 'traduzir' || f === 'perguntar') ? this._selecaoGuardada || this._selecaoNoPdf() : null;
         this._selecaoGuardada = null;
         if (sel && f === 'marca' && this._marcarSelecao(sel)) return;
@@ -349,11 +353,13 @@ export class Revisao {
 
   escolher(f) {
     if (f === 'traduzir' && !this.app.leitura) return;
+    if (f === 'cartao' && this.app.leitura) return;
     this.ferramenta = f;
     this._fecharNota();
     this._fecharItem();
     this.perguntaPendente = null;
     this.traducaoPendente = null;
+    this.cartaoPendente = null;
     this._atualizarBarra();
     this.desenhar();
     this.visor.focar();
@@ -712,6 +718,7 @@ No fim da sua resposta:${duvidas.length ? `
     if (!this.ativa) return;
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopPropagation(); this.desfazer(); }
     else if (e.key === 'Escape' && this.traducaoPendente) { e.preventDefault(); this.traducaoPendente = null; this.desenhar(); }
+    else if (e.key === 'Escape' && this.cartaoPendente && !this.cartaoPendente.salvando) { e.preventDefault(); this.cartaoPendente = null; this.desenhar(); }
     else if (e.key === 'Escape' && this.perguntaPendente && !this.perguntaPendente.enviando) { e.preventDefault(); this.perguntaPendente = null; this.desenhar(); }
     else if (e.key === 'Escape' && this.itemAberto) { e.preventDefault(); this._fecharItem(); }
     else if (e.key === 'Escape' && this.respostaAberta) { e.preventDefault(); this._fecharResposta(); }
@@ -824,7 +831,7 @@ No fim da sua resposta:${duvidas.length ? `
     const ativa = this.ativa;
     $('#lado-pdf').classList.toggle('modo-revisao', ativa);
     requestAnimationFrame(() => this._compactar());
-    if (!ativa) { $$('#pdf-paginas .rev-camada').forEach((c) => c.remove()); this.notaAberta = null; this.itemAberto = null; this.perguntaPendente = null; this.traducaoPendente = null; }
+    if (!ativa) { $$('#pdf-paginas .rev-camada').forEach((c) => c.remove()); this.notaAberta = null; this.itemAberto = null; this.perguntaPendente = null; this.traducaoPendente = null; this.cartaoPendente = null; }
     else this.desenhar();
     this._atualizarBarra();
   }
@@ -924,6 +931,10 @@ No fim da sua resposta:${duvidas.length ? `
           return `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="2"/>`;
         }).join('')}</g>`;
       }
+      if (this.cartaoPendente?.pagina === i && this.cartaoPendente.rect) {
+        const c = this._caixa(i, this.cartaoPendente.rect);
+        s += `<g class="rev-cartao-previa"><rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="3"/></g>`;
+      }
       svg.innerHTML = s;
       if (this.app.leitura || this.itens.some((it) => it.pagina === i && it.resposta)) this._selos(i, vp, html);
       if (this.itemAberto) {
@@ -932,8 +943,9 @@ No fim da sua resposta:${duvidas.length ? `
       }
       if (this.perguntaPendente?.pagina === i) this._popupPerguntaRapida(html, this.perguntaPendente, i, vp);
       if (this.traducaoPendente?.pagina === i) this._popupConfirmarTraducao(html, this.traducaoPendente, i, vp);
+      if (this.cartaoPendente?.pagina === i) this._popupCriarCartao(html, this.cartaoPendente, i, vp);
       const aberto = [this.notaAberta, this.respostaAberta, this.itemAberto].filter(Boolean);
-      const temPend = this.perguntaPendente?.pagina === i || this.traducaoPendente?.pagina === i || this.itens.some((it) => it.tipo === 'traducao' && it.pagina === i && !it.oculta);
+      const temPend = this.perguntaPendente?.pagina === i || this.traducaoPendente?.pagina === i || this.cartaoPendente?.pagina === i || this.itens.some((it) => it.tipo === 'traducao' && it.pagina === i && !it.oculta);
       p.div.classList.toggle('com-nota-aberta', temPend || this.itens.some((it) => aberto.includes(it.id) && it.pagina === i));
     });
   }
@@ -1172,9 +1184,9 @@ No fim da sua resposta:${duvidas.length ? `
     // a camada bloqueia o mousedown (que é quem dá o foco ao PDF): dá o foco aqui, para as setas rolarem o PDF pelo
     // caminho do app (visor._teclado), e não pelo do WebKit a partir do botão da ferramenta que ficou com o foco
     if (e.button === 0) this.visor.rolagem.focus({ preventScroll: true });
-    if (e.button === 0 && this.ferramenta === 'apagar' && !e.target.closest('.rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-selo-marca')) { this._borracha(e, cam, i); return; }
+    if (e.button === 0 && this.ferramenta === 'apagar' && !e.target.closest('.rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-cartao-popup, .rev-selo-marca')) { this._borracha(e, cam, i); return; }
     if (e.button !== 0 || !this.ferramenta || this.ferramenta === 'apagar') return;
-    if (e.target.closest('.rev-nota, .rev-texto[contenteditable], .rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-trad-tag')) return;
+    if (e.target.closest('.rev-nota, .rev-texto[contenteditable], .rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-trad-tag, .rev-cartao-popup')) return;
     if (e.target.closest('.rev-texto') && this.ferramenta === 'texto') return;      // o clique abre o menu / duplo clique edita
     e.preventDefault();
     e.stopPropagation();
@@ -1292,6 +1304,35 @@ No fim da sua resposta:${duvidas.length ? `
         calcular();
       };
       soltar = () => { solto = true; if (pronto) concluir(); };
+    } else if (f === 'cartao') {
+      if (this.app.leitura) return;
+      let ultimo = ponto;
+      const g = document.createElementNS(ns, 'g');
+      g.setAttribute('class', 'rev-cartao-previa');
+      const rectEl = document.createElementNS(ns, 'rect');
+      rectEl.setAttribute('rx', '3');
+      g.append(rectEl);
+      svg.append(g);
+      const atualizarRet = () => {
+        const q = [Math.min(ponto[0], ultimo[0]), Math.min(ponto[1], ultimo[1]), Math.max(ponto[0], ultimo[0]), Math.max(ponto[1], ultimo[1])];
+        const c = this._caixa(i, q);
+        rectEl.setAttribute('x', c.x);
+        rectEl.setAttribute('y', c.y);
+        rectEl.setAttribute('width', c.w);
+        rectEl.setAttribute('height', c.h);
+        return q;
+      };
+      atualizarRet();
+      mover = (ev) => {
+        ultimo = this._paraPdf(i, ev, cam);
+        atualizarRet();
+      };
+      soltar = () => {
+        const q = atualizarRet();
+        g.remove();
+        if (q[2] - q[0] < 8 || q[3] - q[1] < 6) return;
+        this._abrirCriarCartao(i, q);
+      };
     }
     const fim = () => { cam.removeEventListener('pointermove', mover); cam.removeEventListener('pointerup', fim); cam.removeEventListener('pointercancel', fim); soltar(); };
     cam.addEventListener('pointermove', mover);
@@ -1514,16 +1555,18 @@ No fim da sua resposta:${duvidas.length ? `
 
   _popupPerguntaRapida(html, pend, i, vp) {
     const [vx, vy] = this._naTela(i, pend.x + TAM_NOTA, pend.y);
-    const agNome = this.app.assistente?.nome || 'agente';
     const trechoCurto = (pend.trecho || '').trim();
     const p = el(`<div class="rev-popup rev-perg-popup" style="left:${vx / vp.width * 100}%;top:${vy / vp.height * 100}%">
-      <div class="rev-ia-cab"><span class="rev-ia-selo">?</span><span>Pergunta direta ao ${esc(agNome)}</span><span class="esp"></span>
+      <div class="rev-ia-cab"><span class="rev-ia-selo">?</span><span>Pergunta direta</span><span class="esp"></span>
         <button class="bt-mini rev-perg-fechar" title="Cancelar (Esc)">${icone('fechar')}</button></div>
+      <div class="rev-perg-agente"></div>
       ${trechoCurto ? `<div class="rev-perg-trecho">“${esc(trechoCurto.slice(0, 220))}${trechoCurto.length > 220 ? '…' : ''}”</div>` : ''}
       <textarea class="rev-perg-entrada" rows="3" placeholder="Escreva sua dúvida sobre este trecho… (Enter envia)" spellcheck="true"></textarea>
       <div class="rev-popup-pe"><span class="rev-perg-st"></span><span class="esp"></span>
         <button class="botao rev-perg-cancel">Cancelar</button>
         <button class="botao primario rev-perg-ok">Perguntar</button></div></div>`);
+    const agWrap = $('.rev-perg-agente', p);
+    if (this.app.assistente) agWrap.append(seletorAgente(this.app, { rotulo: '', comModelo: true }));
     const area = $('.rev-perg-entrada', p);
     const btOk = $('.rev-perg-ok', p);
     const btCancel = $('.rev-perg-cancel', p);
@@ -1540,13 +1583,15 @@ No fim da sua resposta:${duvidas.length ? `
     const enviar = async () => {
       const pergunta = area.value.trim();
       if (!pergunta || pend.enviando) { area.focus(); return; }
+      const agId = this.app.assistente?.agente || undefined;
+      const agNome = this.app.assistente?.nome || 'agente';
       pend.enviando = true;
       area.disabled = true;
       btOk.disabled = true;
       btCancel.disabled = true;
+      agWrap.classList.add('travado');
       st.textContent = `Consultando ${agNome}…`;
       try {
-        const agId = this.app.assistente?.agente || undefined;
         const r = await rpc('revisao_perguntar_rapido', {
           pergunta, trecho: pend.trecho || '', pagina: i, agente: agId,
         });
@@ -1562,6 +1607,7 @@ No fim da sua resposta:${duvidas.length ? `
         area.disabled = false;
         btOk.disabled = false;
         btCancel.disabled = false;
+        agWrap.classList.remove('travado');
         st.textContent = '';
         avisar(err.message, 'erro', 6000);
         area.focus();
@@ -1597,10 +1643,12 @@ No fim da sua resposta:${duvidas.length ? `
     const [bx, by] = this._naTela(i, x0, y0);
     const box = el(`<div class="rev-trad-conf" style="left:${bx / vp.width * 100}%;top:${by / vp.height * 100}%">
       <div class="rev-trad-conf-topo"><span class="rev-trad-ic">${icone('traducao')}</span><span>Traduzir trecho</span></div>
+      <div class="rev-trad-agente"></div>
       <textarea class="rev-trad-conf-txt" rows="2" placeholder="Trecho em inglês para traduzir…" spellcheck="false"></textarea>
       <div class="rev-trad-conf-pe"><span class="esp"></span>
         <button class="botao rev-trad-cancel">Cancelar</button>
         <button class="botao primario rev-trad-ok">OK</button></div></div>`);
+    if (this.app.assistente) $('.rev-trad-agente', box).append(seletorAgente(this.app, { rotulo: '', comModelo: true }));
     const area = $('.rev-trad-conf-txt', box);
     area.value = pend.texto || '';
     box.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -1663,6 +1711,196 @@ No fim da sua resposta:${duvidas.length ? `
     it.oculta = !it.oculta;
     this.desenhar(it.pagina);
     this.persistirDepois();
+  }
+
+  // ------------------------------------------------------------ ferramenta Cartão de revisão (5.0 — só revisão de projeto)
+  _pontosNaCaixa(i, [x0, y0, x1, y1]) {
+    const vp = this._vp(i);
+    if (!vp) return [];
+    const w = x1 - x0, h = y1 - y0;
+    const cols = 4;
+    const rows = Math.max(3, Math.min(7, Math.ceil(h / 18)));
+    const pts = [];
+    for (let r = 0; r < rows; r++) {
+      const y = y1 - (h * (r + 0.5)) / rows;
+      for (let c = 0; c < cols; c++) {
+        const x = x0 + (w * (c + 0.5)) / cols;
+        const [vx, vy] = vp.convertToViewportPoint(x, y);
+        pts.push([i + 1, Math.round(vx * 100) / 100, Math.round(vy * 100) / 100]);
+      }
+    }
+    return pts;
+  }
+
+  async _textoNaCaixa(i, [x0, y0, x1, y1]) {
+    try {
+      const itens = await this._textoDaPagina(i);
+      const dentro = itens.filter((t) => {
+        const ty0 = t.base - 0.25 * t.fs, ty1 = t.base + 0.85 * t.fs;
+        return t.x1 >= x0 && t.x0 <= x1 && ty1 >= y0 && ty0 <= y1;
+      });
+      return dentro.map((t) => t.s).join(' ').replace(/\s+/g, ' ').trim();
+    } catch (e) {
+      return '';
+    }
+  }
+
+  async _abrirCriarCartao(i, rect) {
+    if (this.app.leitura) return;
+    this._fecharNota();
+    this._fecharItem();
+    this.perguntaPendente = null;
+    this.traducaoPendente = null;
+    const pend = {
+      pagina: i, rect, carregando: true, salvando: false,
+      latex: '', arquivo: '', linha_de: 0, linha_ate: 0, macros: {}, texto_pdf: '', erro: '',
+    };
+    this.cartaoPendente = pend;
+    this.desenhar(i);
+    try {
+      const [textoPdf, pontos] = [await this._textoNaCaixa(i, rect), this._pontosNaCaixa(i, rect)];
+      pend.texto_pdf = textoPdf;
+      const r = await rpc('cartoes_revisao_extrair_latex', { pagina: i, pontos, texto_pdf: textoPdf });
+      if (this.cartaoPendente !== pend) return;
+      pend.carregando = false;
+      pend.latex = r.latex || textoPdf || '';
+      pend.arquivo = r.arquivo || '';
+      pend.linha_de = r.linha_de || 0;
+      pend.linha_ate = r.linha_ate || 0;
+      pend.macros = r.macros || {};
+      this.desenhar(i);
+    } catch (err) {
+      if (this.cartaoPendente !== pend) return;
+      pend.carregando = false;
+      pend.erro = err.message || 'Não consegui extrair o LaTeX deste trecho.';
+      pend.latex = pend.texto_pdf || '';
+      this.desenhar(i);
+    }
+  }
+
+  _popupCriarCartao(html, pend, i, vp) {
+    const [x0, y0] = pend.rect;
+    const [bx, by] = this._naTela(i, x0, y0);
+    const local = pend.arquivo
+      ? `${pend.arquivo}${pend.linha_de ? ` · L${pend.linha_de}${pend.linha_ate && pend.linha_ate !== pend.linha_de ? `–${pend.linha_ate}` : ''}` : ''}`
+      : (pend.carregando ? 'Extraindo código LaTeX…' : 'Trecho selecionado');
+    const box = el(`<div class="rev-cartao-popup" style="left:${bx / vp.width * 100}%;top:${by / vp.height * 100}%">
+      <div class="rev-cartao-topo">
+        <span class="rev-cartao-ic">${icone('cartaoRevisao')}</span>
+        <strong>Novo cartão de revisão</strong>
+        <span class="rev-cartao-loc">${esc(local)}</span>
+        <span class="esp"></span>
+        <button class="bt-mini rev-cartao-fechar" title="Cancelar (Esc)">${icone('fechar')}</button>
+      </div>
+      <div class="rev-cartao-agente"></div>
+      <input class="entrada rev-cartao-titulo" placeholder="Frase da capa (resumo sem resposta) ou clique em Gerar com IA…" spellcheck="true">
+      <div class="rev-cartao-prev-cab">
+        <span>Código LaTeX do verso</span>
+        <button type="button" class="link rev-cartao-edit-btn">Editar LaTeX</button>
+      </div>
+      <pre class="rev-cartao-cod">${pend.carregando ? 'Buscando trecho na fonte .tex via SyncTeX…' : esc(pend.latex || pend.erro || '(vazio)')}</pre>
+      <textarea class="rev-cartao-latex oculto" rows="5" spellcheck="false"></textarea>
+      <div class="rev-cartao-pe">
+        <button type="button" class="botao rev-cartao-cancel">Cancelar</button>
+        <span class="esp"></span>
+        <button type="button" class="botao rev-cartao-ia" title="Fecha o cartão agora e a IA cria a frase de capa em segundo plano">${icone('estrela')}Gerar título com IA</button>
+        <button type="button" class="botao primario rev-cartao-ok">Salvar</button>
+      </div>
+    </div>`);
+    if (this.app.assistente) $('.rev-cartao-agente', box).append(seletorAgente(this.app, { rotulo: '', comModelo: true }));
+    const inp = $('.rev-cartao-titulo', box);
+    const codPre = $('.rev-cartao-cod', box);
+    const areaLatex = $('.rev-cartao-latex', box);
+    const btEdit = $('.rev-cartao-edit-btn', box);
+    const btIa = $('.rev-cartao-ia', box);
+    const btOk = $('.rev-cartao-ok', box);
+    const btCancel = $('.rev-cartao-cancel', box);
+    areaLatex.value = pend.latex || '';
+    if (pend.carregando) { btIa.disabled = true; btOk.disabled = true; }
+
+    box.addEventListener('pointerdown', (e) => e.stopPropagation());
+    box.addEventListener('click', (e) => e.stopPropagation());
+    const fechar = () => {
+      this.cartaoPendente = null;
+      this.desenhar(i);
+    };
+    $('.rev-cartao-fechar', box).onclick = fechar;
+    btCancel.onclick = fechar;
+    btEdit.onclick = () => {
+      const editando = areaLatex.classList.contains('oculto');
+      areaLatex.classList.toggle('oculto', !editando);
+      codPre.classList.toggle('oculto', editando);
+      btEdit.textContent = editando ? 'Ver resumo' : 'Editar LaTeX';
+      if (editando) areaLatex.focus();
+      else {
+        pend.latex = areaLatex.value;
+        codPre.textContent = pend.latex || '(vazio)';
+      }
+    };
+    areaLatex.addEventListener('input', () => { pend.latex = areaLatex.value; });
+
+    const obterLatex = () => (areaLatex.classList.contains('oculto') ? (pend.latex || '') : areaLatex.value).trim();
+
+    const salvarManual = async () => {
+      const titulo = inp.value.trim();
+      const latex = obterLatex();
+      if (!latex) { avisar('Não há código LaTeX para salvar neste cartão.', 'aviso'); return; }
+      if (!titulo) { avisar('Escreva a frase da capa ou clique em "Gerar título com IA".', 'aviso'); inp.focus(); return; }
+      pend.salvando = true;
+      btOk.disabled = true; btIa.disabled = true;
+      try {
+        const r = await rpc('cartoes_revisao_criar', {
+          latex, titulo, modo: 'manual', texto_pdf: pend.texto_pdf || '', macros: pend.macros || {},
+          arquivo: pend.arquivo || '', linha_de: pend.linha_de || 0, linha_ate: pend.linha_ate || 0, pagina: i,
+        });
+        if (r.resumo) this.app.cartoesRevisao = r.resumo;
+        this.cartaoPendente = null;
+        this.desenhar(i);
+        avisar(`Cartão salvo em "${r.cartao?.pasta_nome || 'Cartões de revisão'}".`, 'ok', { tempo: 3800 });
+      } catch (err) {
+        pend.salvando = false;
+        btOk.disabled = false; btIa.disabled = false;
+        avisar(err.message, 'erro', 5000);
+      }
+    };
+
+    const salvarComIa = () => {
+      const latex = obterLatex();
+      if (!latex) { avisar('Não há código LaTeX para salvar neste cartão.', 'aviso'); return; }
+      const agId = this.app.assistente?.agente || undefined;
+      const agNome = this.app.assistente?.nome || 'agente';
+      const payload = {
+        latex, titulo: '', modo: 'ia', texto_pdf: pend.texto_pdf || '', macros: pend.macros || {},
+        arquivo: pend.arquivo || '', linha_de: pend.linha_de || 0, linha_ate: pend.linha_ate || 0, pagina: i, agente: agId,
+      };
+      // Fecha imediatamente da vista para permitir criar vários cartões em sequência sem esperar a IA
+      this.cartaoPendente = null;
+      this.desenhar(i);
+      avisar(`Cartão guardado! ${agNome} está criando a frase de capa em segundo plano…`, 'info', { tempo: 3400 });
+      rpc('cartoes_revisao_criar', payload).then((r) => {
+        if (r.resumo) this.app.cartoesRevisao = r.resumo;
+      }).catch((err) => {
+        avisar('Não consegui guardar o cartão: ' + err.message, 'erro', 6000);
+      });
+    };
+
+    btOk.onclick = salvarManual;
+    btIa.onclick = salvarComIa;
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); fechar(); }
+      else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); salvarManual(); }
+    });
+    areaLatex.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); fechar(); }
+    });
+    html.append(box);
+    requestAnimationFrame(() => {
+      const pg = box.closest('.pagina')?.getBoundingClientRect(), r = box.getBoundingClientRect();
+      if (pg && r.right > pg.right - 6) box.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
+      if (!pend.carregando) inp.focus();
+    });
   }
 }
 

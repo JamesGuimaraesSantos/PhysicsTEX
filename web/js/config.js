@@ -494,9 +494,9 @@ export async function novidades(app) {
     <div><b style="color:var(--texto)">${titulo}</b><div>${texto}</div></div></div>`;
   const corpo = el(`<div>
     <p>O que há de novo nesta versão:</p>
-    ${item('interrogacao', 'Ferramenta ? (pergunta rápida em post-it)', 'Na revisão e na leitura de PDF, clique em qualquer ponto para fazer uma pergunta simples ao agente e receber a resposta direta colada em um post-it.')}
+    ${item('cartaoRevisao', 'Cartões de revisão direto do código LaTeX', 'Na revisão de projetos, use a ferramenta <b>Cartão</b> para selecionar qualquer área do PDF (como um recorte): o app extrai o código LaTeX real da fonte via SyncTeX, cria a capa com IA em segundo plano (ou manualmente) e organiza tudo na aba <b>Cartões de revisão</b> da tela inicial em pastas <i>“Cartões de revisão - Nome do projeto”</i>.')}
+    ${item('interrogacao', 'Ferramenta ? (pergunta rápida em post-it)', 'Na revisão e na leitura de PDF, selecione um trecho, escolha o agente/modelo e faça uma pergunta simples para receber a resposta direta colada em um post-it.')}
     ${item('traducao', 'Traduzir na leitura + Dicionário Pessoal em PDF', 'No modo de leitura de PDF, passe sobre trechos em inglês e clique em OK para ver a tradução logo abaixo — e monte automaticamente seu Dicionário Pessoal em PDF na tela inicial com explicação, gramática e dicas.')}
-    ${item('marcaTexto', 'Revisão e editor mais fluidos', 'Marca-texto e texto clicáveis (8 cores e comentários), cor original preservada ao enviar à IA, diff palavra por palavra no editor, rolagem pelas setas sem travar e setas na barra de abas.')}
   </div>`);
   await modal({ titulo: `Novidades do PhysicsTEX ${app.versao}`, corpo, botoes: [{ texto: 'Entendi', classe: 'primario', valor: true }] });
   if (app.cfg.novidades_vistas !== app.versao) app.mudarConfig({ novidades_vistas: app.versao });

@@ -87,6 +87,8 @@ const ui = {
   interrogacao: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.7 2.5c-.7.3-1.1.8-1.1 1.5v.5"/><circle cx="12" cy="16.8" r=".7" fill="currentColor" stroke="none"/>',
   traducao: '<path d="M4 6h9M8.5 4v2M5.5 6c.7 3.2 2.5 5.8 5.5 7.5M11 6c-.8 2.8-2.6 5.2-5.5 7"/><path d="m13 19 3.5-9 3.5 9M14.3 16h4.4"/>',
   dicionario: '<path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v17.5H7.5A2.5 2.5 0 0 0 5 22z"/><path d="M5 19.5A2.5 2.5 0 0 1 7.5 17H19"/><path d="M9 7.5h6M9 11h4.5"/>',
+  cartaoRevisao: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" stroke-dasharray="3.2 2.2"/><path d="M8 10h8M8 14h5"/>',
+  cartoesAba: '<rect x="3" y="6.5" width="15" height="12" rx="2.2"/><path d="M6.5 6.5V5a2 2 0 0 1 2-2H19a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-1"/><path d="M6.5 11.2h8M6.5 14.5h5"/>',
 };
 
 export function icone(nome, classe = '') {
