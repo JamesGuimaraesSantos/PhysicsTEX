@@ -329,14 +329,60 @@ export class Editor {
       { key: 'ArrowRight', run: setaCompletar('ArrowRight', null) },
       { key: 'PageDown', run: CM.moveCompletionSelection(true, 'page') },
       { key: 'PageUp', run: CM.moveCompletionSelection(false, 'page') },
-      { key: 'Mod-/', run: CM.toggleComment },
-      { key: 'Mod-d', run: CM.selectNextOccurrence, preventDefault: true },
-      { key: 'Mod-Alt-j', run: () => { this.app.sincronizarParaPdf(); return true; } },
-      { key: 'Mod-Alt-b', run: () => { this.envolver('\\textbf{', '}'); return true; }, preventDefault: true },
-      { key: 'Mod-Alt-i', run: () => { this.envolver('\\emph{', '}'); return true; }, preventDefault: true },
-      { key: 'Mod-Enter', run: () => { this.app.compilar(); return true; } },
-      { key: 'Mod-Shift-i', run: (v) => this.reindentar(v), preventDefault: true },
     ]));
+  }
+
+  executarAcao(id) {
+    if (!this.view) return false;
+    if (id === 'comentar') return CM.toggleComment(this.view);
+    if (id === 'proxima_ocorrencia') return CM.selectNextOccurrence(this.view);
+    if (id === 'selecionar_ocorrencias') return this.selecionarTodasOcorrencias();
+    if (id === 'negrito') { this.envolver('\\textbf{', '}'); return true; }
+    if (id === 'italico') { this.envolver('\\emph{', '}'); return true; }
+    if (id === 'reindentar') return this.reindentar(this.view);
+    return false;
+  }
+
+  palavraNoCursor() {
+    if (!this.view) return '';
+    const { state } = this.view;
+    const { from, to } = state.selection.main;
+    if (from !== to) {
+      const sel = state.sliceDoc(from, to);
+      return sel.includes('\n') ? '' : sel;
+    }
+    const linha = state.doc.lineAt(from);
+    const col = from - linha.from;
+    const txt = linha.text;
+    let a = col, b = col;
+    while (a > 0 && /[\p{L}\p{N}_\\:-]/u.test(txt[a - 1])) a--;
+    while (b < txt.length && /[\p{L}\p{N}_:-]/u.test(txt[b])) b++;
+    const w = txt.slice(a, b);
+    return w && !/^-+$/.test(w) ? w : '';
+  }
+
+  selecionarTodasOcorrencias() {
+    if (!this.view || !CM.EditorSelection) return false;
+    const { state } = this.view;
+    const termo = this.palavraNoCursor();
+    if (!termo) return false;
+    const texto = state.doc.toString();
+    const selPrincipal = state.selection.main;
+    const faixas = [];
+    let pos = 0;
+    let idxMain = 0;
+    while (pos <= texto.length) {
+      const achou = texto.indexOf(termo, pos);
+      if (achou < 0) break;
+      const fim = achou + termo.length;
+      if (achou <= selPrincipal.from && fim >= selPrincipal.to) idxMain = faixas.length;
+      faixas.push(CM.EditorSelection.range(achou, fim));
+      pos = fim || achou + 1;
+      if (faixas.length >= 1000) break;
+    }
+    if (!faixas.length) return false;
+    this.view.dispatch({ selection: CM.EditorSelection.create(faixas, idxMain), scrollIntoView: true });
+    return true;
   }
 
   _criarEstado(texto, somenteLeitura) {
@@ -360,9 +406,9 @@ export class Editor {
         CM.search({ top: true }),
         // o painel de buscar e substituir (Ctrl+F / Ctrl+H) em português
         EditorState.phrases.of({
-          'Find': 'Buscar', 'Replace': 'Substituir', 'next': 'próximo', 'previous': 'anterior', 'all': 'todos',
-          'match case': 'maiúsculas', 'regexp': 'expressão regular', 'by word': 'palavra inteira', 'replace': 'substituir',
-          'replace all': 'substituir todos', 'close': 'fechar', 'current match': 'ocorrência atual', 'on line': 'na linha',
+          'Find': 'Buscar…', 'Replace': 'Substituir por…', 'next': '↓', 'previous': '↑', 'all': 'Todos',
+          'match case': 'Maiúsculas', 'regexp': 'Regex', 'by word': 'Palavra inteira', 'replace': 'Substituir',
+          'replace all': 'Substituir tudo', 'close': 'Fechar', 'current match': 'ocorrência atual', 'on line': 'na linha',
           'Go to line': 'Ir para a linha', 'go': 'ir', 'replaced $ matches': '$ ocorrências substituídas',
           'replaced match on line $': 'ocorrência substituída na linha $', 'Folded lines': 'Linhas dobradas', 'Unfolded lines': 'Linhas desdobradas',
           'to': 'até', 'folded code': 'código dobrado', 'unfold': 'desdobrar', 'Fold line': 'Dobrar a linha', 'Unfold line': 'Desdobrar a linha',
@@ -402,8 +448,9 @@ export class Editor {
           },
         }),
         EditorView.domEventHandlers({ scroll: () => {
-          if (!this.atual) return;
+          if (!this.atual || !this.view.scrollDOM.clientHeight) return;     // escondido (PDF na frente): scrollTop dá 0
           this.docs.get(this.atual).rolagem = this.view.scrollDOM.scrollTop;
+          this.docs.get(this.atual).ancora = null;                          // a âncora é tirada ao sair da aba
           this.app.registrarAtividade();          // ler rolando o código conta como tempo dedicado
         } }),
       ],
@@ -602,7 +649,7 @@ export class Editor {
     if (!d) return;
     if (this.atual && this.atual !== c) {
       const ant = this.docs.get(this.atual);
-      if (ant && ant.estado) { ant.estado = this.view.state; ant.rolagem = this.view.scrollDOM.scrollTop; }
+      if (ant && ant.estado) { ant.estado = this.view.state; ant.rolagem = this._rolagemAtual(); }
     }
     this.atual = c;
     const img = $('#imagem-vista');
@@ -623,9 +670,14 @@ export class Editor {
     img.innerHTML = '';
     $('#editor').classList.remove('oculto-vista');
     if (this.view.state !== d.estado) this.view.setState(d.estado);
-    const rol = d.rolagem || 0;
+    const rol = d.rolagem || 0, ancora = d.ancora;
     cancelAnimationFrame(this._rafRolagem);
-    this._rafRolagem = requestAnimationFrame(() => { this.view.scrollDOM.scrollTop = rol; });
+    this._rafRolagem = requestAnimationFrame(() => {
+      // pela linha que estava no alto (o setState recomeça as alturas das linhas quebradas por estimativa, e o mesmo
+      // pixel caía umas linhas acima a cada troca de aba); pelo pixel só se o texto mudou desde então
+      if (ancora && ancora.doc === this.view.state.doc) this.view.dispatch({ effects: ancora.efeito });
+      else this.view.scrollDOM.scrollTop = rol;
+    });
   }
 
   // figura em PDF: as páginas do tamanho da área (até 3×)
@@ -800,9 +852,21 @@ export class Editor {
     for (const [c, d] of this.docs) {
       if (d.tipo !== 'texto') continue;
       const est = c === this.atual ? this.view.state : d.estado;
-      r[c] = { cursor: est.selection.main.head, rolagem: c === this.atual ? this.view.scrollDOM.scrollTop : d.rolagem };
+      r[c] = { cursor: est.selection.main.head, rolagem: c === this.atual ? this._rolagemAtual() : d.rolagem };
     }
     return r;
+  }
+
+  // Rolagem do arquivo à vista. No modo abas, com o PDF na frente, o editor fica escondido (display: none) e
+  // scrollTop dá 0: vale a última guardada. Antes, esse 0 era guardado e o .tex voltava ao topo ao sair do PDF.
+  _rolagemAtual() {
+    const s = this.view.scrollDOM, d = this.docs.get(this.atual);
+    if (!d) return 0;
+    if (s.clientHeight) {
+      d.rolagem = s.scrollTop;
+      d.ancora = { efeito: this.view.scrollSnapshot(), doc: this.view.state.doc };
+    }
+    return d.rolagem || 0;
   }
 
   restaurarPosicao(c, p) {

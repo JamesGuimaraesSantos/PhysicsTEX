@@ -3,7 +3,7 @@ import { ORDEM, AGENTES } from './assistente.js';
 import { icone, LOGO } from './icones.js';
 import { $, $$, el, esc, modal, fimModal, avisar, confirmar, perguntar } from './ui.js';
 import { rpc, instalarPacotes } from './ponte.js';
-import { mostrar as mostrarAtalho } from './atalhos.js';
+import { mostrar as mostrarAtalho, ATALHOS_PADRAO, DO_SISTEMA, EH_WIN, atalhoDe, temPersonalizacao, analisarConflito } from './atalhos.js';
 import { editarTemaPersonalizado } from './cores.js';
 import { secaoConfig as secaoNuvem } from './nuvem.js';
 
@@ -451,12 +451,124 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
         corpo.append(bRest);
       }
     } else if (s === 'atalhos') {
-      h('Teclado');
-      corpo.append(el(`<div class="lista-atalhos">${ATALHOS.map(([a, k]) => `<span>${a}</span><span>${k.split(' ').map((p) => /^[·/]$/.test(p) ? p : `<kbd>${esc(p)}</kbd>`).join(' ')}</span>`).join('')}</div>`));
+      const overrides = app.cfg.atalhos_app || {};
+      const alterados = ATALHOS_PADRAO.filter((a) => atalhoDe(a.id, overrides) !== a.padrao).length;
+      p('Clique em qualquer atalho do PhysicsTEX para alterar. Conflitos entre atalhos são bloqueados com opções para resolver na hora; atalhos do sistema operacional são reconhecidos e protegidos.');
+      const topoAt = el(`<div class="at-topo">
+        <input class="entrada at-filtro" placeholder="Filtrar atalhos…" spellcheck="false">
+        <button type="button" class="botao at-restaurar-todos"${alterados ? '' : ' disabled'}>${icone('atualizar')}Restaurar padrões${alterados ? ` (${alterados})` : ''}</button>
+      </div>`);
+      const btRestTodos = $('.at-restaurar-todos', topoAt);
+      btRestTodos.onclick = async () => {
+        const y = corpo.scrollTop;
+        await app.restaurarAtalhosApp();
+        abrirConfiguracoes(app, 'atalhos', y);
+      };
+      corpo.append(topoAt);
+
+      const wrapLista = el('<div class="at-grupos"></div>');
+      corpo.append(wrapLista);
+
+      const gruposOrdem = [...new Set(ATALHOS_PADRAO.map((a) => a.grupo))];
+      const desenharListaAtalhos = (q = '') => {
+        const termo = q.trim().toLowerCase();
+        wrapLista.innerHTML = '';
+        let achou = 0;
+        for (const grupo of gruposOrdem) {
+          const itens = ATALHOS_PADRAO.filter((a) => {
+            if (a.grupo !== grupo) return false;
+            if (!termo) return true;
+            const at = atalhoDe(a.id, overrides);
+            return a.nome.toLowerCase().includes(termo) || at.toLowerCase().includes(termo) || a.padrao.toLowerCase().includes(termo);
+          });
+          if (!itens.length) continue;
+          achou += itens.length;
+          wrapLista.append(el(`<h3>${esc(grupo)}</h3>`));
+          const listaEl = el('<div class="lista-atalhos at-editavel"></div>');
+          for (const a of itens) {
+            const atualAt = atalhoDe(a.id, overrides);
+            const modificado = atualAt !== a.padrao;
+            const linha = el(`<div class="at-linha${modificado ? ' modificado' : ''}">
+              <span class="at-nome">${esc(a.nome)}${modificado ? ` <i class="at-tag">padrão: ${esc(mostrarAtalho(a.padrao))}</i>` : ''}</span>
+              <span class="at-controles">
+                <button type="button" class="cmdc-atalho${atualAt ? ' tem' : ''}" title="${atualAt ? 'Clique para trocar ou tirar o atalho' : 'Clique para definir um atalho'}">${atualAt ? esc(mostrarAtalho(atualAt)) : `${icone('teclado')}sem atalho`}</button>
+                ${modificado ? `<button type="button" class="bt-mini at-reset-um" title="Restaurar padrão (${esc(mostrarAtalho(a.padrao))})">${icone('atualizar')}</button>` : ''}
+              </span>
+            </div>`);
+            $('.cmdc-atalho', linha).onclick = async () => {
+              const y = corpo.scrollTop;
+              await app.definirAtalhoApp(a.id);
+              abrirConfiguracoes(app, 'atalhos', y);
+            };
+            const btUm = $('.at-reset-um', linha);
+            if (btUm) {
+              btUm.onclick = async () => {
+                const conf = analisarConflito(a.padrao, {
+                  comandos: app._todosComandos(), atalhosApp: overrides, ignorarAppId: a.id, permitirEnter: true,
+                });
+                if (conf) {
+                  avisar(`Não foi possível restaurar ${mostrarAtalho(a.padrao)}: ${conf.mensagem}`, 'aviso', { tempo: 5000 });
+                  return;
+                }
+                const y = corpo.scrollTop;
+                await app._salvarAtalhoApp(a.id, a.padrao);
+                avisar(`"${a.nome}" voltou para ${mostrarAtalho(a.padrao)}.`, 'ok', { tempo: 3000 });
+                desenhar('atalhos', y);
+              };
+            }
+            listaEl.append(linha);
+          }
+          wrapLista.append(listaEl);
+        }
+        if (!achou) wrapLista.append(el('<p class="config-nota">Nenhum atalho encontrado para esse filtro.</p>'));
+      };
+      desenharListaAtalhos('');
+      $('.at-filtro', topoAt).addEventListener('input', (ev) => desenharListaAtalhos(ev.target.value));
+
       const comAtalho = app._todosComandos().filter((c) => c.atalho);
-      h('Seus comandos');
-      if (comAtalho.length) corpo.append(el(`<div class="lista-atalhos">${comAtalho.map((c) => `<span>${esc(c.rotulo)} <i style="color:var(--texto-3)">${esc(c.nome || '')}</i></span><span><kbd>${esc(mostrarAtalho(c.atalho))}</kbd></span>`).join('')}</div>`));
-      else p('Nenhum comando com atalho ainda. Na barra de comandos, botão direito num comando → <b>Definir atalho</b>.');
+      h('Seus comandos LaTeX');
+      if (comAtalho.length) {
+        const listaCmd = el('<div class="lista-atalhos at-editavel"></div>');
+        for (const c of comAtalho) {
+          const linha = el(`<div class="at-linha">
+            <span class="at-nome">${esc(c.rotulo)} <i style="color:var(--texto-3)">${esc(c.nome || '')}</i></span>
+            <span class="at-controles"><button type="button" class="cmdc-atalho tem" title="Trocar ou tirar o atalho">${esc(mostrarAtalho(c.atalho))}</button></span>
+          </div>`);
+          $('.cmdc-atalho', linha).onclick = async () => {
+            const y = corpo.scrollTop;
+            await app.definirAtalho(c, app._grupoDeComando(c.id));
+            abrirConfiguracoes(app, 'atalhos', y);
+          };
+          listaCmd.append(linha);
+        }
+        corpo.append(listaCmd);
+      } else {
+        p('Nenhum comando LaTeX com atalho ainda. Na barra de comandos, botão direito num comando → <b>Definir atalho</b>.');
+      }
+
+      const FIXOS = [
+        ['Buscar no arquivo / substituir', 'Ctrl+F / Ctrl+H'],
+        ['Ir para a linha', 'Ctrl+Alt+G'],
+        ['Desfazer / refazer', 'Ctrl+Z / Ctrl+Y'],
+        ['Copiar / colar / recortar / selecionar tudo', 'Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+A'],
+        ['Próxima / anterior aba', 'Ctrl+Tab / Ctrl+Shift+Tab'],
+        ['Aceitar sugestão / pedir sugestões', 'Tab / Ctrl+Espaço'],
+        ['Tamanho da letra do editor ou da barra lateral', 'Ctrl+= / Ctrl+- / Ctrl+0'],
+        ['Zoom do PDF', 'Ctrl+roda do mouse'],
+        ['Ir do PDF para o código', 'clique no PDF'],
+        ['Rolar / mudar página do PDF (clique nele antes)', '↑ ↓ ← → PageUp PageDown'],
+        ['Voltar depois de seguir um link do PDF', 'Alt+← (ou Backspace)'],
+      ];
+      h('Atalhos fixos do editor e do PDF');
+      corpo.append(el(`<div class="lista-atalhos">${FIXOS.map(([a, k]) => `<span>${a}</span><span>${k.split(' ').map((pt) => /^[·/]$/.test(pt) ? pt : `<kbd>${esc(pt)}</kbd>`).join(' ')}</span>`).join('')}</div>`));
+
+      const entradasSis = Object.entries(DO_SISTEMA).filter(([k]) => !/^Ctrl\+Alt\+F([2-9]|1[0-2])$/.test(k));
+      const detSis = el(`<details class="at-sistema-detalhes">
+        <summary>Atalhos do sistema operacional (${EH_WIN ? 'Windows' : 'Linux / GNOME'}) — não alteráveis (${Object.keys(DO_SISTEMA).length})</summary>
+        <p class="config-nota">O sistema operacional captura estas combinações antes do PhysicsTEX, por isso o app impede que sejam atribuídas a comandos.</p>
+        <div class="lista-atalhos">${entradasSis.map(([k, desc]) => `<span>${esc(desc)}</span><span><kbd>${esc(mostrarAtalho(k))}</kbd></span>`).join('')}${EH_WIN ? '' : '<span>trocar de terminal virtual TTY1–TTY12 (Linux)</span><span><kbd>Ctrl+Alt+F1</kbd> · <kbd>Ctrl+Alt+F12</kbd></span>'}</div>
+      </details>`);
+      corpo.append(detSis);
     } else if (s === 'sobre') {
       corpo.append(el(`<div style="display:flex;gap:20px;align-items:center;margin:10px 0 18px">${LOGO.replace('class="logo"', 'class="logo" style="width:88px;height:88px"')}<div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">PhysicsTEX ${esc(app.versao)}</div><div style="color:var(--texto-2)">Editor de LaTeX para Linux e Windows.</div></div></div>`));
       const tut = el(`<div class="opcao"><div class="txt"><b>Tutorial</b><span>O gato de Schrödinger abre cada tela e mostra como ela funciona, da tela inicial à nuvem. Ele volta para a tela inicial e fica lá por 10 minutos esperando o seu clique.</span></div><button class="botao">${icone('info')}Ver o tutorial de novo</button></div>`);
@@ -499,8 +611,18 @@ const NOVIDADES_SERIE = {
       'Na revisão de projetos e na leitura de PDF, selecione um trecho, escolha o agente e o modelo/esforço e faça uma pergunta simples para receber a resposta direta colada em um post-it.'],
     ['traducao', 'Traduzir na leitura + Dicionário Pessoal em PDF',
       'No modo de leitura de PDF, passe sobre trechos em inglês e clique em OK para ver a tradução logo abaixo — e monte automaticamente seu <b>Dicionário Pessoal em PDF</b> na tela inicial com explicação de vocabulário, gramática e dicas de leitura.'],
+    ['teclado', 'Atalhos padrão personalizáveis com resolução de conflitos',
+      'Em <b>Configurações → Atalhos</b>, altere qualquer atalho padrão do PhysicsTEX ou restaure os padrões com um clique. Conflitos entre comandos são bloqueados com botões para alterar o outro atalho, trocar ou substituir na hora, e o app reconhece e protege os atalhos do sistema operacional.'],
+    ['busca', 'Busca no projeto no padrão Code OSS',
+      '<b>Ctrl+Shift+F</b> já preenche a palavra sob o cursor, encontra todas as ocorrências na mesma linha, oferece filtro de <b>palavra inteira (Alt+W)</b>, <b>maiúsculas (Alt+C)</b> e <b>regex (Alt+R)</b>, navega com <b>F4 / Shift+F4</b> e permite selecionar todas as ocorrências no arquivo com <b>Ctrl+Shift+L</b>.'],
   ],
   correcoes: [
+    'Corrigido o bug de compilação infinita quando uma nova compilação era disparada antes de a anterior terminar (compilações agora são serializadas por geração e eventos atrasados são ignorados).',
+    'Painel do agente de IA agora tem divisor horizontal ajustável no topo para aumentar ou diminuir a altura arrastando (duplo clique restaura).',
+    'Caixa de criação de Cartão de revisão agora pode ser arrastada clicando em qualquer área livre (sem botões ou campos), com cursor de arrastar.',
+    'Barra de Buscar e Substituir redesenhada, mais limpa e compacta, com botões de seta (↑ / ↓) para anterior e próximo.',
+    'Trocar de aba não perde mais o lugar da leitura: o PDF e o .tex não voltam ao topo ao ir de um para o outro (nem depois de salvar e compilar), o código não sobe algumas linhas a cada troca entre arquivos e trocar de aba não recarrega mais o PDF inteiro.',
+    'Caixas abertas pelas ferramentas do modo revisão (notas, ?, tradução, cartão, comentários e respostas) agora podem ser arrastadas e redimensionadas livremente.',
     'O PhysicsTEX agora abre na tela inicial (Home) por padrão (configurável em Configurações → Geral).',
     'Visual limpo e virada 3D sem sobreposição nos Cartões de revisão, com botão de fechar (×) e integração total ao tema.',
     'Seletor de modelos de IA menos ambíguo (indica o agente dono do modelo) com troca automática para o Padrão e aviso em caso de conflito.',

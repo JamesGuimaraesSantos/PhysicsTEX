@@ -679,6 +679,7 @@ img.logo { display: block; }
 .res-arquivo .qtd { margin-left: auto; font-weight: 500; font-size: 11px; background: var(--hover); padding: 0 7px; border-radius: 9px; }
 .res { padding: 3px 12px 3px 34px; font: 12px 'JetBrains Mono', monospace; color: var(--texto-2); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .res:hover { background: var(--hover); color: var(--texto); }
+.res.ativo { background: var(--destaque-suave); color: var(--texto); outline: 1px solid color-mix(in srgb, var(--destaque) 45%, transparent); }
 .res mark { background: color-mix(in srgb, var(--aviso) 35%, transparent); color: var(--texto); border-radius: 2px; }
 .res .n { color: var(--texto-3); margin-right: 8px; }
 .busca-resumo { padding: 0 12px 8px; color: var(--texto-3); font-size: 12px; }
@@ -1123,9 +1124,13 @@ body.sem-animacoes #tutorial .tg-cauda, body.sem-animacoes #tutorial .tg-olhos {
 @keyframes voltar-entra { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
 
 /* ---------------------------------------------------------------- agentes de IA (painel embaixo do código) */
-#assistente { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--borda); background: var(--fundo-2);
+#assistente { position: relative; flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--borda); background: var(--fundo-2);
   max-height: 55%; min-height: 0; font-size: 13px; color: var(--texto-2); }
 #assistente.oculto { display: none; }
+.as-divisor { position: absolute; top: -4px; left: 0; right: 0; height: 8px; cursor: ns-resize; z-index: 6; }
+.as-divisor::after { content: ''; position: absolute; left: 0; right: 0; top: 3px; height: 2px; background: transparent; transition: background .12s; }
+.as-divisor:hover::after, .as-divisor.ativo::after { background: var(--destaque); }
+#app.modo-leitura .as-divisor { display: none; }
 .as-topo { display: flex; align-items: center; gap: 8px; padding: 6px var(--margem-x, 8px) 4px 12px; }
 .as-titulo { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; color: var(--texto); font-size: 12.5px;
   height: 26px; padding: 0 6px 0 5px; margin-left: -5px; border-radius: 7px; transition: background .12s; }
@@ -1715,7 +1720,28 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .at-teclas.erro { border-color: var(--erro); color: var(--erro); }
 .at-msg { min-height: 1.4em; font-size: 12.5px; color: var(--erro); }
 .at-msg.ok { color: var(--ok); }
-.at-modal { width: min(440px, 92vw); }
+.at-msg.sistema { color: var(--aviso, #d29922); }
+.at-padrao-nota { font-size: 12px; color: var(--texto-3) !important; margin-bottom: 8px !important; }
+.at-conflito { margin: 8px 0 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--borda-2); background: var(--painel); }
+.at-conflito.oculto { display: none; }
+.at-conflito-tit { font-size: 12px; font-weight: 600; color: var(--texto); margin-bottom: 8px; }
+.at-conflito-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.at-conflito-acoes .botao { font-size: 12px; padding: 5px 10px; }
+.at-modal { width: min(500px, 94vw); }
+.at-topo { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.at-topo .at-filtro { flex: 1; min-width: 180px; }
+.at-topo .at-restaurar-todos { flex-shrink: 0; }
+.at-editavel { display: flex; flex-direction: column; gap: 4px; }
+.at-linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 8px; border-radius: 7px; }
+.at-linha:hover { background: var(--hover); }
+.at-linha.modificado .at-nome { color: var(--texto); }
+.at-nome { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--texto); }
+.at-tag { font-style: normal; font-size: 11px; color: var(--texto-3); background: var(--painel); border: 1px solid var(--borda); padding: 1px 6px; border-radius: 4px; }
+.at-controles { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.at-sistema-detalhes { margin-top: 18px; border: 1px solid var(--borda); border-radius: 8px; padding: 10px 12px; background: var(--painel); }
+.at-sistema-detalhes summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--texto-2); user-select: none; }
+.at-sistema-detalhes summary:hover { color: var(--texto); }
+.at-sistema-detalhes[open] summary { margin-bottom: 8px; color: var(--texto); }
 .busca-geral { width: min(760px, 92vw); }
 .busca-item { display: grid; grid-template-columns: 74px 1fr auto auto; align-items: center; gap: 12px; }
 .busca-previa { display: flex; align-items: center; justify-content: center; min-height: 26px; color: var(--texto); overflow: hidden; white-space: nowrap; font-size: 13px; }
@@ -1728,14 +1754,111 @@ select option { background: var(--fundo-elev); color: var(--texto); }
 .busca-vazio { padding: 14px; color: var(--texto-3); font-size: 13px; }
 .at-limpar { font-size: 12px; }
 
-/* buscar e substituir (Ctrl+F / Ctrl+H): letras e campos do tamanho do resto do app (antes, 12 px e campos estreitos) */
-#editor .cm-panel.cm-search { font-size: 14px !important; padding: 10px 14px !important; gap: 8px 10px !important; }
-#editor .cm-panel.cm-search input[type=text], #editor .cm-panel.cm-search .cm-textfield { font-size: 14px !important; height: 34px; min-width: 280px; padding: 4px 10px !important; }
-#editor .cm-panel.cm-search button { font-size: 13.5px !important; height: 32px; padding: 0 12px !important; }
-#editor .cm-panel.cm-search label { font-size: 13.5px; }
-#editor .cm-panel.cm-search input[type=checkbox] { width: 15px; height: 15px; }
-#editor .cm-panel.cm-search [name=close] { font-size: 20px !important; }
-#editor .cm-panel.cm-search br { flex-basis: 100%; height: 0; }
+/* buscar e substituir (Ctrl+F / Ctrl+H): barra limpa e compacta com setas ↑/↓ */
+#editor .cm-panel.cm-search {
+  position: relative;
+  font-size: 12.5px !important;
+  padding: 9px 38px 9px 12px !important;
+  gap: 6px 8px !important;
+  background: var(--fundo-2) !important;
+  border-bottom: 1px solid var(--borda) !important;
+}
+#editor .cm-panel.cm-search input[type=text],
+#editor .cm-panel.cm-search .cm-textfield {
+  font-size: 13px !important;
+  height: 30px;
+  min-width: 210px;
+  flex: 0 1 240px;
+  padding: 0 10px !important;
+  border-radius: 7px !important;
+  transition: border-color .12s, box-shadow .12s;
+}
+#editor .cm-panel.cm-search input[type=text]:focus,
+#editor .cm-panel.cm-search .cm-textfield:focus {
+  box-shadow: 0 0 0 2px var(--destaque-suave);
+}
+#editor .cm-panel.cm-search button {
+  font-size: 12.5px !important;
+  height: 30px;
+  padding: 0 10px !important;
+  border-radius: 7px !important;
+  cursor: pointer;
+  transition: background .12s, border-color .12s, color .12s;
+}
+#editor .cm-panel.cm-search button:hover {
+  background: var(--ativo) !important;
+  border-color: var(--borda-2) !important;
+}
+#editor .cm-panel.cm-search button[name=next],
+#editor .cm-panel.cm-search button[name=prev] {
+  width: 30px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px !important;
+  font-weight: 600;
+  line-height: 1;
+}
+#editor .cm-panel.cm-search button[name=replace] {
+  background: var(--destaque-suave) !important;
+  border-color: color-mix(in srgb, var(--destaque) 45%, transparent) !important;
+  color: var(--texto) !important;
+  font-weight: 500;
+}
+#editor .cm-panel.cm-search button[name=replace]:hover {
+  background: color-mix(in srgb, var(--destaque) 28%, transparent) !important;
+  border-color: var(--destaque) !important;
+}
+#editor .cm-panel.cm-search label {
+  font-size: 12px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--borda);
+  background: var(--fundo-campo);
+  color: var(--texto-2);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color .12s, background .12s, color .12s;
+}
+#editor .cm-panel.cm-search label:hover {
+  border-color: var(--borda-2);
+  color: var(--texto);
+}
+#editor .cm-panel.cm-search label:has(input:checked) {
+  border-color: var(--destaque);
+  background: var(--destaque-suave);
+  color: var(--texto);
+}
+#editor .cm-panel.cm-search input[type=checkbox] {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--destaque);
+  cursor: pointer;
+}
+#editor .cm-panel.cm-search [name=close] {
+  position: absolute;
+  top: 9px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px !important;
+  border-radius: 6px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--texto-2) !important;
+}
+#editor .cm-panel.cm-search [name=close]:hover {
+  background: var(--hover) !important;
+  color: var(--texto) !important;
+}
+#editor .cm-panel.cm-search br { flex-basis: 100%; height: 2px; content: ''; }
 /* painel do tipo (3.8): os três grupos da barra e o assunto do projeto */
 .cmdp-caixa { position: fixed; z-index: 125; width: 400px; max-width: 94vw; padding: 12px 14px; border-radius: 14px; background: var(--fundo-elev); border: 1px solid var(--borda-2); box-shadow: var(--sombra); animation: aparecer .1s; font-size: 13px; }
 .cmdp-tit { font-size: 11.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--texto-3); margin: 2px 0 8px; }
@@ -2917,4 +3040,142 @@ select option { background: var(--fundo-elev); color: var(--texto); }
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--texto-2);
+}
+
+/* ------------------------------------------------------------------ caixas arrastáveis e redimensionáveis da revisão */
+.rev-caixa-flut {
+  box-sizing: border-box;
+}
+.rev-arrastar {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.rev-cartao-popup.rev-arrastar button,
+.rev-cartao-popup.rev-arrastar select,
+.rev-cartao-popup.rev-arrastar a,
+.rev-cartao-popup.rev-arrastar .agente-seletor button { cursor: pointer; }
+.rev-cartao-popup.rev-arrastar input,
+.rev-cartao-popup.rev-arrastar textarea,
+.rev-cartao-popup.rev-arrastar .rev-cartao-cod { cursor: text; user-select: text; -webkit-user-select: text; }
+.rev-cartao-popup.rev-arrastar .rev-caixa-alca { cursor: nwse-resize; }
+.rev-arrastando,
+.rev-arrastando .rev-arrastar {
+  cursor: grabbing !important;
+  z-index: 40 !important;
+}
+.rev-redimensionando {
+  z-index: 40 !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rev-nota-cab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px -4px 6px;
+  padding: 2px 4px 5px;
+  border-bottom: 1px solid rgba(150, 110, 10, .20);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: #8a6d12;
+}
+.rev-nota-cab .esp { flex: 1; }
+.rev-pega-pontos {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  opacity: .55;
+  background-image: radial-gradient(currentColor 1.25px, transparent 1.25px);
+  background-size: 4px 4px;
+  cursor: grab;
+}
+.rev-acao-topo .rev-pega-pontos { color: var(--texto-3); margin-right: 2px; }
+.rev-trad-ic.rev-arrastar { padding: 2px; margin: -2px 0 -2px -2px; border-radius: 5px; }
+.rev-trad-ic.rev-arrastar:hover { background: rgba(76, 91, 212, .12); }
+
+/* Alça de redimensionamento no canto inferior direito */
+.rev-caixa-alca {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 15px;
+  height: 15px;
+  cursor: nwse-resize;
+  touch-action: none;
+  z-index: 5;
+  opacity: .48;
+  transition: opacity .15s;
+}
+.rev-caixa-alca::before {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 9px;
+  height: 9px;
+  background: linear-gradient(
+    135deg,
+    transparent 35%,
+    currentColor 35%, currentColor 47%,
+    transparent 47%, transparent 65%,
+    currentColor 65%, currentColor 77%,
+    transparent 77%
+  );
+}
+.rev-caixa-alca:hover,
+.rev-redimensionando .rev-caixa-alca { opacity: .95; }
+
+/* Espaço discreto para a alça de canto não sobrepor botões de rodapé */
+.rev-caixa-flut .rev-popup-pe,
+.rev-caixa-flut .rev-trad-conf-pe,
+.rev-caixa-flut .rev-cartao-pe,
+.rev-caixa-flut .rev-acao-nota-pe {
+  padding-right: 16px;
+}
+.rev-trad-box.rev-caixa-flut {
+  padding-right: 18px;
+}
+
+/* Quando redimensionada, o conteúdo interno cresce junto com a caixa */
+.rev-popup.rev-redimensionada,
+.rev-trad-conf.rev-redimensionada,
+.rev-cartao-popup.rev-redimensionada,
+.rev-acao-popup.rev-redimensionada {
+  display: flex;
+  flex-direction: column;
+}
+.rev-popup.rev-redimensionada textarea,
+.rev-popup.rev-redimensionada .rev-ia-resp,
+.rev-popup.rev-redimensionada .rev-ia-area,
+.rev-popup.rev-redimensionada .rev-perg-entrada,
+.rev-popup.rev-redimensionada .rr-texto,
+.rev-trad-conf.rev-redimensionada .rev-trad-conf-txt,
+.rev-cartao-popup.rev-redimensionada .rev-cartao-cod,
+.rev-cartao-popup.rev-redimensionada .rev-cartao-latex,
+.rev-acao-popup.rev-redimensionada .rev-acao-nota,
+.rev-acao-popup.rev-redimensionada .rev-acao-comentario {
+  flex: 1 1 auto;
+  min-height: 48px !important;
+  max-height: none !important;
+  resize: none;
+}
+.rev-acao-popup.rev-redimensionada .rev-acao-comentario {
+  min-width: 0;
+}
+.rev-acao-popup:not(.com-nota) .rev-caixa-alca {
+  display: none;
+}
+.rev-trad-box.rev-redimensionada {
+  overflow: hidden;
+  align-items: stretch;
+}
+.rev-trad-box.rev-redimensionada .rev-trad-txt {
+  overflow-y: auto;
+  height: 100%;
+  padding-right: 4px;
 }

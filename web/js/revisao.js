@@ -67,6 +67,7 @@ export class Revisao {
     this.textos = new Map();          // página → itens de texto (para o marca-texto grudar nas palavras)
     this.esperando = new Set();       // modo leitura: marcas enviadas ao agente, esperando a resposta
     this.respostaAberta = null;       // modo leitura: a marca cuja resposta está aberta no PDF
+    this._geometriaCaixas = new Map(); // posição/tamanho escolhidos pelo usuário nas caixas da revisão
     this._aguardandoEncerramento = false;
     this._aceitouAgente = false;
     this.persistirDepois = debounce(() => this._persistir(), 500);
@@ -82,9 +83,9 @@ export class Revisao {
       if (e.button === 0) cliqueIni = { x: e.clientX, y: e.clientY, tinhaSel: !!this.visor.selecionado?.() };
       if (this.respostaAberta && !e.target.closest('.rev-resposta, .rev-selo-marca')) this._fecharResposta();
       if (this.itemAberto && !e.target.closest('.rev-acao-popup, .rev-texto, .rev-marca-nota')) this._fecharItem();
-      if (this.perguntaPendente && !this.perguntaPendente.enviando && !e.target.closest('.rev-perg-popup')) { this.perguntaPendente = null; this.desenhar(); }
-      if (this.traducaoPendente && !e.target.closest('.rev-trad-conf')) { this.traducaoPendente = null; this.desenhar(); }
-      if (this.cartaoPendente && !this.cartaoPendente.salvando && !e.target.closest('.rev-cartao-popup')) { this.cartaoPendente = null; this.desenhar(); }
+      if (this.perguntaPendente && !this.perguntaPendente.enviando && !e.target.closest('.rev-perg-popup')) { this.perguntaPendente = null; this._geometriaCaixas.delete('perg'); this.desenhar(); }
+      if (this.traducaoPendente && !e.target.closest('.rev-trad-conf')) { this.traducaoPendente = null; this._geometriaCaixas.delete('tradconf'); this.desenhar(); }
+      if (this.cartaoPendente && !this.cartaoPendente.salvando && !e.target.closest('.rev-cartao-popup')) { this.cartaoPendente = null; this._geometriaCaixas.delete('cartao'); this.desenhar(); }
     });
     pags.addEventListener('click', (e) => {
       if (!this.ativa || this.ferramenta) return;
@@ -122,6 +123,7 @@ export class Revisao {
     this.clicavel = !!this.info.clicavel;
     this.historico = [];
     this.textos.clear();
+    this._geometriaCaixas.clear();
     this._aguardandoEncerramento = false;
     this._aceitouAgente = false;
     this._atualizarBarra();
@@ -831,7 +833,7 @@ No fim da sua resposta:${duvidas.length ? `
     const ativa = this.ativa;
     $('#lado-pdf').classList.toggle('modo-revisao', ativa);
     requestAnimationFrame(() => this._compactar());
-    if (!ativa) { $$('#pdf-paginas .rev-camada').forEach((c) => c.remove()); this.notaAberta = null; this.itemAberto = null; this.perguntaPendente = null; this.traducaoPendente = null; this.cartaoPendente = null; }
+    if (!ativa) { $$('#pdf-paginas .rev-camada').forEach((c) => c.remove()); this.notaAberta = null; this.itemAberto = null; this.perguntaPendente = null; this.traducaoPendente = null; this.cartaoPendente = null; this._geometriaCaixas.clear(); }
     else this.desenhar();
     this._atualizarBarra();
   }
@@ -898,7 +900,7 @@ No fim da sua resposta:${duvidas.length ? `
                     <span class="rev-trad-ic">${icone('traducao')}</span>
                   </div>`)
                 : el(`<div class="rev-trad-box" data-id="${it.id}" style="left:${bx / vp.width * 100}%;top:${by / vp.height * 100}%">
-                    <span class="rev-trad-ic">${icone('traducao')}</span>
+                    <span class="rev-trad-ic" title="Arraste para mover">${icone('traducao')}</span>
                     <span class="rev-trad-txt">${esc(it.traducao || '')}</span>
                     <button class="bt-mini rev-trad-esc" title="Recolher tradução">${icone('menos')}</button><button class="bt-mini rev-trad-del" title="Apagar tradução">${icone('lixeira')}</button>
                   </div>`);
@@ -907,7 +909,11 @@ No fim da sua resposta:${duvidas.length ? `
               $('.rev-trad-esc', box)?.addEventListener('click', () => this._alternarTraducao(it.id));
               $('.rev-trad-del', box)?.addEventListener('click', () => this._mudar(() => { this.itens = this.itens.filter((x) => x.id !== it.id); }));
               html.append(box);
+              if (!esperando) {
+                this._tornarFlutuante(box, { alca: $('.rev-trad-ic', box), chave: `trad:${it.id}`, minW: 200, minH: 48 });
+              }
               requestAnimationFrame(() => {
+                if (box.dataset.posTravada) return;
                 const pg = box.closest('.pagina')?.getBoundingClientRect(), r = box.getBoundingClientRect();
                 if (pg && r.right > pg.right - 6) box.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
               });
@@ -1037,8 +1043,10 @@ No fim da sua resposta:${duvidas.length ? `
       this._mudar(() => { const alvo = this.itens.find((x) => x.id === it.id); if (alvo) { delete alvo.resposta; delete alvo.agente; delete alvo.estado; } });
     };
     html.append(b);
+    this._tornarFlutuante(b, { alca: $('.rr-cab', b), chave: `resp:${it.id}`, minW: 300, minH: 180 });
     // abre para dentro da página (não passa da borda direita)
     requestAnimationFrame(() => {
+      if (b.dataset.posTravada) return;
       const pg = b.closest('.pagina')?.getBoundingClientRect(), r = b.getBoundingClientRect();
       if (pg && r.right > pg.right - 6) b.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
     });
@@ -1065,8 +1073,9 @@ No fim da sua resposta:${duvidas.length ? `
     const cores = CORES[it.tipo] || [];
     const ehMarca = it.tipo === 'marca';
     const temCom = !!(it.instrucao && it.instrucao.trim());
-    const bar = el(`<div class="rev-acao-popup" style="left:${cx / vp.width * 100}%;top:${cy / vp.height * 100}%">
+    const bar = el(`<div class="rev-acao-popup${temCom ? ' com-nota' : ''}" style="left:${cx / vp.width * 100}%;top:${cy / vp.height * 100}%">
       <div class="rev-acao-topo">
+        <span class="rev-pega-pontos" title="Arraste para mover" aria-hidden="true"></span>
         <div class="rev-acao-cores">${cores.map(([c, nome]) => `<button class="rev-cor${it.cor === c ? ' escolhida' : ''}" data-c="${c}" style="--c:${c}" title="${nome}"></button>`).join('')}</div>
         <span class="rev-acao-sep"></span>
         ${ehMarca ? `<button class="bt-mini rev-acao-comentar${temCom ? ' ligado' : ''}" title="${temCom ? 'Editar comentário' : 'Adicionar comentário'}">${icone('nota')}</button>` : ''}
@@ -1081,6 +1090,7 @@ No fim da sua resposta:${duvidas.length ? `
     bar.addEventListener('pointerdown', (e) => e.stopPropagation());
     bar.addEventListener('click', (e) => e.stopPropagation());
     const ajustarPos = () => {
+      if (bar.dataset.posTravada) return;
       const pg = bar.closest('.pagina')?.getBoundingClientRect(), r = bar.getBoundingClientRect();
       if (!pg) return;
       if (r.top < pg.top + 6 && !bar.classList.contains('embaixo')) {
@@ -1111,6 +1121,7 @@ No fim da sua resposta:${duvidas.length ? `
       btCom.onclick = () => {
         const abrir = caixaNota.classList.contains('oculto');
         caixaNota.classList.toggle('oculto', !abrir);
+        bar.classList.toggle('com-nota', abrir);
         btCom.classList.toggle('ligado', abrir || !!area.value.trim());
         if (abrir) { requestAnimationFrame(() => { ajustarPos(); area.focus(); }); }
       };
@@ -1154,6 +1165,7 @@ No fim da sua resposta:${duvidas.length ? `
       this._mudar(() => { this.itens = this.itens.filter((x) => x.id !== it.id); });
     };
     html.append(bar);
+    this._tornarFlutuante(bar, { alca: $('.rev-acao-topo', bar), chave: `item:${it.id}`, minW: 260, minH: ehMarca ? 140 : 44, redimensionar: ehMarca });
     requestAnimationFrame(ajustarPos);
   }
 
@@ -1519,14 +1531,18 @@ No fim da sua resposta:${duvidas.length ? `
       $('.rev-ia-del', p).onclick = () => { this.notaAberta = null; this._mudar(() => { this.itens = this.itens.filter((x) => x.id !== it.id); }); };
       $('.rev-ia-ok', p).onclick = () => this._fecharNota();
       n.append(p);
+      this._tornarFlutuante(p, { alca: $('.rev-ia-cab', p), chave: `nota:${it.id}`, minW: 280, minH: 170 });
       requestAnimationFrame(() => {
+        if (p.dataset.posTravada) return;
         const pg = n.closest('.pagina')?.getBoundingClientRect(), r = p.getBoundingClientRect();
         if (pg && r.right > pg.right + 4) p.classList.add('esquerda');
       });
       return;
     }
     const dica = this.app.leitura ? 'Escreva a sua pergunta sobre este trecho…' : 'Escreva o comentário…';
-    const p = el(`<div class="rev-popup"><textarea placeholder="${dica}" spellcheck="true"></textarea>
+    const p = el(`<div class="rev-popup rev-popup-nota">
+      <div class="rev-nota-cab" title="Arraste para mover"><span class="rev-nota-tit">${this.app.leitura ? 'Pergunta' : 'Nota'}</span><span class="esp"></span><span class="rev-pega-pontos" aria-hidden="true"></span></div>
+      <textarea placeholder="${dica}" spellcheck="true"></textarea>
       <div class="rev-popup-pe"><button class="bt-mini" title="Apagar esta nota">${icone('lixeira')}</button><span class="esp"></span><button class="botao">Pronto</button></div></div>`);
     const area = $('textarea', p);
     area.value = it.texto;
@@ -1540,10 +1556,13 @@ No fim da sua resposta:${duvidas.length ? `
     $('.rev-popup-pe .bt-mini', p).onclick = () => { this.notaAberta = null; this._mudar(() => { this.itens = this.itens.filter((x) => x.id !== it.id); }); };
     $('.rev-popup-pe .botao', p).onclick = () => this._fecharNota();
     n.append(p);
+    this._tornarFlutuante(p, { alca: $('.rev-nota-cab', p), chave: `nota:${it.id}`, minW: 240, minH: 150 });
     // abre para o lado que cabe na página
     requestAnimationFrame(() => {
-      const pg = n.closest('.pagina').getBoundingClientRect(), r = p.getBoundingClientRect();
-      if (r.right > pg.right + 4) p.classList.add('esquerda');
+      if (!p.dataset.posTravada) {
+        const pg = n.closest('.pagina').getBoundingClientRect(), r = p.getBoundingClientRect();
+        if (r.right > pg.right + 4) p.classList.add('esquerda');
+      }
       if (this._notaNova === it.id || !it.texto) area.focus();
     });
   }
@@ -1553,6 +1572,7 @@ No fim da sua resposta:${duvidas.length ? `
     this._fecharNota();
     this._fecharItem();
     this.traducaoPendente = null;
+    this._geometriaCaixas.delete('perg');
     this.perguntaPendente = { pagina: i, x, y, trecho: trecho || '', quads: quads || null, enviando: false };
     this.desenhar(i);
   }
@@ -1624,9 +1644,12 @@ No fim da sua resposta:${duvidas.length ? `
       else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); enviar(); }
     });
     html.append(p);
+    this._tornarFlutuante(p, { alca: $('.rev-ia-cab', p), chave: 'perg', minW: 310, minH: 190 });
     requestAnimationFrame(() => {
-      const pg = p.closest('.pagina')?.getBoundingClientRect(), r = p.getBoundingClientRect();
-      if (pg && r.right > pg.right - 6) p.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
+      if (!p.dataset.posTravada) {
+        const pg = p.closest('.pagina')?.getBoundingClientRect(), r = p.getBoundingClientRect();
+        if (pg && r.right > pg.right - 6) p.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
+      }
       area.focus();
     });
   }
@@ -1637,6 +1660,7 @@ No fim da sua resposta:${duvidas.length ? `
     this._fecharNota();
     this._fecharItem();
     this.perguntaPendente = null;
+    this._geometriaCaixas.delete('tradconf');
     this.traducaoPendente = { pagina: i, quads, texto: texto || '' };
     this.desenhar(i);
   }
@@ -1673,9 +1697,12 @@ No fim da sua resposta:${duvidas.length ? `
       else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); confirmarTrad(); }
     });
     html.append(box);
+    this._tornarFlutuante(box, { alca: $('.rev-trad-conf-topo', box), chave: 'tradconf', minW: 300, minH: 165 });
     requestAnimationFrame(() => {
-      const pg = box.closest('.pagina')?.getBoundingClientRect(), r = box.getBoundingClientRect();
-      if (pg && r.right > pg.right - 6) box.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
+      if (!box.dataset.posTravada) {
+        const pg = box.closest('.pagina')?.getBoundingClientRect(), r = box.getBoundingClientRect();
+        if (pg && r.right > pg.right - 6) box.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
+      }
       $('.rev-trad-ok', box).focus();
     });
   }
@@ -1755,6 +1782,7 @@ No fim da sua resposta:${duvidas.length ? `
     this._fecharItem();
     this.perguntaPendente = null;
     this.traducaoPendente = null;
+    this._geometriaCaixas.delete('cartao');
     const pend = {
       pagina: i, rect, carregando: true, salvando: false,
       latex: '', arquivo: '', linha_de: 0, linha_ate: 0, macros: {}, texto_pdf: '', erro: '',
@@ -1900,11 +1928,138 @@ No fim da sua resposta:${duvidas.length ? `
       if (e.key === 'Escape') { e.preventDefault(); fechar(); }
     });
     html.append(box);
+    this._tornarFlutuante(box, { alca: box, chave: 'cartao', minW: 340, minH: 230 });
     requestAnimationFrame(() => {
-      const pg = box.closest('.pagina')?.getBoundingClientRect(), r = box.getBoundingClientRect();
-      if (pg && r.right > pg.right - 6) box.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
+      if (!box.dataset.posTravada) {
+        const pg = box.closest('.pagina')?.getBoundingClientRect(), r = box.getBoundingClientRect();
+        if (pg && r.right > pg.right - 6) box.style.marginLeft = `${-(r.right - pg.right + 10)}px`;
+      }
       if (!pend.carregando) inp.focus();
     });
+  }
+
+  // ------------------------------------------------------------ arrastar e redimensionar caixas da revisão
+  _tornarFlutuante(box, { alca = null, chave = '', minW = 240, minH = 120, redimensionar = true } = {}) {
+    if (!box) return;
+    box.classList.add('rev-caixa-flut');
+
+    const geoSalva = chave ? this._geometriaCaixas.get(chave) : null;
+    if (geoSalva) {
+      if (geoSalva.movido) {
+        box.style.left = `${geoSalva.left}px`;
+        box.style.top = `${geoSalva.top}px`;
+        box.style.right = 'auto';
+        box.style.bottom = 'auto';
+        box.style.marginLeft = '0px';
+        box.style.marginTop = '0px';
+        box.style.transform = 'none';
+        box.classList.remove('esquerda', 'embaixo');
+        box.dataset.posTravada = '1';
+      }
+      if (geoSalva.w && geoSalva.h) {
+        box.style.width = `${geoSalva.w}px`;
+        box.style.height = `${geoSalva.h}px`;
+        box.style.maxWidth = 'none';
+        box.style.maxHeight = 'none';
+        box.classList.add('rev-redimensionada');
+      }
+    }
+
+    const travarPosicao = () => {
+      if (box.dataset.posTravada) {
+        return {
+          left: parseFloat(box.style.left) || 0,
+          top: parseFloat(box.style.top) || 0,
+        };
+      }
+      const pai = box.offsetParent;
+      const rp = pai ? pai.getBoundingClientRect() : { left: 0, top: 0 };
+      const rb = box.getBoundingClientRect();
+      const left = Math.round(rb.left - rp.left);
+      const top = Math.round(rb.top - rp.top);
+      box.style.left = `${left}px`;
+      box.style.top = `${top}px`;
+      box.style.right = 'auto';
+      box.style.bottom = 'auto';
+      box.style.marginLeft = '0px';
+      box.style.marginTop = '0px';
+      box.style.transform = 'none';
+      box.classList.remove('esquerda', 'embaixo');
+      box.dataset.posTravada = '1';
+      return { left, top };
+    };
+
+    const salvarGeo = (parcial) => {
+      if (!chave) return;
+      const atual = this._geometriaCaixas.get(chave) || {};
+      this._geometriaCaixas.set(chave, { ...atual, ...parcial });
+    };
+
+    if (alca) {
+      alca.classList.add('rev-arrastar');
+      alca.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('button, input, textarea, select, a, label, .agente-seletor, .rev-caixa-alca, .rev-cartao-cod, [contenteditable]')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const { left: left0, top: top0 } = travarPosicao();
+        const x0 = e.clientX, y0 = e.clientY;
+        alca.setPointerCapture?.(e.pointerId);
+        box.classList.add('rev-arrastando');
+        const mover = (ev) => {
+          const left = Math.round(left0 + (ev.clientX - x0));
+          const top = Math.round(top0 + (ev.clientY - y0));
+          box.style.left = `${left}px`;
+          box.style.top = `${top}px`;
+          salvarGeo({ movido: true, left, top });
+        };
+        const fim = () => {
+          box.classList.remove('rev-arrastando');
+          alca.removeEventListener('pointermove', mover);
+          alca.removeEventListener('pointerup', fim);
+          alca.removeEventListener('pointercancel', fim);
+        };
+        alca.addEventListener('pointermove', mover);
+        alca.addEventListener('pointerup', fim);
+        alca.addEventListener('pointercancel', fim);
+      });
+    }
+
+    if (redimensionar) {
+      const canto = el('<div class="rev-caixa-alca" title="Arraste para redimensionar" aria-hidden="true"></div>');
+      box.append(canto);
+      canto.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const { left, top } = travarPosicao();
+        const rb = box.getBoundingClientRect();
+        const w0 = rb.width, h0 = rb.height;
+        const x0 = e.clientX, y0 = e.clientY;
+        canto.setPointerCapture?.(e.pointerId);
+        box.classList.add('rev-redimensionando', 'rev-redimensionada');
+        box.style.maxWidth = 'none';
+        box.style.maxHeight = 'none';
+        const mover = (ev) => {
+          const maxW = Math.max(minW, Math.round(window.innerWidth * 0.92));
+          const maxH = Math.max(minH, Math.round(window.innerHeight * 0.85));
+          const w = Math.round(Math.max(minW, Math.min(maxW, w0 + (ev.clientX - x0))));
+          const h = Math.round(Math.max(minH, Math.min(maxH, h0 + (ev.clientY - y0))));
+          box.style.width = `${w}px`;
+          box.style.height = `${h}px`;
+          salvarGeo({ movido: true, left, top, w, h });
+        };
+        const fim = () => {
+          box.classList.remove('rev-redimensionando');
+          canto.removeEventListener('pointermove', mover);
+          canto.removeEventListener('pointerup', fim);
+          canto.removeEventListener('pointercancel', fim);
+        };
+        canto.addEventListener('pointermove', mover);
+        canto.addEventListener('pointerup', fim);
+        canto.addEventListener('pointercancel', fim);
+      });
+    }
   }
 }
 

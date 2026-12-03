@@ -1,5 +1,16 @@
 # Mudanças
 
+## 5.2 — 2026-12-03
+
+Atalhos padrão personalizáveis com resolução de conflitos, busca no projeto no padrão Code OSS, painel de IA ajustável, barra de substituir redesenhada e correção do bug de compilação infinita.
+
+- **Atalhos padrão personalizáveis + botão Restaurar padrões + resolução de conflitos.** Em **Configurações → Atalhos**, todos os atalhos padrão do PhysicsTEX podem ser alterados ou restaurados (individualmente ou todos de uma vez). Conflitos entre atalhos do app e comandos LaTeX são bloqueados com opções diretas para **alterar o outro atalho em conflito**, **trocar os dois** ou **usar aqui e limpar o outro**. O app reconhece e protege os atalhos do sistema operacional (Linux/GNOME e Windows) e exibe a lista de referência.
+- **Busca no projeto no padrão Code OSS.** `Ctrl+Shift+F` agora captura automaticamente a palavra sob o cursor quando não há seleção; o buscador encontra todas as ocorrências na mesma linha (sem parar na primeira), ganhou opção de **Palavra inteira (`Alt+W`)** além de **Maiúsculas (`Alt+C`)** e **Regex (`Alt+R`)**, navegação por `F4` / `Shift+F4` e setas/`Enter`, e seleção de todas as ocorrências no arquivo com `Ctrl+Shift+L`.
+- **Painel de prompt de IA redimensionável.** Nova alça horizontal na borda superior do painel do agente de IA (`#as-divisor`) para aumentar ou diminuir a altura arrastando (duplo clique volta à altura automática).
+- **Caixa de Cartão de revisão arrastável em toda área livre.** Clicar em qualquer parte sem botões, menus ou campos da caixinha do cartão de revisão muda o cursor para arrastar (`grab`/`grabbing`) e move a caixa livremente.
+- **Barra de Buscar e Substituir redesenhada.** Visual mais limpo e compacto no tema do app, com botões de seta (`↑` / `↓`) para anterior e próximo e filtros em pílula.
+- **Correção do bug de compilação infinita.** Serialização do ciclo de compilação em `compilacao.py` (`_run_lock`), marcação de geração em todos os eventos e descarte de eventos de gerações antigas em `app.js`, impedindo que compilações interrompidas por uma nova edição deixem o indicador travado em "compilando".
+
 ## 5.1 — 2026-12-02
 
 Visual de fichas físicas 3D integrado ao tema, fallback automático em conflitos de modelo de IA e painel de novidades organizado por série.

@@ -60,6 +60,7 @@ PADRAO = {
     'tamanho_icones': 22,             # px dos ícones das barras
     'comandos': None,                 # None = só os padrões (physicstex/comandos.py)
     'comandos_removidos': [],
+    'atalhos_app': {},                # sobrescritas dos atalhos padrão do app ({id_acao: 'Ctrl+...' ou ''})
     'comandos_visiveis': False,
     'pdf_duas': False,                 # PDF com duas páginas lado a lado
     'recuar_ao_salvar': True,          # refaz o recuo dos .tex a cada Ctrl+S
@@ -137,6 +138,23 @@ def _tema_limpo(t):
     cores = {k: v.lower() for k, v in (t.get('cores') or {}).items()
              if isinstance(k, str) and re.fullmatch(r'--(fundo|sx-[a-z]+)', k) and isinstance(v, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', v)}
     return {'base': t['base'][:40], 'cores': cores}
+
+
+_ATALHO_APP_RE = re.compile(r'^(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|F\d{1,2}|Enter|[\[\];\',./\\`=-])$')
+
+
+def _atalhos_app_limpos(d):
+    """Sobrescritas dos atalhos padrão do PhysicsTEX: {id_acao: combo_ou_vazio}."""
+    if not isinstance(d, dict):
+        return {}
+    saida = {}
+    for k, v in list(d.items())[:100]:
+        if not isinstance(k, str) or not re.fullmatch(r'[a-z0-9_]{1,40}', k):
+            continue
+        val = str(v or '').strip()
+        if val == '' or _ATALHO_APP_RE.match(val):
+            saida[k] = val
+    return saida
 
 
 OCULTAR_PASTAS = {'.git', '__pycache__', 'node_modules', '.vscode', '.idea', '.physicstex'}
@@ -220,6 +238,7 @@ class Nucleo:
             if cfg.get(k) == 'personalizado':
                 cfg[k] = 'p:p1' if cfg.get('temas_personalizados') else PADRAO[k]
         cfg['temas_personalizados'] = _temas_limpos(cfg.get('temas_personalizados'))
+        cfg['atalhos_app'] = _atalhos_app_limpos(cfg.get('atalhos_app'))
         cfg['versao_config'] = 8
         for k in LIMITES:
             if k in cfg:
@@ -423,7 +442,8 @@ class Nucleo:
                     if k == 'comandos_grupos':
                         v = [g for g in ('comuns', 'tipo', 'projeto') if g in (v if isinstance(v, list) else [])]
                     self.cfg[k] = (_tema_limpo(v) if k == 'tema_personalizado' else
-                                   _temas_limpos(v) if k == 'temas_personalizados' else limitar(k, v))
+                                   _temas_limpos(v) if k == 'temas_personalizados' else
+                                   _atalhos_app_limpos(v) if k == 'atalhos_app' else limitar(k, v))
             self._salvar_cfg()
         if self.ui and 'barra_sistema' in (valores or {}):
             self.ui.decoracao(bool(self.cfg['barra_sistema']))
@@ -2128,11 +2148,16 @@ class Nucleo:
         return self._pacotes
 
     # ------------------------------------------------------------------ busca
-    def rpc_buscar(self, texto, maiusculas=False, regex=False, limite=2000):
+    def rpc_buscar(self, texto, maiusculas=False, regex=False, palavra=False, limite=2000):
         if not self.projeto or not texto:
             return []
         try:
-            rx = re.compile(texto if regex else re.escape(texto), 0 if maiusculas else re.I)
+            padrao = texto if regex else re.escape(texto)
+            if palavra:
+                esq = r'(?<!\w)' if re.match(r'\w', texto) else ''
+                dir_ = r'(?!\w)' if re.search(r'\w$', texto) else ''
+                padrao = f'{esq}(?:{padrao}){dir_}'
+            rx = re.compile(padrao, 0 if maiusculas else re.I)
         except re.error as erro:
             raise ValueError('Expressão inválida: %s' % erro)
         achados = []
@@ -2150,11 +2175,12 @@ class Nucleo:
                     continue
                 for n, linha in enumerate(linhas, 1):
                     for m in rx.finditer(linha):
+                        if m.start() == m.end():
+                            continue
                         achados.append({'c': self._rel(caminho), 'linha': n, 'col': m.start(), 'fim': m.end(),
                                         'texto': linha[:300]})
                         if len(achados) >= limite:
                             return achados
-                        break
         return achados
 
     # ------------------------------------------------------------------ sistema

@@ -168,6 +168,40 @@ export class Assistente {
     });
     this.entrada.addEventListener('input', () => this._altura());
     this.entrada.addEventListener('focus', () => this.atualizarContexto());
+    const divAs = $('#as-divisor');
+    if (divAs) {
+      divAs.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || this.app.leitura) return;
+        e.preventDefault();
+        const area = $('#lado-codigo');
+        const y0 = e.clientY;
+        const h0 = this.raiz.getBoundingClientRect().height;
+        const maxH = Math.max(160, Math.round((area?.getBoundingClientRect().height || window.innerHeight) * 0.82));
+        divAs.classList.add('ativo');
+        divAs.setPointerCapture?.(e.pointerId);
+        document.body.style.cursor = 'ns-resize';
+        const mover = (ev) => {
+          const h = Math.max(96, Math.min(maxH, Math.round(h0 + (y0 - ev.clientY))));
+          this.raiz.style.height = `${h}px`;
+          this.raiz.style.maxHeight = 'none';
+        };
+        const fim = () => {
+          divAs.classList.remove('ativo');
+          document.body.style.cursor = '';
+          divAs.removeEventListener('pointermove', mover);
+          divAs.removeEventListener('pointerup', fim);
+          divAs.removeEventListener('pointercancel', fim);
+        };
+        divAs.addEventListener('pointermove', mover);
+        divAs.addEventListener('pointerup', fim);
+        divAs.addEventListener('pointercancel', fim);
+      });
+      divAs.addEventListener('dblclick', () => {
+        if (this.app.leitura) return;
+        this.raiz.style.height = '';
+        this.raiz.style.maxHeight = '';
+      });
+    }
     this.conversa.addEventListener('click', (e) => {
       const b = e.target.closest('[data-arquivo]');
       if (b) this.app.abrirArquivo(b.dataset.arquivo, { previa: false, focar: true, linha: +b.dataset.linha || 1 });

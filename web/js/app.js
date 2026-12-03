@@ -113,7 +113,7 @@ class App {
       '#bt-inicio': 'inicio', '[data-painel=arquivos]': 'arquivos', '[data-painel=problemas]': 'problemas',
       '[data-painel=projetos]': 'projetos', '[data-painel=nuvem]': 'nuvem', '[data-painel=estrutura]': 'estrutura', '#bt-compilar': 'compilar', '#bt-config': 'config',
       '#bt-novo-arquivo': 'novoArquivo', '#bt-nova-pasta': 'novaPasta', '#bt-recolher': 'recolher',
-      '#busca-maiusculas': 'maiusculas', '#busca-regex': 'regex',
+      '#busca-maiusculas': 'maiusculas', '#busca-palavra': 'palavra', '#busca-regex': 'regex',
       '#bt-painel': 'painel', '#bt-lado': 'lado', '#bt-comandos-abas': 'sigma', '#bt-pdf-pacote': 'enviar', '#bt-buscar-cmd': 'busca', '#bt-pdf-duas': 'duasPaginas',
       '#bt-comandos-ant': 'setaEsq', '#bt-comandos-prox': 'setaDir', '#bt-comandos-quebra': 'quebra', '#bt-comandos-gerenciar': 'config',
       '#bt-abas-ant': 'setaEsq', '#bt-abas-prox': 'setaDir',
@@ -640,7 +640,9 @@ class App {
     $('#vazio-editor').classList.add('oculto');
     this.arvore.selecionado = c;
     if (!c.startsWith('::')) this.arvore.revelar(c);
-    if (!c.startsWith('::')) this._raizDe(c).then((r) => { if (r && this.abas.ativa === c) this.definirRaiz(r); });
+    // mesma raiz e PDF já aberto: nada a recarregar (a compilação já traz o PDF novo). Antes, a versão da compilação
+    // ("n-hora") nunca batia com a do pdf_info (data do arquivo) e cada troca de aba relia o PDF inteiro, escondido.
+    if (!c.startsWith('::')) this._raizDe(c).then((r) => { if (r && this.abas.ativa === c) this.definirRaiz(r, { carregar: !this.visor.doc }); });
   }
 
   async fecharAba(c) {
@@ -848,6 +850,8 @@ class App {
   }
 
   _aoCompilar(ev) {
+    if (ev.geracao && this._geracaoCompilacao && ev.geracao < this._geracaoCompilacao) return;
+    if (ev.geracao) this._geracaoCompilacao = ev.geracao;
     this.estadoCompilacao = ev;
     if (ev.estado === 'ok' || ev.estado === 'erro') this.estrutura?.atualizarDepois();     // números e páginas novos
     const bt = $('#bt-compilar');
@@ -1180,10 +1184,18 @@ class App {
     avisar(`"${c.rotulo}" não aparece mais na barra (o \\newcommand continua no projeto).`, 'info', { tempo: 4000 });
   }
 
-  // o atalho de teclado de um comando: sem conflito com os do app, do editor, do sistema e dos outros comandos
-  async definirAtalho(c, gid) {
-    const r = await atalhos.capturar(c, this._todosComandos());
-    if (r === null) return;
+  // o atalho de teclado de um comando ou ação padrão: sem conflito com o app, o editor, o sistema e outros comandos
+  atalhoApp(id) { return atalhos.atalhoDe(id, this.cfg?.atalhos_app); }
+
+  _grupoDeComando(cmdId) {
+    if (this._comandosProjeto().some((x) => x.id === cmdId)) return 'projeto';
+    if ((this.comandos?.comuns || []).some((x) => x.id === cmdId)) return 'comuns';
+    const t = (this.comandos?.tipos || []).find((tp) => tp.comandos.some((x) => x.id === cmdId));
+    return t ? t.id : 'comuns';
+  }
+
+  async _salvarAtalhoComando(c, gid, novoAtalho) {
+    const r = novoAtalho || '';
     if (gid === 'projeto') {
       const lista = this.comandosProjeto.comandos.map((x) => ({ ...x }));
       let ign = this.comandosProjeto.ignorados;
@@ -1199,7 +1211,105 @@ class App {
       for (const x of [...e.comuns, ...e.tipos.flatMap((t) => t.comandos)]) if (x.id === c.id) { if (r) x.atalho = r; else delete x.atalho; }
       await this.salvarComandos(e);
     }
-    avisar(r ? `${r} insere "${c.rotulo}" (com o cursor num arquivo .tex).` : `Atalho de "${c.rotulo}" tirado.`, 'ok', { tempo: 4000 });
+  }
+
+  async _salvarAtalhoApp(id, novoAtalho) {
+    const def = atalhos.ATALHOS_PADRAO.find((a) => a.id === id);
+    if (!def) return;
+    const mapa = { ...(this.cfg.atalhos_app || {}) };
+    if (novoAtalho === def.padrao) delete mapa[id];
+    else mapa[id] = novoAtalho || '';
+    await this.mudarConfig({ atalhos_app: mapa });
+  }
+
+  async _resolverConflito(alvo, r) {
+    const conf = r.conflito;
+    if (r.acao === 'editar_outro') {
+      if (conf.tipo === 'app') await this.definirAtalhoApp(conf.acao.id, false);
+      else if (conf.tipo === 'comando') await this.definirAtalho(conf.comando, this._grupoDeComando(conf.comando.id), false);
+      // Volta automaticamente para o atalho original para concluir a edição
+      if (alvo.tipo === 'app') return this.definirAtalhoApp(alvo.id, false);
+      return this.definirAtalho(alvo.cmd, alvo.gid, false);
+    }
+    if (r.acao === 'trocar' || r.acao === 'substituir') {
+      const valorOutro = r.acao === 'trocar' ? (alvo.atalho || '') : '';
+      if (conf.tipo === 'app') await this._salvarAtalhoApp(conf.acao.id, valorOutro);
+      else if (conf.tipo === 'comando') await this._salvarAtalhoComando(conf.comando, this._grupoDeComando(conf.comando.id), valorOutro);
+      if (alvo.tipo === 'app') await this._salvarAtalhoApp(alvo.id, r.valor);
+      else await this._salvarAtalhoComando(alvo.cmd, alvo.gid, r.valor);
+      const nomeAlvo = alvo.tipo === 'app' ? alvo.nome : alvo.cmd.rotulo;
+      const nomeOutro = conf.tipo === 'app' ? conf.acao.nome : conf.comando.rotulo;
+      avisar(r.acao === 'trocar'
+        ? `Atalhos trocados entre "${nomeAlvo}" (${atalhos.mostrar(r.valor)}) e "${nomeOutro}" (${atalhos.mostrar(valorOutro)}).`
+        : `${atalhos.mostrar(r.valor)} passou para "${nomeAlvo}" (removido de "${nomeOutro}").`, 'ok', { tempo: 4500 });
+      return true;
+    }
+    return false;
+  }
+
+  async definirAtalhoApp(id, permitirRetorno = true) {
+    const def = atalhos.ATALHOS_PADRAO.find((a) => a.id === id);
+    if (!def) return false;
+    const atalhoAtual = this.atalhoApp(id);
+    const r = await atalhos.capturarAtalho(
+      { tipo: 'app', id: def.id, nome: def.nome, atalho: atalhoAtual, padrao: def.padrao },
+      { comandos: this._todosComandos(), atalhosApp: this.cfg.atalhos_app || {} }
+    );
+    if (!r) return false;
+    if (r.acao === 'restaurar') {
+      const conf = atalhos.analisarConflito(def.padrao, {
+        comandos: this._todosComandos(), atalhosApp: this.cfg.atalhos_app || {}, ignorarAppId: id, permitirEnter: true,
+      });
+      if (conf) {
+        avisar(`Não foi possível restaurar ${atalhos.mostrar(def.padrao)}: ${conf.mensagem}`, 'aviso', { tempo: 5000 });
+        return false;
+      }
+      await this._salvarAtalhoApp(id, def.padrao);
+      avisar(`"${def.nome}" voltou para o padrão (${atalhos.mostrar(def.padrao)}).`, 'ok', { tempo: 3500 });
+      return true;
+    }
+    if (r.acao === 'salvar') {
+      await this._salvarAtalhoApp(id, r.valor);
+      avisar(r.valor ? `${atalhos.mostrar(r.valor)} definido para "${def.nome}".` : `Atalho de "${def.nome}" removido.`, 'ok', { tempo: 3500 });
+      return true;
+    }
+    if (r.acao === 'editar_outro' && !permitirRetorno) {
+      const conf = r.conflito;
+      if (conf.tipo === 'app') return this.definirAtalhoApp(conf.acao.id, false);
+      if (conf.tipo === 'comando') return this.definirAtalho(conf.comando, this._grupoDeComando(conf.comando.id), false);
+      return false;
+    }
+    return this._resolverConflito({ tipo: 'app', id: def.id, nome: def.nome, atalho: atalhoAtual }, r);
+  }
+
+  async restaurarAtalhosApp() {
+    const padroes = new Set(atalhos.ATALHOS_PADRAO.map((a) => a.padrao));
+    const emConflito = this._todosComandos().filter((c) => c.atalho && padroes.has(c.atalho.split(' ')[0]));
+    const avisoExtra = emConflito.length
+      ? `<br><br>Atenção: ${emConflito.length} comando(s) LaTeX usam atalhos que pertencem aos padrões (${emConflito.map((c) => `<b>${esc(c.rotulo)}</b>`).join(', ')}) e terão seus atalhos limpos para evitar conflitos.`
+      : '';
+    if (!(await confirmar('Restaurar atalhos padrão?', `Todos os atalhos padrão do PhysicsTEX voltam às teclas originais.${avisoExtra}`, { sim: 'Restaurar padrões' }))) return false;
+    for (const c of emConflito) await this._salvarAtalhoComando(c, this._grupoDeComando(c.id), '');
+    await this.mudarConfig({ atalhos_app: {} });
+    avisar('Atalhos padrão restaurados.', 'ok', { tempo: 3500 });
+    return true;
+  }
+
+  async definirAtalho(c, gid, permitirRetorno = true) {
+    const r = await atalhos.capturar(c, this._todosComandos(), this.cfg.atalhos_app || {});
+    if (!r) return false;
+    if (r.acao === 'salvar') {
+      await this._salvarAtalhoComando(c, gid, r.valor);
+      avisar(r.valor ? `${atalhos.mostrar(r.valor)} insere "${c.rotulo}" (com o cursor num arquivo .tex).` : `Atalho de "${c.rotulo}" tirado.`, 'ok', { tempo: 4000 });
+      return true;
+    }
+    if (r.acao === 'editar_outro' && !permitirRetorno) {
+      const conf = r.conflito;
+      if (conf.tipo === 'app') return this.definirAtalhoApp(conf.acao.id, false);
+      if (conf.tipo === 'comando') return this.definirAtalho(conf.comando, this._grupoDeComando(conf.comando.id), false);
+      return false;
+    }
+    return this._resolverConflito({ tipo: 'comando', cmd: c, gid, atalho: c.atalho || '' }, r);
   }
 
   _comandoDoAtalho(cb) { return cb ? this._todosComandos().find((c) => c.atalho === cb) : null; }
@@ -1645,65 +1755,85 @@ class App {
   _teclas(e) {
     const ctrl = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
+    const c = atalhos.combo(e);
+    const acao = atalhos.acaoDoCombo(c, this.cfg?.atalhos_app);
     if (e.key === 'Escape' && modalAberto()) { cancelarModal(); e.preventDefault(); return; }
     if (e.key === 'Escape' && this.inicioVisivel && (this.projeto || this.leitura) && !$('#paleta').classList.contains('aberta')) { this.mostrarInicio(false); e.preventDefault(); return; }
     if (modalAberto()) {
-      if (ctrl && k === ',') { e.preventDefault(); }
+      if (acao === 'configuracoes') e.preventDefault();
       return;
     }
     const pare = () => { e.preventDefault(); e.stopPropagation(); };
-    // atalho de um comando, com o cursor no editor: insere o comando ali (3.8); pode ter várias letras depois do Ctrl/Alt
+    // atalho de um comando LaTeX, com o cursor no editor: insere o comando ali (3.8); pode ter várias letras depois do Ctrl/Alt
     if (this.projeto && this.editor.view.contentDOM.contains(document.activeElement)) {
       this._sequencia ||= new atalhos.Sequencia();
       const r = this._sequencia.tecla(e, this._todosComandos());
       if (r === 'espera') { pare(); return; }
       if (r) { pare(); this.usarComando(r); return; }
     }
-    if (e.key === 'F11') { pare(); rpc('janela', { acao: 'tela_cheia' }).catch(() => {}); return; }
-    if (!ctrl) return;
-    if (k === 'p' && e.shiftKey && !e.altKey) { pare(); busca.abrir(this); return; }
-    if (this.leitura && !this.inicioVisivel && !e.altKey) {
-      if (k === 's' && !e.shiftKey) { pare(); this.revisao.salvarPdf(); return; }
-      if (k === 'k' && !e.shiftKey) {
+    if (acao === 'tela_cheia') { pare(); rpc('janela', { acao: 'tela_cheia' }).catch(() => {}); return; }
+    if (acao === 'paleta') { pare(); busca.abrir(this); return; }
+    if (this.leitura && !this.inicioVisivel && acao) {
+      if (acao === 'salvar') { pare(); this.revisao.salvarPdf(); return; }
+      if (acao === 'assistente') {
         pare();
         if (this.assistente.visivel && document.activeElement !== $('#as-texto')) $('#as-texto').focus();
         else this.assistente.alternar();
         return;
       }
-      if (['p', 'b', 'w', '1', '2', '3', 'enter', 'tab', 'pagedown', 'pageup'].includes(k) || (e.shiftKey && ['f', 'e', 'm', 'o'].includes(k))) { pare(); return; }
+      if (['abrir_arquivo', 'barra_lateral', 'fechar_aba', 'ver_codigo', 'ver_lado', 'ver_pdf', 'compilar',
+        'buscar_projeto', 'painel_arquivos', 'painel_problemas', 'painel_projetos'].includes(acao)) { pare(); return; }
     }
-    if (k === 's' && !e.shiftKey) { pare(); this.salvar(); }
-    else if (k === 'enter' && !this.editor.view.hasFocus) { pare(); this.compilar(); }
-    else if (k === 'p' && !e.shiftKey && this.projeto) { pare(); paineis.abrirRapido(this); }
-    else if (k === 'f' && !e.shiftKey && !e.altKey && (this.leitura || $('#lado-pdf').contains(document.activeElement) || (this.layout === 'abas' && this.verPdf))) {
+    if (acao) {
+      if (acao === 'salvar') { pare(); this.salvar(); return; }
+      if (acao === 'compilar') { pare(); this.compilar(); return; }
+      if (acao === 'abrir_arquivo' && this.projeto) { pare(); paineis.abrirRapido(this); return; }
+      if (acao === 'buscar_projeto') {
+        pare();
+        const termo = this.editor.view.hasFocus ? this.editor.palavraNoCursor() : '';
+        this.mostrarPainel('busca');
+        this.busca.focar(termo);
+        return;
+      }
+      if (acao === 'proximo_resultado' && this.projeto) { pare(); this.busca.proximo(); return; }
+      if (acao === 'resultado_anterior' && this.projeto) { pare(); this.busca.anterior(); return; }
+      if (acao === 'painel_arquivos') { pare(); this.mostrarPainel('arquivos'); $('#arvore').focus(); return; }
+      if (acao === 'painel_problemas') { pare(); this.mostrarPainel('problemas'); return; }
+      if (acao === 'painel_projetos') { pare(); this.mostrarPainel('projetos'); return; }
+      if (acao === 'barra_lateral') { pare(); this.alternarArquivos(); return; }
+      if (acao === 'fechar_aba') { pare(); if (this.abas.ativa) this.fecharAba(this.abas.ativa); return; }
+      if (acao === 'ver_codigo') { pare(); if (this.layout === 'lado') this.definirLayout('abas'); this.mostrarCodigo(); return; }
+      if (acao === 'ver_lado') { pare(); this.alternarLado(); return; }
+      if (acao === 'ver_pdf') { pare(); this.pdfCheio(); return; }
+      if (acao === 'barra_comandos') { pare(); this.alternarComandos(); return; }
+      if (acao === 'pagina_pdf' && ($('#lado-pdf').contains(document.activeElement) || (this.layout === 'abas' && this.verPdf))) { pare(); this.visor.focarPagina(); return; }
+      if (acao === 'configuracoes') { pare(); config.abrirConfiguracoes(this); return; }
+      if (acao === 'fechar_app') { pare(); rpc('janela', { acao: 'fechar' }).catch(() => {}); return; }
+      if (acao === 'inicio') { pare(); this.mostrarInicio(!this.inicioVisivel); return; }
+      if (acao === 'ir_pdf') { pare(); this.sincronizarParaPdf(); return; }
+      if (acao === 'assistente' && this.projeto) {
+        pare();
+        if (this.assistente.visivel && document.activeElement !== $('#as-texto')) $('#as-texto').focus();
+        else this.assistente.alternar();
+        return;
+      }
+      if (['negrito', 'italico', 'reindentar', 'comentar', 'proxima_ocorrencia', 'selecionar_ocorrencias'].includes(acao) && this.projeto && this.editor.view.hasFocus) {
+        pare();
+        this.editor.executarAcao(acao);
+        return;
+      }
+    }
+    if (!ctrl) return;
+    if (this.leitura && !this.inicioVisivel && !e.altKey && ['tab', 'pagedown', 'pageup'].includes(k)) { pare(); return; }
+    if (k === 'f' && !e.shiftKey && !e.altKey && (this.leitura || $('#lado-pdf').contains(document.activeElement) || (this.layout === 'abas' && this.verPdf))) {
       pare(); this.visor.abrirBusca();
     }
-    else if (k === 'f' && e.shiftKey) {
-      pare();
-      const v = this.editor.view;
-      const sel = v.hasFocus ? v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to) : '';
-      this.mostrarPainel('busca');
-      this.busca.focar(sel && !sel.includes('\n') ? sel : '');
-    }
-    else if (k === 'e' && e.shiftKey) { pare(); this.mostrarPainel('arquivos'); $('#arvore').focus(); }
-    else if (k === 'm' && e.shiftKey) { pare(); this.mostrarPainel('problemas'); }
-    else if (k === 'o' && e.shiftKey) { pare(); this.mostrarPainel('projetos'); }
-    else if (k === 'b' && !e.shiftKey) { pare(); this.alternarArquivos(); }
-    else if (k === 'w' && !e.shiftKey) { pare(); if (this.abas.ativa) this.fecharAba(this.abas.ativa); }
     else if (k === 'tab' || k === 'pagedown' || k === 'pageup') {
       pare();
       const passo = (k === 'tab' && e.shiftKey) || k === 'pageup' ? -1 : 1;
-      const c = this.abas.vizinha(passo);
-      if (c) this.ativarAba(c);
+      const prox = this.abas.vizinha(passo);
+      if (prox) this.ativarAba(prox);
     }
-    else if (k === '1') { pare(); if (this.layout === 'lado') this.definirLayout('abas'); this.mostrarCodigo(); }
-    else if (k === '2') { pare(); this.alternarLado(); }
-    else if (k === '3') { pare(); this.pdfCheio(); }
-    else if (k === 'c' && e.altKey) { pare(); this.alternarComandos(); }
-    else if (k === 'g' && !e.shiftKey && !e.altKey && ($('#lado-pdf').contains(document.activeElement) || (this.layout === 'abas' && this.verPdf))) { pare(); this.visor.focarPagina(); }
-    else if (k === ',') { pare(); config.abrirConfiguracoes(this); }
-    else if (k === 'q') { pare(); rpc('janela', { acao: 'fechar' }).catch(() => {}); }
-    else if (k === 'h' && e.shiftKey) { pare(); this.mostrarInicio(!this.inicioVisivel); }
     else if ((k === '=' || k === '+' || k === '-' || k === '0') && $('#painel').contains(document.activeElement)) {
       pare();
       const atual = this.arvore.fonte;
@@ -1714,12 +1844,6 @@ class App {
       const sobrePdf = $('#lado-pdf').matches(':hover') || $('#lado-pdf').contains(document.activeElement);
       if (sobrePdf) this.visor.definirZoom(k === '0' ? 'largura' : this.visor.escala * (k === '-' ? 1 / 1.15 : 1.15));
       else this.mudarConfig({ tamanho_fonte: k === '0' ? 14 : Math.max(10, Math.min(28, this.cfg.tamanho_fonte + (k === '-' ? -1 : 1))) });
-    }
-    else if (k === 'j' && e.altKey) { pare(); this.sincronizarParaPdf(); }
-    else if (k === 'k' && !e.shiftKey && !e.altKey && this.projeto) {
-      pare();
-      if (this.assistente.visivel && document.activeElement !== $('#as-texto')) $('#as-texto').focus();
-      else this.assistente.alternar();
     }
   }
 

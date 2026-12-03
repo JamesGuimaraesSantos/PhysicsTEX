@@ -44,9 +44,10 @@
         <span class="acoes"><button class="bt-mini" id="bt-busca-fechar" title="Fechar busca (Esc)"></button></span>
       </div>
       <div class="busca-campos">
-        <div class="campo-com-botoes"><input id="busca-texto" placeholder="Buscar" spellcheck="false">
-          <button class="bt-mini" id="busca-maiusculas" title="Diferenciar maiúsculas"></button>
-          <button class="bt-mini" id="busca-regex" title="Expressão regular"></button></div>
+        <div class="campo-com-botoes"><input id="busca-texto" placeholder="Buscar no projeto… (Enter abre · F4 próximo)" spellcheck="false">
+          <button class="bt-mini" id="busca-maiusculas" title="Diferenciar maiúsculas (Alt+C)"></button>
+          <button class="bt-mini" id="busca-palavra" title="Palavra inteira (Alt+W)"></button>
+          <button class="bt-mini" id="busca-regex" title="Expressão regular (Alt+R)"></button></div>
       </div>
       <div class="vista-corpo" id="busca-resultados"></div>
     </section>
@@ -107,6 +108,7 @@
           <div id="vazio-editor" class="oculto"></div>
         </div>
         <div id="assistente" class="oculto">
+          <div id="as-divisor" class="as-divisor" title="Arraste para ajustar a altura do painel · duplo clique restaura"></div>
           <div class="as-topo"><button class="as-titulo" id="as-agente"></button><button class="as-modelo" id="as-modelo" title="Trocar o modelo"></button><button class="bt-mini as-uso" id="as-uso"></button><span class="esp"></span>
             <button class="bt-texto" id="as-nova" title="Nova conversa: os agentes esquecem o que foi dito antes neste projeto">Nova conversa</button>
             <button class="bt-mini as-fechar" id="as-fechar" title="Fechar o painel (Esc)"></button></div>

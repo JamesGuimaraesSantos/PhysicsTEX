@@ -74,6 +74,7 @@ class Compilador:
     def __init__(self, emitir):
         self.emitir = emitir
         self._lock = threading.Lock()
+        self._run_lock = threading.Lock()
         self._proc = None
         self._geracao = 0
         self._cancelado = False
@@ -103,103 +104,139 @@ class Compilador:
 
     def _rodar(self, raiz, projeto, opcoes, geracao, anterior):
         self._matar(anterior)
-        rel = os.path.relpath(raiz, projeto).replace(os.sep, '/')
-        pasta = pasta_de(raiz)
-        motor = motor_de(raiz, opcoes.get('motor', 'auto'))
-        alvo_tex = ('./' + raiz.name) if raiz.name.startswith('-') else raiz.name
-        cmd = ['latexmk', MOTORES[motor], '-interaction=nonstopmode', '-file-line-error', '-synctex=1',
-               '-outdir=' + str(pasta), alvo_tex]
-        if opcoes.get('shell_escape'):
-            cmd.insert(2, '-shell-escape')
-        if opcoes.get('forcar'):
-            cmd.insert(1, '-g')         # do zero, mesmo sem arquivo mudado (depois de instalar um pacote, por exemplo)
-        amb = dict(os.environ, max_print_line='10000', error_line='254', half_error_line='238')
-        inicio = time.monotonic()
-        self.rodando = rel
-        self.emitir('compilacao', {'estado': 'iniciada', 'raiz': rel, 'motor': motor})
-        saida = []
-        try:
-            proc = subprocess.Popen(cmd, cwd=str(raiz.parent), env=amb, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                    text=True, errors='replace', **plataforma.popen_kwargs(nova_sessao=True))
-        except FileNotFoundError:
-            self.rodando = None
-            self.emitir('compilacao', {'estado': 'erro', 'raiz': rel, 'duracao': 0, 'falta': 'latexmk', 'problemas': [{
-                'tipo': 'erro', 'arquivo': None, 'linha': None, 'dica': 'Abra as Configurações → Dependências para instalar.',
-                'mensagem': 'O latexmk não está instalado.'}]})
-            return
-        with self._lock:
-            if geracao != self._geracao:
-                self._matar(proc)
-                return
-            self._proc = proc
-        expirou = threading.Event()
-        def _timeout():
-            expirou.set()
-            self._matar(proc)
-        relogio = threading.Timer(LIMITE_SEGUNDOS, _timeout)
-        relogio.daemon = True
-        relogio.start()
-        etapa_anterior = None
-        for linha in proc.stdout:
-            saida.append(linha)
-            m = RE_ETAPA.search(linha)
-            if m:
-                regra = (m.group(2) or m.group(3) or '').split()[-1]
-                etapa = (regra, m.group(1))
-                if etapa != etapa_anterior:
-                    etapa_anterior = etapa
-                    self.emitir('compilacao', {'estado': 'rodando', 'raiz': rel, 'etapa': regra, 'passagem': int(m.group(1) or 1)})
-        proc.stdout.close()
-        rc = proc.wait()
-        relogio.cancel()
-        with self._lock:
-            atual = geracao == self._geracao
-            cancelado = self._cancelado or expirou.is_set()
-            if self._proc is proc:
-                self._proc = None
-        if not atual:
-            if cancelado:
+        with self._run_lock:
+            with self._lock:
+                if geracao != self._geracao:
+                    return
+                if self._proc is not None:
+                    sobra = self._proc
+                else:
+                    sobra = None
+            if sobra is not None:
+                self._matar(sobra)
+            with self._lock:
+                if geracao != self._geracao:
+                    return
+            rel = os.path.relpath(raiz, projeto).replace(os.sep, '/')
+            pasta = pasta_de(raiz)
+            motor = motor_de(raiz, opcoes.get('motor', 'auto'))
+            alvo_tex = ('./' + raiz.name) if raiz.name.startswith('-') else raiz.name
+            cmd = ['latexmk', MOTORES[motor], '-interaction=nonstopmode', '-file-line-error', '-synctex=1',
+                   '-outdir=' + str(pasta), alvo_tex]
+            if opcoes.get('shell_escape'):
+                cmd.insert(2, '-shell-escape')
+            if opcoes.get('forcar'):
+                cmd.insert(1, '-g')         # do zero, mesmo sem arquivo mudado (depois de instalar um pacote, por exemplo)
+            amb = dict(os.environ, max_print_line='10000', error_line='254', half_error_line='238')
+            inicio = time.monotonic()
+            self.rodando = rel
+            self.emitir('compilacao', {'estado': 'iniciada', 'raiz': rel, 'motor': motor, 'geracao': geracao})
+            saida = []
+            relogio = None
+            proc = None
+            try:
+                try:
+                    proc = subprocess.Popen(cmd, cwd=str(raiz.parent), env=amb, stdout=subprocess.PIPE,
+                                            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                            text=True, errors='replace', **plataforma.popen_kwargs(nova_sessao=True))
+                except FileNotFoundError:
+                    self.rodando = None
+                    self.emitir('compilacao', {'estado': 'erro', 'raiz': rel, 'duracao': 0, 'falta': 'latexmk', 'geracao': geracao, 'problemas': [{
+                        'tipo': 'erro', 'arquivo': None, 'linha': None, 'dica': 'Abra as Configurações → Dependências para instalar.',
+                        'mensagem': 'O latexmk não está instalado.'}]})
+                    return
+                with self._lock:
+                    if geracao != self._geracao:
+                        self._matar(proc)
+                        return
+                    self._proc = proc
+                expirou = threading.Event()
+                def _timeout():
+                    expirou.set()
+                    self._matar(proc)
+                relogio = threading.Timer(LIMITE_SEGUNDOS, _timeout)
+                relogio.daemon = True
+                relogio.start()
+                etapa_anterior = None
+                for linha in proc.stdout:
+                    saida.append(linha)
+                    m = RE_ETAPA.search(linha)
+                    if m:
+                        regra = (m.group(2) or m.group(3) or '').split()[-1]
+                        etapa = (regra, m.group(1))
+                        if etapa != etapa_anterior:
+                            etapa_anterior = etapa
+                            with self._lock:
+                                ainda_atual = geracao == self._geracao
+                            if ainda_atual:
+                                self.emitir('compilacao', {'estado': 'rodando', 'raiz': rel, 'etapa': regra, 'passagem': int(m.group(1) or 1), 'geracao': geracao})
+                proc.stdout.close()
+                rc = proc.wait()
+                relogio.cancel()
+                with self._lock:
+                    atual = geracao == self._geracao
+                    cancelado = self._cancelado or expirou.is_set()
+                    if self._proc is proc:
+                        self._proc = None
+                if not atual:
+                    if cancelado:
+                        self.rodando = None
+                        self.emitir('compilacao', {'estado': 'cancelada', 'raiz': rel, 'duracao': round(time.monotonic() - inicio, 2), 'geracao': geracao})
+                    return                          # outra compilação já começou; esta não informa nada
                 self.rodando = None
-                self.emitir('compilacao', {'estado': 'cancelada', 'raiz': rel, 'duracao': round(time.monotonic() - inicio, 2)})
-            return                          # outra compilação já começou; esta não informa nada
-        self.rodando = None
-        duracao = round(time.monotonic() - inicio, 2)
-        if rc < 0 or cancelado:
-            self.emitir('compilacao', {'estado': 'cancelada', 'raiz': rel, 'duracao': duracao})
-            return
-        problemas = self._problemas(raiz, projeto, pasta, opcoes, saida, rc)
-        erros = [p for p in problemas if p['tipo'] == 'erro']
-        pdf = pasta / (raiz.stem + '.pdf')
-        sucesso = rc == 0 and not erros and pdf.is_file()
-        atualizou = False
-        if pdf.is_file() and (sucesso or opcoes.get('pdf_com_erros')):
-            novo = pdf.stat().st_mtime_ns
-            if novo != getattr(self, '_ultimo_' + locais.chave(raiz), None):
-                self._copiar(pdf, pasta / 'visor.pdf')
-                sync = pasta / (raiz.stem + '.synctex.gz')
-                if sync.is_file():
-                    self._copiar(sync, pasta / 'visor.synctex.gz')
-                setattr(self, '_ultimo_' + locais.chave(raiz), novo)
-                self.versoes[str(raiz)] = self.versoes.get(str(raiz), 0) + 1
-                atualizou = True
-        if sucesso and opcoes.get('pdf_na_pasta', True):
-            try:
-                self._copiar(pdf, raiz.with_suffix('.pdf'))
-            except OSError as erro:
-                problemas.append({'tipo': 'aviso', 'arquivo': None, 'linha': None, 'dica': '',
-                                  'mensagem': 'Não consegui copiar o PDF para a pasta do projeto: %s' % erro})
-        if sucesso and self.ao_sucesso:
-            try:
-                self.ao_sucesso(projeto, rel)
-            except Exception:                   # o histórico nunca atrapalha a compilação
-                pass
-        self.emitir('compilacao', {
-            'estado': 'ok' if sucesso else 'erro', 'raiz': rel, 'duracao': duracao, 'motor': motor,
-            'problemas': [self._relativo(p, projeto) for p in problemas],
-            'pdf': atualizou, 'versao': self.versoes.get(str(raiz), 0),
-            'saida': ''.join(saida[-400:]),
-        })
+                duracao = round(time.monotonic() - inicio, 2)
+                if rc < 0 or cancelado:
+                    self.emitir('compilacao', {'estado': 'cancelada', 'raiz': rel, 'duracao': duracao, 'geracao': geracao})
+                    return
+                problemas = self._problemas(raiz, projeto, pasta, opcoes, saida, rc)
+                erros = [p for p in problemas if p['tipo'] == 'erro']
+                pdf = pasta / (raiz.stem + '.pdf')
+                sucesso = rc == 0 and not erros and pdf.is_file()
+                atualizou = False
+                if pdf.is_file() and (sucesso or opcoes.get('pdf_com_erros')):
+                    novo = pdf.stat().st_mtime_ns
+                    if novo != getattr(self, '_ultimo_' + locais.chave(raiz), None):
+                        self._copiar(pdf, pasta / 'visor.pdf')
+                        sync = pasta / (raiz.stem + '.synctex.gz')
+                        if sync.is_file():
+                            self._copiar(sync, pasta / 'visor.synctex.gz')
+                        setattr(self, '_ultimo_' + locais.chave(raiz), novo)
+                        self.versoes[str(raiz)] = self.versoes.get(str(raiz), 0) + 1
+                        atualizou = True
+                if sucesso and opcoes.get('pdf_na_pasta', True):
+                    try:
+                        self._copiar(pdf, raiz.with_suffix('.pdf'))
+                    except OSError as erro:
+                        problemas.append({'tipo': 'aviso', 'arquivo': None, 'linha': None, 'dica': '',
+                                          'mensagem': 'Não consegui copiar o PDF para a pasta do projeto: %s' % erro})
+                if sucesso and self.ao_sucesso:
+                    try:
+                        self.ao_sucesso(projeto, rel)
+                    except Exception:                   # o histórico nunca atrapalha a compilação
+                        pass
+                self.emitir('compilacao', {
+                    'estado': 'ok' if sucesso else 'erro', 'raiz': rel, 'duracao': duracao, 'motor': motor,
+                    'problemas': [self._relativo(p, projeto) for p in problemas],
+                    'pdf': atualizou, 'versao': self.versoes.get(str(raiz), 0),
+                    'saida': ''.join(saida[-400:]), 'geracao': geracao,
+                })
+            except Exception as erro:
+                if relogio:
+                    relogio.cancel()
+                with self._lock:
+                    atual = geracao == self._geracao
+                    if proc is not None and self._proc is proc:
+                        self._proc = None
+                if atual:
+                    self.rodando = None
+                    self.emitir('compilacao', {
+                        'estado': 'erro', 'raiz': rel, 'duracao': round(time.monotonic() - inicio, 2),
+                        'motor': motor, 'geracao': geracao,
+                        'problemas': [{'tipo': 'erro', 'arquivo': None, 'linha': None, 'dica': '',
+                                       'mensagem': 'Erro interno na compilação: %s' % erro}],
+                        'pdf': False, 'versao': self.versoes.get(str(raiz), 0),
+                        'saida': ''.join(saida[-400:]),
+                    })
 
     @staticmethod
     def _copiar(de, para):

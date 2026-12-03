@@ -53,7 +53,7 @@ export class Visor {
     this.posicoes = {};     // raiz -> {topo, zoom}
     this.historico = [];    // onde o leitor estava antes de seguir um link: {raiz, topo, pagina}
     this.rolagem.tabIndex = 0;
-    this.rolagem.addEventListener('scroll', () => this._aoRolar(), { passive: true });
+    this.rolagem.addEventListener('scroll', () => { this._rolagemAtual(); this._aoRolar(); }, { passive: true });
     // clicar no PDF dá o foco a ele: as setas passam a rolar o PDF (e não o código)
     this.rolagem.addEventListener('mousedown', () => {
       this._cancelarSincronia();
@@ -109,7 +109,7 @@ export class Visor {
     if (this.carregando !== pedido) { destruir(doc); return false; }
     this.carregando = null;
     const velho = this.doc;
-    const topoAntes = this.rolagem.scrollTop, esqAntes = this.rolagem.scrollLeft;
+    const { topo: topoAntes, esq: esqAntes } = this._rolagemAtual();
     this.doc = doc;
     this.raiz = raiz;
     this.versao = versao;
@@ -164,6 +164,7 @@ export class Visor {
     this.paginas = [];
     this.raiz = raiz;
     this.versao = 0;
+    this._ultimaRolagem = null;
     this.historico = [];
     this._botaoVoltar();
     this.fecharBusca();
@@ -629,6 +630,7 @@ export class Visor {
     this._alvoTeclado = null;
     this.rolagem.scrollTop = this._alinhar(y);
     if (x != null) this.rolagem.scrollLeft = this._alinhar(x);
+    this._rolagemAtual();
     this._sincronizar(120);
   }
 
@@ -790,7 +792,16 @@ export class Visor {
   }
 
   // ------------------------------------------------------------ estado
-  posicao() { return { topo: this._pendente ? this._pendente.topo : this.rolagem.scrollTop, zoom: this.zoom }; }
+  posicao() { return { topo: this._pendente ? this._pendente.topo : this._rolagemAtual().topo, zoom: this.zoom }; }
+
+  // Onde o PDF está rolado. No modo abas, com um .tex na frente, o PDF fica escondido (display: none) e scrollTop
+  // dá 0: vale a última posição vista na tela. Antes, recarregar o PDF escondido (trocar de aba depois de compilar)
+  // guardava esse 0, e o PDF voltava ao topo ao abrir a aba dele de novo.
+  _rolagemAtual() {
+    const r = this.rolagem;
+    if (r.clientHeight) this._ultimaRolagem = { topo: r.scrollTop, esq: r.scrollLeft };
+    return this._ultimaRolagem || { topo: 0, esq: 0 };
+  }
   restaurar(raiz, pos) { if (raiz && pos) this.posicoes[raiz] = pos; }
 
   aplicarConfig() {

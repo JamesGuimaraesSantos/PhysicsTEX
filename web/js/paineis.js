@@ -562,15 +562,29 @@ export function desenharProblemas(app) {
 // ---------------------------------------------------------------- busca
 export function iniciarBusca(app) {
   const inp = $('#busca-texto');
-  const opc = { maiusculas: false, regex: false };
-  const rodar = debounce(async () => {
+  const opc = { maiusculas: false, palavra: false, regex: false };
+  let itens = [];
+  let indice = -1;
+
+  const abrirIndice = (i, { focarEditor = true } = {}) => {
+    if (!itens.length) return;
+    indice = ((i % itens.length) + itens.length) % itens.length;
+    itens.forEach((it, idx) => it.el.classList.toggle('ativo', idx === indice));
+    const alvo = itens[indice];
+    alvo.el.scrollIntoView({ block: 'nearest' });
+    app.abrirArquivo(alvo.c, { previa: true, focar: focarEditor, selecao: { linha: alvo.linha, de: alvo.col, ate: alvo.fim } });
+  };
+
+  const executar = async () => {
     const texto = inp.value;
     const res = $('#busca-resultados');
-    if (!texto || !app.projeto) { res.innerHTML = ''; return; }
+    if (!texto || !app.projeto) { res.innerHTML = ''; itens = []; indice = -1; return; }
     let achados;
-    try { achados = await rpc('buscar', { texto, ...opc }); } catch (e) { res.innerHTML = `<div class="vazio-vista">${esc(e.message)}</div>`; return; }
+    try { achados = await rpc('buscar', { texto, ...opc }); } catch (e) { res.innerHTML = `<div class="vazio-vista">${esc(e.message)}</div>`; itens = []; indice = -1; return; }
     if (inp.value !== texto) return;
     res.innerHTML = '';
+    itens = [];
+    indice = -1;
     const grupos = new Map();
     for (const a of achados) { if (!grupos.has(a.c)) grupos.set(a.c, []); grupos.get(a.c).push(a); }
     res.append(el(`<div class="busca-resumo">${achados.length ? `${achados.length}${achados.length >= 2000 ? '+' : ''} resultado${achados.length === 1 ? '' : 's'} em ${grupos.size} arquivo${grupos.size === 1 ? '' : 's'}` : 'Nada encontrado.'}</div>`));
@@ -581,21 +595,47 @@ export function iniciarBusca(app) {
         const ini = Math.max(0, a.col - 30);
         const linha = (ini ? '…' : '') + esc(a.texto.slice(ini, a.col)) + '<mark>' + esc(a.texto.slice(a.col, a.fim)) + '</mark>' + esc(a.texto.slice(a.fim, a.fim + 80));
         const r = el(`<div class="res"><span class="n">${a.linha}</span>${linha.replace(/^\s+/, '')}</div>`);
-        r.onclick = () => app.abrirArquivo(c, { previa: true, focar: true, selecao: { linha: a.linha, de: a.col, ate: a.fim } });
+        const idx = itens.length;
+        itens.push({ el: r, c, linha: a.linha, col: a.col, fim: a.fim });
+        r.onclick = () => abrirIndice(idx, { focarEditor: true });
         res.append(r);
       }
     }
-  }, 220);
+  };
+  const rodar = debounce(executar, 180);
+  const alternarOpc = (chave, sel) => {
+    opc[chave] = !opc[chave];
+    $(sel)?.classList.toggle('ligado', opc[chave]);
+    executar();
+  };
+
   inp.addEventListener('input', rodar);
   const fechar = () => { app.mostrarPainel('arquivos', false); app.editor.focar(); };
   const btFechar = $('#bt-busca-fechar');
   if (btFechar) { btFechar.innerHTML = icone('fechar'); btFechar.onclick = fechar; }
   $('.vista[data-vista="busca"]')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); return; }
+    if (e.altKey && !e.ctrlKey && !e.metaKey) {
+      const k = e.key.toLowerCase();
+      if (k === 'c') { e.preventDefault(); e.stopPropagation(); alternarOpc('maiusculas', '#busca-maiusculas'); return; }
+      if (k === 'w') { e.preventDefault(); e.stopPropagation(); alternarOpc('palavra', '#busca-palavra'); return; }
+      if (k === 'r') { e.preventDefault(); e.stopPropagation(); alternarOpc('regex', '#busca-regex'); return; }
+    }
+    if (e.key === 'ArrowDown' && itens.length) { e.preventDefault(); abrirIndice(indice + 1, { focarEditor: false }); return; }
+    if (e.key === 'ArrowUp' && itens.length) { e.preventDefault(); abrirIndice(indice <= 0 ? itens.length - 1 : indice - 1, { focarEditor: false }); return; }
+    if (e.key === 'Enter' && itens.length) {
+      e.preventDefault();
+      abrirIndice(e.shiftKey ? (indice <= 0 ? itens.length - 1 : indice - 1) : (indice < 0 ? 0 : indice + 1), { focarEditor: !e.shiftKey && indice >= 0 });
+    }
   });
-  $('#busca-maiusculas').onclick = (e) => { opc.maiusculas = !opc.maiusculas; e.currentTarget.classList.toggle('ligado', opc.maiusculas); rodar(); };
-  $('#busca-regex').onclick = (e) => { opc.regex = !opc.regex; e.currentTarget.classList.toggle('ligado', opc.regex); rodar(); };
-  return { focar: (texto) => { if (texto) inp.value = texto; inp.focus(); inp.select(); rodar(); } };
+  $('#busca-maiusculas').onclick = () => alternarOpc('maiusculas', '#busca-maiusculas');
+  $('#busca-palavra').onclick = () => alternarOpc('palavra', '#busca-palavra');
+  $('#busca-regex').onclick = () => alternarOpc('regex', '#busca-regex');
+  return {
+    focar: (texto) => { if (texto) inp.value = texto; inp.focus(); inp.select(); executar(); },
+    proximo: () => { if (itens.length) abrirIndice(indice + 1, { focarEditor: true }); },
+    anterior: () => { if (itens.length) abrirIndice(indice <= 0 ? itens.length - 1 : indice - 1, { focarEditor: true }); },
+  };
 }
 
 // ---------------------------------------------------------------- abrir rápido (Ctrl+P)

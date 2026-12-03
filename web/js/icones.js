@@ -59,6 +59,7 @@ const ui = {
   baixar: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
   registro: '<path d="M5 4h14v16H5z"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/>',
   maiusculas: '<path d="M3 18 7.5 6 12 18M4.5 14h6M15 18v-6.5a2.5 2.5 0 0 1 5 0V18M15 14.5h5"/>',
+  palavra: '<path d="M4 17v3h16v-3M6 14 8.5 6 11 14M6.8 11.5h3.4M14 6v8m0-3.5a2.3 2.3 0 1 1 0 3.5"/>',
   regex: '<path d="M17 4v8M13.5 6l7 4M20.5 6l-7 4"/><rect x="4" y="15" width="5" height="5" rx="1"/>',
   tela: '<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>',
   inverter: '<path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/>',
