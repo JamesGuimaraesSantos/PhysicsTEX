@@ -2,7 +2,7 @@
 // menos o que está sendo explicado. O gato, no meio,
 // fala num balão (o texto aparece aos poucos, como se falasse); quando termina, ele vira de costas e aponta a pata
 // para o botão. Embaixo: Voltar, Próximo e Encerrar tutorial. Teclado: → / Enter próximo, ← voltar, Esc encerrar.
-import { $, el, esc, cancelarModal } from './ui.js';
+import { $, el, cancelarModal } from './ui.js';
 import { gatoFrente, gatoCostas, OMBRO } from './gato.js';
 import { rpc } from './ponte.js';
 

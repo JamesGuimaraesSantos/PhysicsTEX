@@ -20,6 +20,7 @@ const PHYSICS = {
   '\\mel': '\\left\\langle #1\\middle\\vert #2\\middle\\vert #3\\right\\rangle', '\\flatfrac': '{#1}/{#2}',
   '\\qty': '\\left(#1\\right)', '\\pqty': '\\left(#1\\right)', '\\bqty': '\\left[#1\\right]', '\\Bqty': '\\left\\{#1\\right\\}',
   '\\eval': '\\left.#1\\right\\rvert', '\\Re': '\\operatorname{Re}', '\\Im': '\\operatorname{Im}',
+  '\\qq': '\\quad\\text{#1}\\quad', '\\C': '\\mathbb{C}',
   '\\si': '\\mathrm{#1}', '\\SI': '#1\\,\\mathrm{#2}', '\\num': '#1', '\\unit': '\\mathrm{#1}',
 };
 
@@ -162,6 +163,17 @@ export function paraKatex(f) {
 
 // as macros que a prévia usa (pacote physics + \newcommand do projeto), para outros desenhos (formulário, 3.13)
 export function macrosDe(app = window.ptex) { return { ...PHYSICS, ...(app?.comandosProjeto?.macros || {}) }; }
+
+// Uma fórmula desenhada pelo KaTeX, com o pacote physics e as macros dadas (as do projeto, por exemplo).
+// Usada nas respostas dos agentes e nos cartões de revisão; se o KaTeX não der conta, fica o código.
+export function katexHtml(src, { display = false, macros = null } = {}) {
+  if (!window.katex) return `<code>${esc(src)}</code>`;
+  try {
+    return window.katex.renderToString(expandirPhysics(src), {
+      displayMode: display, throwOnError: false, output: 'html', strict: 'ignore', trust: false, macros: { ...PHYSICS, ...(macros || {}) },
+    });
+  } catch { return `<code>${esc(src)}</code>`; }
+}
 
 // o LaTeX da fórmula como a pessoa escreveu (sem \label/\nonumber/\tag; align → aligned), sem expandir o physics
 export function fonteDe(f) {

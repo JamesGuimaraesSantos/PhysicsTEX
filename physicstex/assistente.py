@@ -86,6 +86,10 @@ INSTRUCOES = (
     'do usuário. Responda em português do Brasil, de forma curta e direta (o espaço na tela é pequeno). '
     'Quando pedirem mudanças, edite os arquivos do projeto diretamente, mudando só o necessário e mantendo o estilo, '
     'os comandos e o recuo que o arquivo já usa; não reformate o que não foi pedido. '
+    'Economize leitura de arquivos: para ajustes ou dúvidas pontuais, use o trecho já enviado no contexto ou leia '
+    'apenas a faixa de linhas necessária (ou procure com grep), evitando ler arquivos inteiros ou reler o que já está '
+    'na conversa. Porém, sempre que o pedido exigir revisão do arquivo inteiro ou contexto mais amplo, leia o arquivo '
+    'completo normalmente sem se limitar ao trecho do contexto. '
     'Não compile nem rode o LaTeX: o PhysicsTEX cuida da compilação. Se for só uma pergunta, responda sem editar. '
     'Ao terminar uma edição, diga em uma ou duas frases o que mudou e em qual arquivo.'
 )
@@ -100,6 +104,15 @@ INSTRUCOES_LEITURA = (
     'marcas/ (M1.png, M2.png…): olhe a imagem para ver as fórmulas como estão no PDF, porque o texto extraído '
     'costuma embaralhar fórmulas. Escreva as fórmulas em LaTeX, entre $…$ (ou $$…$$ para destacar).'
 )
+
+
+# as regras que a pessoa escreveu em Configurações → Agentes; vão em todo pedido do modo projeto (nunca na leitura)
+CABECALHO_DIRETRIZES = '[Diretrizes fixas do usuário ao editar arquivos .tex — siga rigorosamente]'
+
+
+def _instrucoes_projeto(diretrizes=''):
+    d = str(diretrizes or '').strip()
+    return '%s\n\n%s\n%s' % (INSTRUCOES, CABECALHO_DIRETRIZES, d) if d else INSTRUCOES
 
 
 def _procurar(nome, extras=()):
@@ -207,7 +220,7 @@ class Agente:
             return "& '%s'" % exe.replace("'", "''")
         return shlex.quote(exe)
 
-    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco=''):
+    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco='', diretrizes=''):
         raise NotImplementedError
 
     def sessao_perdida(self, stderr):
@@ -217,11 +230,13 @@ class Agente:
         return []
 
     @staticmethod
-    def com_instrucoes(texto, sessao, extra='', modo='projeto'):
+    def com_instrucoes(texto, sessao, extra='', modo='projeto', diretrizes=''):
         """Agentes sem "system prompt" pela linha de comando: as instruções vão no começo da primeira mensagem."""
+        d = str(diretrizes or '').strip() if modo == 'projeto' else ''
         if sessao:
-            return texto
-        base = INSTRUCOES_LEITURA if modo == 'leitura' else INSTRUCOES
+            # na conversa retomada as instruções já foram, mas as diretrizes vão de novo (podem ter mudado)
+            return '%s\n%s\n\n[Pedido]\n%s' % (CABECALHO_DIRETRIZES, d, texto) if d else texto
+        base = INSTRUCOES_LEITURA if modo == 'leitura' else _instrucoes_projeto(d)
         return '[Instruções do PhysicsTEX]\n%s%s\n\n[Pedido]\n%s' % (base, (' ' + extra) if extra else '', texto)
 
 
@@ -257,12 +272,12 @@ class Claude(Agente):
             return "& '%s' auth login" % exe.replace("'", "''")
         return shlex.quote(exe) + ' auth login'
 
-    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco=''):
+    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco='', diretrizes=''):
         leitura = modo == 'leitura'
         ferramentas = (self.LEITURA if leitura else self.FERRAMENTAS) + (self.INTERNET if internet else [])
         args = [exe, '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
                 '--permission-mode', 'acceptEdits', '--permission-prompts', 'none', '--strict-mcp-config',
-                '--tools', ','.join(ferramentas), '--append-system-prompt', INSTRUCOES_LEITURA if leitura else INSTRUCOES]
+                '--tools', ','.join(ferramentas), '--append-system-prompt', INSTRUCOES_LEITURA if leitura else _instrucoes_projeto(diretrizes)]
         if internet:
             args += ['--allowedTools', ','.join(self.INTERNET)]
         if modelo and modelo in dict(self.modelos()):
@@ -371,7 +386,7 @@ class Antigravity(Agente):
                 Antigravity._cache_modelos = (time.time(), lista)
         return lista
 
-    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco=''):
+    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco='', diretrizes=''):
         negar = ['command(*)', 'unsandboxed(*)', 'mcp(*)'] + (['write_file(*)'] if modo == 'leitura' else [])
         if not internet:
             negar += ['read_url(*)', 'execute_url(*)', 'download_url(*)']
@@ -389,7 +404,7 @@ class Antigravity(Agente):
         else:
             extra = 'Os comandos de terminal estão bloqueados aqui: leia, procure e edite com as ferramentas de arquivo.'
         extra += '' if internet else ' Não pesquise na internet.'
-        args.append('--print=' + self.com_instrucoes(texto, sessao, extra, modo))
+        args.append('--print=' + self.com_instrucoes(texto, sessao, extra, modo, diretrizes))
         return args, None
 
     FERR = {
@@ -485,7 +500,7 @@ class Codex(Agente):
             return "& '%s' login" % exe.replace("'", "''")
         return shlex.quote(exe) + ' login'
 
-    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco=''):
+    def argumentos(self, exe, texto, sessao, modelo, internet, modo='projeto', imagens=(), esforco='', diretrizes=''):
         leitura = modo == 'leitura'
         args = [exe, 'exec'] + (['resume'] if sessao else [])
         for img in imagens or ():
@@ -511,7 +526,7 @@ class Codex(Agente):
             extra = ('Para editar, prefira o apply_patch, com mudanças pequenas e precisas. Use comandos só para ler e '
                      'procurar (rg, sed -n, cat), nunca para compilar.')
         extra += '' if internet else ' Não use a internet.'
-        return args, self.com_instrucoes(texto, sessao, extra, modo)
+        return args, self.com_instrucoes(texto, sessao, extra, modo, diretrizes)
 
     def sessao_perdida(self, stderr):
         return bool(re.search(r'no rollout found|thread/resume failed|session not found', stderr, re.I))
@@ -749,7 +764,7 @@ class Assistente:
         return self.proc is not None and self.proc.poll() is None
 
     def enviar(self, projeto, pedido, sessao=None, modelo='', internet=False, ao_terminar=None, ident='claude',
-               modo='projeto', imagens=(), esforco='', ja_fallback=False, ao_fallback=None):
+               modo='projeto', imagens=(), esforco='', ja_fallback=False, ao_fallback=None, diretrizes=''):
         ag = agente(ident)
         if modelo and not modelo_compativel(ag.id, modelo) and not ja_fallback:
             if ao_fallback:
@@ -766,7 +781,7 @@ class Assistente:
             self.foto = fotografar(projeto)
             self._marcas, self._vistos = marcas(projeto), {}
             imagens = [i for i in imagens or () if (Path(projeto) / i).is_file()]
-            args, entrada = ag.argumentos(exe, pedido, sessao, modelo, internet, modo, imagens, esforco)
+            args, entrada = ag.argumentos(exe, pedido, sessao, modelo, internet, modo, imagens, esforco, diretrizes)
             self._parado = False
             self.agente_atual = ag.id
             self.proc = subprocess.Popen(args, cwd=str(projeto), stdin=subprocess.PIPE if entrada is not None else subprocess.DEVNULL,
@@ -779,7 +794,7 @@ class Assistente:
                 proc.stdin.close()
             except OSError:
                 pass
-        argumentos = (ag, proc, str(projeto), pedido, sessao, modelo, internet, ao_terminar, modo, imagens, esforco, ja_fallback, ao_fallback)
+        argumentos = (ag, proc, str(projeto), pedido, sessao, modelo, internet, ao_terminar, modo, imagens, esforco, ja_fallback, ao_fallback, diretrizes)
         threading.Thread(target=self._ler, args=argumentos, daemon=True, name='ptex-agente').start()
         return True
 
@@ -810,7 +825,7 @@ class Assistente:
             self._evento('editou', c=rel, linha=linha, novo=rel not in self.foto)
 
     def _ler(self, ag, proc, projeto, pedido, sessao, modelo, internet, ao_terminar, modo='projeto', imagens=(), esforco='',
-             ja_fallback=False, ao_fallback=None):
+             ja_fallback=False, ao_fallback=None, diretrizes=''):
         leitura = modo == 'leitura'          # só lê: nada de procurar arquivos mudados
         inicio = time.time()
         erros = []
@@ -853,7 +868,7 @@ class Assistente:
         if sessao and not resultado and not self._parado and ag.sessao_perdida(stderr):
             self.proc = None
             self._evento('aviso', texto='A conversa anterior não existe mais no %s; comecei uma nova.' % ag.nome)
-            self.enviar(projeto, pedido, None, modelo, internet, ao_terminar, ag.id, modo, imagens, esforco, ja_fallback, ao_fallback)
+            self.enviar(projeto, pedido, None, modelo, internet, ao_terminar, ag.id, modo, imagens, esforco, ja_fallback, ao_fallback, diretrizes)
             return
         if sessao and ag.id == 'agy' and re.search(r'conversation .* not found', stderr):
             self._evento('aviso', texto='A conversa anterior não existe mais no Antigravity; comecei uma nova.')
@@ -882,7 +897,7 @@ class Assistente:
                 except Exception:
                     pass
             self._evento('aviso', texto=f'Conflito com o modelo “{alvo}” no {ag.nome}: trocado automaticamente para o Padrão.')
-            self.enviar(projeto, pedido, sessao, '', internet, ao_terminar, ag.id, modo, imagens, '', True, ao_fallback)
+            self.enviar(projeto, pedido, sessao, '', internet, ao_terminar, ag.id, modo, imagens, '', True, ao_fallback, diretrizes)
             return
         if erro and not self._parado and re.search(r'usage limit|rate limit|quota|RESOURCE_EXHAUSTED|out of credits', erro, re.I):
             erro = 'Você chegou ao limite de uso do %s. (%s)' % (ag.nome, erro.strip()[:300])

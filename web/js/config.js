@@ -3,7 +3,7 @@ import { ORDEM, AGENTES } from './assistente.js';
 import { icone, LOGO } from './icones.js';
 import { $, $$, el, esc, modal, fimModal, avisar, confirmar, perguntar } from './ui.js';
 import { rpc, instalarPacotes } from './ponte.js';
-import { mostrar as mostrarAtalho, ATALHOS_PADRAO, DO_SISTEMA, EH_WIN, atalhoDe, temPersonalizacao, analisarConflito } from './atalhos.js';
+import { mostrar as mostrarAtalho, ATALHOS_PADRAO, DO_SISTEMA, EH_WIN, atalhoDe, analisarConflito } from './atalhos.js';
 import { editarTemaPersonalizado } from './cores.js';
 import { secaoConfig as secaoNuvem } from './nuvem.js';
 
@@ -118,6 +118,44 @@ function secaoAgentes(app, corpo, { h, p, chave, escolha, salvar }) {
   h('Para os três');
   corpo.append(chave('assistente_compilar', 'Compilar depois que o agente editar', 'Quando ele termina e mudou algum arquivo, o PDF é gerado de novo, como num Ctrl+S.'));
   corpo.append(chave('assistente_internet', 'Deixar o agente pesquisar na internet', 'Para pedidos como "ache a referência do artigo X e ponha no .bib". Desligado, ele só lê e edita os arquivos do projeto.'));
+  h('Diretrizes fixas ao editar .tex');
+  p('Regras permanentes enviadas automaticamente a <b>Claude, Antigravity e Codex</b> sempre que editarem um arquivo <code>.tex</code> em qualquer projeto (notação preferida, pacotes, estilo de equações, convenções de <code>\\label</code>, idioma…).');
+  const dirAtual = app.cfg.assistente_diretrizes || '';
+  const dirBox = el(`<div class="as-dir-box">
+    <textarea class="entrada as-dir-campo" rows="5" maxlength="6000" spellcheck="false" placeholder="Exemplos:&#10;- Use \\mathrm{d} para diferenciais e \\vec{} para vetores.&#10;- Prefira align em vez de eqnarray.&#10;- Não altere o preâmbulo sem pedir.&#10;- Mantenha rótulos no padrão eq:, fig:, sec:."></textarea>
+    <div class="as-dir-pe">
+      <span class="as-dir-cont">${dirAtual.length} / 6000</span>
+      <span class="esp"></span>
+      <button type="button" class="botao as-dir-limpar"${dirAtual ? '' : ' disabled'}>Limpar</button>
+      <button type="button" class="botao primario as-dir-salvar" disabled>Salvar diretrizes</button>
+    </div>
+  </div>`);
+  const dirCampo = $('.as-dir-campo', dirBox);
+  const dirCont = $('.as-dir-cont', dirBox);
+  const dirLimpar = $('.as-dir-limpar', dirBox);
+  const dirSalvar = $('.as-dir-salvar', dirBox);
+  dirCampo.value = dirAtual;
+  let salvoDir = dirAtual;
+  const atualizarBtsDir = () => {
+    const val = dirCampo.value.trim();
+    dirCont.textContent = `${dirCampo.value.length} / 6000`;
+    dirLimpar.disabled = !dirCampo.value.length && !salvoDir;
+    dirSalvar.disabled = val === salvoDir;
+  };
+  const gravarDir = async (silencioso = false) => {
+    const val = dirCampo.value.trim();
+    if (val === salvoDir) return;
+    await app.mudarConfig({ assistente_diretrizes: val });
+    salvoDir = val;
+    dirCampo.value = val;
+    atualizarBtsDir();
+    if (!silencioso) avisar(val ? 'Diretrizes fixas salvas para os três agentes.' : 'Diretrizes fixas removidas.', 'ok', { tempo: 3200 });
+  };
+  dirCampo.addEventListener('input', atualizarBtsDir);
+  dirCampo.addEventListener('blur', () => gravarDir(true));
+  dirSalvar.onclick = () => gravarDir(false);
+  dirLimpar.onclick = async () => { dirCampo.value = ''; await gravarDir(false); dirCampo.focus(); };
+  corpo.append(dirBox);
   h('Segurança e privacidade');
   p('Os agentes só leem e editam arquivos <b>dentro da pasta do projeto</b>, cada um com as travas do próprio programa: o <b>Claude</b> recebe só as ferramentas de arquivo (nada de terminal nem conectores); o <b>Antigravity</b> roda com o terminal, os conectores e as páginas da internet bloqueados, sem acesso fora da pasta; o <b>Codex</b> lê e edita por comandos, mas dentro do sandbox dele, que só deixa escrever na pasta do projeto e sem internet (plugins, apps e navegador desligados). Enquanto um agente trabalha, o editor fica só para leitura; o que ele muda fica em destaque, com Aceitar e Recusar.');
   p('O pedido, o trecho selecionado e os arquivos que o agente abrir vão para a empresa dele (Anthropic, Google ou OpenAI), como quando você o usa no terminal. Cada agente continua a própria conversa de um pedido para o outro; ao trocar de agente no meio, o novo recebe um resumo das últimas mensagens. "Nova conversa", no painel, começa do zero.');
@@ -606,29 +644,35 @@ const NOVIDADES_SERIE = {
   serie: '5',
   principais: [
     ['cartaoRevisao', 'Cartões de revisão direto do código LaTeX',
-      'Na revisão de projetos, use a ferramenta <b>Cartão</b> para recortar qualquer área do PDF: o app extrai o código LaTeX real da fonte via SyncTeX, gera a frase de capa com IA em segundo plano (ou manualmente) e organiza tudo na aba <b>Cartões de revisão</b> da tela inicial em maços de fichas por projeto (<i>“Cartões de revisão - Nome do projeto”</i>), com estudo em virada 3D e fórmulas em KaTeX integrados ao seu tema visual.'],
+      'Na revisão de projetos, a ferramenta <b>Cartão</b> recorta uma área do PDF e traz o LaTeX de verdade do <code>.tex</code> (pelo SyncTeX). A capa você escreve ou a IA escreve em segundo plano. Os cartões ficam na aba <b>Cartões de revisão</b> da tela inicial, uma pasta por projeto, com as fórmulas desenhadas no verso.'],
     ['interrogacao', 'Ferramenta ? (pergunta rápida em post-it)',
-      'Na revisão de projetos e na leitura de PDF, selecione um trecho, escolha o agente e o modelo/esforço e faça uma pergunta simples para receber a resposta direta colada em um post-it.'],
+      'Na revisão de projetos e na leitura de PDF, selecione um trecho, escolha o agente e o modelo e faça uma pergunta: a resposta curta fica num post-it azul.'],
     ['traducao', 'Traduzir na leitura + Dicionário Pessoal em PDF',
-      'No modo de leitura de PDF, passe sobre trechos em inglês e clique em OK para ver a tradução logo abaixo — e monte automaticamente seu <b>Dicionário Pessoal em PDF</b> na tela inicial com explicação de vocabulário, gramática e dicas de leitura.'],
-    ['teclado', 'Atalhos padrão personalizáveis com resolução de conflitos',
-      'Em <b>Configurações → Atalhos</b>, altere qualquer atalho padrão do PhysicsTEX ou restaure os padrões com um clique. Conflitos entre comandos são bloqueados com botões para alterar o outro atalho, trocar ou substituir na hora, e o app reconhece e protege os atalhos do sistema operacional.'],
-    ['busca', 'Busca no projeto no padrão Code OSS',
-      '<b>Ctrl+Shift+F</b> já preenche a palavra sob o cursor, encontra todas as ocorrências na mesma linha, oferece filtro de <b>palavra inteira (Alt+W)</b>, <b>maiúsculas (Alt+C)</b> e <b>regex (Alt+R)</b>, navega com <b>F4 / Shift+F4</b> e permite selecionar todas as ocorrências no arquivo com <b>Ctrl+Shift+L</b>.'],
+      'No modo leitura, passe a ferramenta sobre um trecho em inglês e confirme: a tradução aparece logo abaixo. O trecho vai para o seu <b>Dicionário Pessoal</b> (um PDF com vocabulário, gramática e dicas), que abre pela tela inicial.'],
+    ['assistente', 'Diretrizes fixas para os agentes',
+      'Em <b>Configurações → Agentes</b>, escreva as regras que você sempre repete (notação, pacotes, estilo das equações). Elas vão para o Claude, o Antigravity e o Codex em todo pedido de edição.'],
+    ['teclado', 'Atalhos do app personalizáveis',
+      'Em <b>Configurações → Atalhos</b>, troque qualquer atalho do PhysicsTEX ou volte ao padrão. Se a tecla já tiver dono, dá para mudar o outro, trocar os dois ou tirar do outro na hora; os atalhos do sistema ficam protegidos.'],
+    ['busca', 'Busca no projeto mais completa',
+      '<b>Ctrl+Shift+F</b> já começa com a palavra sob o cursor, acha todas as ocorrências de cada linha e tem filtros de <b>palavra inteira (Alt+W)</b>, <b>maiúsculas (Alt+C)</b> e <b>regex (Alt+R)</b>. <b>F4 / Shift+F4</b> andam pelos resultados e <b>Ctrl+Shift+L</b> seleciona todas as ocorrências no arquivo.'],
   ],
   correcoes: [
-    'Corrigido o bug de compilação infinita quando uma nova compilação era disparada antes de a anterior terminar (compilações agora são serializadas por geração e eventos atrasados são ignorados).',
-    'Painel do agente de IA agora tem divisor horizontal ajustável no topo para aumentar ou diminuir a altura arrastando (duplo clique restaura).',
-    'Caixa de criação de Cartão de revisão agora pode ser arrastada clicando em qualquer área livre (sem botões ou campos), com cursor de arrastar.',
-    'Barra de Buscar e Substituir redesenhada, mais limpa e compacta, com botões de seta (↑ / ↓) para anterior e próximo.',
-    'Trocar de aba não perde mais o lugar da leitura: o PDF e o .tex não voltam ao topo ao ir de um para o outro (nem depois de salvar e compilar), o código não sobe algumas linhas a cada troca entre arquivos e trocar de aba não recarrega mais o PDF inteiro.',
-    'Caixas abertas pelas ferramentas do modo revisão (notas, ?, tradução, cartão, comentários e respostas) agora podem ser arrastadas e redimensionadas livremente.',
-    'O PhysicsTEX agora abre na tela inicial (Home) por padrão (configurável em Configurações → Geral).',
-    'Visual limpo e virada 3D sem sobreposição nos Cartões de revisão, com botão de fechar (×) e integração total ao tema.',
-    'Seletor de modelos de IA menos ambíguo (indica o agente dono do modelo) com troca automática para o Padrão e aviso em caso de conflito.',
-    'Marca-texto e texto clicáveis (8 cores, comentários e cor original preservada ao enviar à IA).',
-    'Diff palavra por palavra nas mudanças do agente, encerramento automático da revisão após aceitar/fechar e abertura na mesma página do PDF principal.',
-    'Rolagem do PDF pelas setas sem travar, setas de rolagem na barra de abas e saída das sugestões do editor com duplo toque nas setas.',
+    'Limpar chat: novo botão no painel do agente que apaga as mensagens da tela sem o agente esquecer a conversa.',
+    'Sem nada selecionado, o pedido ao agente leva as linhas em volta do cursor (ele lê menos arquivo); conversas longas mostram um aviso para começar uma nova.',
+    'As respostas dos agentes e os cartões de revisão desenham os comandos do pacote physics como a prévia do editor.',
+    'Avisos de erro que sumiam rápido demais agora ficam o tempo certo.',
+    'Os cartões de estudo do modo leitura usam a mesma tela dos cartões de revisão (virada 3D, ← →, embaralhar, Ver no PDF).',
+    'A compilação não fica mais travada em "compilando" quando você salva de novo antes de a anterior terminar.',
+    'Painel do agente com altura ajustável: arraste a borda de cima (duplo clique volta ao automático).',
+    'As caixas da revisão (nota, ?, tradução, cartão e respostas) podem ser arrastadas e redimensionadas.',
+    'Buscar e substituir redesenhado, mais compacto, com setas ↑ / ↓.',
+    'Trocar de aba não perde mais o lugar: o PDF e o .tex não voltam ao topo, o código não sobe algumas linhas a cada troca e o PDF não é recarregado à toa.',
+    'O PhysicsTEX abre na tela inicial (dá para mudar em Configurações → Geral).',
+    'Cartões de revisão com visual limpo, virada 3D e botão de fechar, nas cores do tema.',
+    'O botão de modelo diz de qual agente ele é; se o modelo não servir, o app volta ao Padrão e avisa.',
+    'Marca-texto e texto clicáveis: 8 cores, comentário no marca-texto e a cor original na janela do agente.',
+    'Mudanças do agente marcadas palavra por palavra; a revisão fecha sozinha depois de aceitar e fechar o agente; revisão nova abre na mesma página.',
+    'Setas rolam o PDF sem travar, setas na barra de abas quando não cabe tudo e duplo toque numa seta fecha as sugestões do editor.',
   ],
 };
 

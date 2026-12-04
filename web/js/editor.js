@@ -554,13 +554,6 @@ export class Editor {
     if (sujo !== d.sujo) { d.sujo = sujo; this.app.aoMudarSujo(c, sujo); }
   }
 
-  // quantos trechos do Claude ainda esperam "Aceitar" ou "Recusar" neste arquivo
-  pendentesClaude(c) {
-    const d = this.docs.get(c);
-    const est = c === this.atual ? this.view.state : d?.estado;
-    return est?.field(campoClaude, false)?.trechos.length || 0;
-  }
-
   // Aceitar: o trecho fica como está e sai do diff (entra na base). Recusar: volta ao texto antigo e o arquivo é
   // salvo (no disco estava a versão do Claude).
   decidirClaude(id, aceitar, c = this.atual) {

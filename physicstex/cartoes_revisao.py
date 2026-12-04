@@ -328,24 +328,33 @@ def extrair_latex(projeto, raiz, pontos, texto_pdf=''):
     }
 
 
+def _agenda(c):
+    return {'intervalo': c.get('intervalo', 0), 'facilidade': c.get('facilidade', 2.5), 'vezes': c.get('vezes', 0)}
+
+
 def _com_previsoes(c):
-    ag = {'intervalo': c.get('intervalo', 0), 'facilidade': c.get('facilidade', 2.5), 'vezes': c.get('vezes', 0)}
-    saida = dict(c)
-    saida['pasta_nome'] = nome_pasta(c.get('projeto_nome'))
-    saida['previsoes'] = [estudo.previsao(ag, n)[0] for n in (0, 1, 2)]
-    return saida
+    """O cartão como a página recebe: com o nome da pasta e o próximo intervalo de cada nota (0, 1, 2)."""
+    ag = _agenda(c)
+    return dict(c, pasta_nome=nome_pasta(c.get('projeto_nome')), previsoes=[estudo.previsao(ag, n)[0] for n in (0, 1, 2)])
+
+
+def _achar(itens, cid):
+    return next((it for it in itens if it.get('id') == cid), None)
+
+
+def _chave_projeto(projeto):
+    return str(Path(projeto).resolve()) if projeto else ''
 
 
 def criar(projeto, projeto_nome, titulo, latex, *, texto_pdf='', macros=None, arquivo='',
           linha_de=0, linha_ate=0, pagina=0, titulo_estado='pronto', titulo_origem='manual', agente=''):
     agora = time.time()
-    proj_str = str(Path(projeto).resolve()) if projeto else ''
-    proj_nome = str(projeto_nome or (Path(proj_str).name if proj_str else 'Projeto')).strip() or 'Projeto'
+    proj_str = _chave_projeto(projeto)
+    proj_nome = str(projeto_nome or (Path(proj_str).name if proj_str else '')).strip() or 'Projeto'
     item = {
         'id': 'cr_' + uuid.uuid4().hex[:12],
         'projeto': proj_str,
         'projeto_nome': proj_nome,
-        'pasta_nome': nome_pasta(proj_nome),
         'titulo': str(titulo or '').strip()[:300],
         'titulo_estado': titulo_estado if titulo_estado in ('pronto', 'gerando', 'erro') else 'pronto',
         'titulo_origem': titulo_origem if titulo_origem in ('manual', 'ia') else 'manual',
@@ -359,12 +368,7 @@ def criar(projeto, projeto_nome, titulo, latex, *, texto_pdf='', macros=None, ar
         'agente': agente if agente in ('claude', 'agy', 'codex') else '',
         'criado_em': agora,
         'atualizado_em': agora,
-        'intervalo': 0,
-        'facilidade': 2.5,
-        'proxima': 0,
-        'vezes': 0,
-        'lapsos': 0,
-        'ultima': 0,
+        'intervalo': 0, 'facilidade': 2.5, 'proxima': 0, 'vezes': 0, 'lapsos': 0, 'ultima': 0,
     }
     with _TRAVA:
         itens = _ler()
@@ -376,15 +380,11 @@ def criar(projeto, projeto_nome, titulo, latex, *, texto_pdf='', macros=None, ar
 def atualizar(cid, **campos):
     with _TRAVA:
         itens = _ler()
-        alvo = None
-        for it in itens:
-            if it.get('id') == cid:
-                alvo = it
-                break
+        alvo = _achar(itens, cid)
         if not alvo:
             return None
         for k in ('titulo', 'titulo_estado', 'titulo_origem', 'latex', 'agente'):
-            if k in campos and campos[k] is not None:
+            if campos.get(k) is not None:
                 alvo[k] = str(campos[k]).strip()[:25000 if k == 'latex' else 300]
         alvo['atualizado_em'] = time.time()
         _gravar(itens)
@@ -393,10 +393,8 @@ def atualizar(cid, **campos):
 
 def obter(cid):
     with _TRAVA:
-        for it in _ler():
-            if it.get('id') == cid:
-                return _com_previsoes(it)
-    return None
+        alvo = _achar(_ler(), cid)
+    return _com_previsoes(alvo) if alvo else None
 
 
 def excluir(cid):
@@ -410,21 +408,20 @@ def excluir(cid):
 
 
 def excluir_pasta(projeto):
-    alvo = str(Path(projeto).resolve()) if projeto else ''
+    alvo = _chave_projeto(projeto)
     with _TRAVA:
         itens = _ler()
         novos = [it for it in itens if (it.get('projeto') or '') != alvo]
-        removidos = len(itens) - len(novos)
-        if removidos:
+        if len(novos) != len(itens):
             _gravar(novos)
-    return removidos
+    return len(itens) - len(novos)
 
 
 def listar(projeto=None):
-    alvo = str(Path(projeto).resolve()) if projeto else None
     with _TRAVA:
         itens = _ler()
-    if alvo is not None:
+    if projeto is not None:
+        alvo = _chave_projeto(projeto)
         itens = [it for it in itens if (it.get('projeto') or '') == alvo]
     return [_com_previsoes(it) for it in itens]
 
@@ -434,66 +431,39 @@ def responder(cid, nota, agora=None):
     nota = max(0, min(2, int(nota)))
     with _TRAVA:
         itens = _ler()
-        alvo = None
-        for it in itens:
-            if it.get('id') == cid:
-                alvo = it
-                break
+        alvo = _achar(itens, cid)
         if not alvo:
             return None
-        ag = {'intervalo': alvo.get('intervalo', 0), 'facilidade': alvo.get('facilidade', 2.5), 'vezes': alvo.get('vezes', 0)}
+        ag = _agenda(alvo)
         intervalo, fac = estudo.previsao(ag, nota)
-        alvo['intervalo'] = intervalo
-        alvo['facilidade'] = round(fac, 3)
-        alvo['proxima'] = agora + intervalo
-        alvo['vezes'] = ag['vezes'] + 1
-        alvo['lapsos'] = alvo.get('lapsos', 0) + (1 if nota == 0 else 0)
-        alvo['ultima'] = agora
-        alvo['atualizado_em'] = agora
+        alvo.update(intervalo=intervalo, facilidade=round(fac, 3), proxima=agora + intervalo, vezes=ag['vezes'] + 1,
+                    lapsos=alvo.get('lapsos', 0) + (nota == 0), ultima=agora, atualizado_em=agora)
         _gravar(itens)
         return _com_previsoes(alvo)
 
 
 def resumo(agora=None):
+    """As pastas (uma por projeto) para a tela inicial: total, quantos revisar hoje e quantos títulos a IA ainda gera."""
     agora = agora or time.time()
     with _TRAVA:
         itens = _ler()
     por_proj = {}
-    hoje_total = 0
-    gerando_total = 0
     for it in itens:
         proj = it.get('projeto') or ''
         pnome = it.get('projeto_nome') or (Path(proj).name if proj else 'Projeto')
-        p = por_proj.setdefault(proj, {
-            'projeto': proj,
-            'projeto_nome': pnome,
-            'nome': nome_pasta(pnome),
-            'total': 0,
-            'hoje': 0,
-            'gerando': 0,
-            'atualizado_em': 0,
-            'previa': '',
-            'previas': [],
-        })
+        p = por_proj.setdefault(proj, {'projeto': proj, 'projeto_nome': pnome, 'nome': nome_pasta(pnome),
+                                       'total': 0, 'hoje': 0, 'gerando': 0, 'atualizado_em': 0, 'previa': ''})
         p['total'] += 1
-        tit = str(it.get('titulo') or '').strip()
-        if tit and it.get('titulo_estado') != 'gerando':
-            if not p['previa']:
-                p['previa'] = tit
-            if len(p['previas']) < 3:
-                p['previas'].append(tit)
-        eh_hoje = (it.get('vezes', 0) == 0) or (it.get('proxima', 0) <= agora + 3600)
-        if eh_hoje:
-            p['hoje'] += 1
-            hoje_total += 1
-        if it.get('titulo_estado') == 'gerando':
-            p['gerando'] += 1
-            gerando_total += 1
+        gerando = it.get('titulo_estado') == 'gerando'
+        if not p['previa'] and not gerando:
+            p['previa'] = str(it.get('titulo') or '').strip()
+        p['hoje'] += it.get('vezes', 0) == 0 or it.get('proxima', 0) <= agora + 3600
+        p['gerando'] += gerando
         p['atualizado_em'] = max(p['atualizado_em'], float(it.get('atualizado_em') or it.get('criado_em') or 0))
     pastas = sorted(por_proj.values(), key=lambda x: (-x['atualizado_em'], x['projeto_nome'].lower()))
     return {
         'total': len(itens),
-        'hoje': hoje_total,
-        'gerando': gerando_total,
+        'hoje': sum(p['hoje'] for p in pastas),
+        'gerando': sum(p['gerando'] for p in pastas),
         'pastas': pastas,
     }

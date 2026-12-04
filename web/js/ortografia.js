@@ -51,7 +51,6 @@ const ehLetra = (c) => {
   if (k < 128) return (k >= 65 && k <= 90) || (k >= 97 && k <= 122);
   return RX_LETRA.test(c);
 };
-const ehDigito = (c) => c >= '0' && c <= '9';
 const ehAsciiLetra = (c) => /[A-Za-z@]/.test(c || '');
 
 // fim de um grupo que começa em t[i] ('{', '[' ou '<'), respeitando aninhamento, \{ \} e comentários

@@ -168,6 +168,10 @@ Em editores comuns, você lê o PDF, acha um erro, para a leitura, vai no `.tex`
      - Quando o agente termina, a revisão fecha sozinha e o PDF volta compilado já com as correções.
    - **Salvar PDF:** exporta `<documento> - revisão.pdf` com anotações reais de PDF e uma página final consolidando todas as notas.
 
+**Duas ferramentas a mais na revisão:**
+- **`?` (pergunta rápida):** selecione um trecho, escreva a dúvida e escolha o agente; a resposta curta fica num post-it azul ao lado.
+- **Cartão:** arraste um retângulo sobre uma fórmula, teorema ou demonstração. O app acha o trecho no `.tex` pelo SyncTeX, completa o ambiente inteiro e cria um **cartão de revisão** (a capa você escreve ou a IA escreve). Os cartões ficam na aba **Cartões de revisão** da tela inicial, uma pasta por projeto.
+
 ---
 
 ### 2. Modo Leitura + Cartões de Estudo (um professor particular para seus PDFs)
@@ -188,7 +192,9 @@ O PhysicsTEX também é um leitor de estudos para qualquer livro ou artigo em PD
 **Cartões de estudo (repetição espaçada):**
 - Cada dúvida respondida no Modo Leitura vira automaticamente um **cartão de revisão**: na frente, o trecho marcado (com o recorte do PDF) ou a sua pergunta; no verso, a resposta do agente com as fórmulas.
 - Na tela inicial, clique em **Revisar cartões** (ou botão direito em um livro na aba *Leituras* para revisar só os cartões daquele livro).
-- Tente lembrar, aperte **`Espaço`** para ver a resposta e avalie com **`1` (Não lembrei)**, **`2` (Difícil)** ou **`3` (Lembrei)**. O app agenda quando cada cartão volta para fixar o conteúdo na memória.
+- Tente lembrar, aperte **`Espaço`** para virar o cartão e avalie com **`1` (Não lembrei)**, **`2` (Difícil)** ou **`3` (Lembrei)**. O app agenda quando cada cartão volta para fixar o conteúdo na memória; o que você não lembrou volta no fim da sessão. **`←` `→`** passam de cartão, e os botões do topo embaralham, abrem a página no PDF ou tiram o cartão da revisão. É a mesma tela dos cartões de revisão de projetos.
+
+**Traduzir + Dicionário Pessoal:** no modo leitura, a ferramenta **Traduzir** mostra a tradução de um trecho em inglês logo abaixo dele e guarda o trecho no seu **Dicionário Pessoal**, um PDF com vocabulário, gramática e dicas de leitura que abre pela tela inicial.
 
 ---
 
@@ -201,6 +207,8 @@ Use **Claude Code**, **Antigravity (Google)** e **Codex (OpenAI)** com suas pró
 - **Controle total sobre as edições:** toda mudança aparece destacada no editor em **vermelho (antes) e verde (depois)** com botões **Aceitar** e **Recusar** por trecho (ou *Aceitar tudo* / *Recusar tudo*).
 - **Resolver erros de compilação em 1 clique:** deu erro (ou aviso) ao compilar? Abra o painel **Problemas** (`Ctrl+Shift+M`) e clique em **Resolver com…**. O agente recebe o erro, a linha e o contexto, corrige o necessário e explica em português.
 - **Sem complicação para instalar:** se o agente escolhido ainda não estiver instalado ou conectado, o app abre o terminal com o instalador oficial e o login — e, se você estava no meio de um pedido, ele envia sozinho assim que o login termina.
+- **Diretrizes fixas:** em **Configurações → Agentes**, escreva as regras que você sempre repete (notação, pacotes, estilo das equações). Elas vão junto em todo pedido de edição, para os três agentes.
+- **Limpar chat** apaga as mensagens da tela sem o agente esquecer a conversa; **Nova conversa** começa do zero.
 - **Trocar modelo e acompanhar uso:** direto no topo do painel do agente, você alterna entre Claude, Antigravity e Codex, troca o modelo (ex.: Haiku, Sonnet, Opus, Gemini…) e clica no reloginho para ver seu uso/limite atual.
 
 ---
@@ -311,6 +319,8 @@ Para quem escreve fórmulas todo dia, digitar as mesmas expressões ou comandos 
 | Ir para página do PDF · Voltar de um link no PDF | `Ctrl+G` · `Alt+←` |
 | Salvar em Minhas equações · Colar como tabela · Histórico do arquivo | Botão direito no código |
 | Barra lateral · Painel Problemas · Tela inicial · Configurações | `Ctrl+B` · `Ctrl+Shift+M` · `Ctrl+Shift+H` · `Ctrl+,` |
+
+Os atalhos de teclado do app podem ser trocados em **Configurações → Atalhos** (com aviso quando a tecla já é de outro atalho).
 
 ---
 

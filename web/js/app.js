@@ -1,11 +1,11 @@
 // PhysicsTEX — orquestra a interface: projeto, abas, editor, PDF, compilação e painéis.
 import { rpc, ouvir, escutar } from './ponte.js';
 import { icone, LOGO } from './icones.js';
-import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, menuDe, fecharMenu, nomeDe, modalAberto, fecharModal, cancelarModal, perguntar, cliqueSemArrasto } from './ui.js';
+import { $, $$, el, esc, debounce, avisar, modal, confirmar, menu, menuDe, fecharMenu, nomeDe, modalAberto, cancelarModal, perguntar, cliqueSemArrasto } from './ui.js';
 import { Editor } from './editor.js';
 import { Arvore } from './arvore.js';
 import { Visor } from './visor.js';
-import { Abas, ROTULOS_ESPECIAIS } from './abas.js';
+import { Abas } from './abas.js';
 import { definirDados, definirPacotes } from './latex.js';
 import * as paineis from './paineis.js';
 import * as config from './config.js';
@@ -566,14 +566,7 @@ class App {
     this.dicionario = r;
     if (mudou && this.inicioVisivel) paineis.desenharInicio(this);
   }
-  async abrirDicionarioPdf() {
-    try {
-      await rpc('dicionario_abrir_pdf');
-      this.atualizarDicionario();
-    } catch (e) { avisar('Não consegui abrir o PDF do dicionário: ' + e.message, 'erro'); }
-  }
   abrirDicionarioLeitura() { return leitura.abrir(this, { dicionario: true }); }
-  abrirDicionario() { return paineis.abrirDicionario(this); }
 
   // cartões de revisão LaTeX (5.0): trechos selecionados na revisão de projetos, agrupados em pastas por projeto
   async atualizarCartoesRevisao() {
@@ -582,8 +575,6 @@ class App {
     this.cartoesRevisao = r;
     if (mudou && this.inicioVisivel) paineis.desenharInicio(this);
   }
-  abrirPastaCartoesRevisao(pasta) { return cartoesRevisao.abrirPasta(this, pasta); }
-  estudarCartoesRevisao(opts) { return cartoesRevisao.estudarPasta(this, opts); }
 
   abrirFormulario() { return formulario.abrir(this); }
   abrirHistorico(c = null) { return historico.abrir(this, c); }
@@ -1222,12 +1213,18 @@ class App {
     await this.mudarConfig({ atalhos_app: mapa });
   }
 
+  // abre a captura do atalho do outro lado de um conflito (uma ação do app ou um comando LaTeX)
+  _editarConflito(conf) {
+    if (conf.tipo === 'app') return this.definirAtalhoApp(conf.acao.id, false);
+    if (conf.tipo === 'comando') return this.definirAtalho(conf.comando, this._grupoDeComando(conf.comando.id), false);
+    return false;
+  }
+
   async _resolverConflito(alvo, r) {
     const conf = r.conflito;
     if (r.acao === 'editar_outro') {
-      if (conf.tipo === 'app') await this.definirAtalhoApp(conf.acao.id, false);
-      else if (conf.tipo === 'comando') await this.definirAtalho(conf.comando, this._grupoDeComando(conf.comando.id), false);
-      // Volta automaticamente para o atalho original para concluir a edição
+      await this._editarConflito(conf);
+      // depois volta para o atalho que a pessoa estava mudando
       if (alvo.tipo === 'app') return this.definirAtalhoApp(alvo.id, false);
       return this.definirAtalho(alvo.cmd, alvo.gid, false);
     }
@@ -1273,12 +1270,7 @@ class App {
       avisar(r.valor ? `${atalhos.mostrar(r.valor)} definido para "${def.nome}".` : `Atalho de "${def.nome}" removido.`, 'ok', { tempo: 3500 });
       return true;
     }
-    if (r.acao === 'editar_outro' && !permitirRetorno) {
-      const conf = r.conflito;
-      if (conf.tipo === 'app') return this.definirAtalhoApp(conf.acao.id, false);
-      if (conf.tipo === 'comando') return this.definirAtalho(conf.comando, this._grupoDeComando(conf.comando.id), false);
-      return false;
-    }
+    if (r.acao === 'editar_outro' && !permitirRetorno) return this._editarConflito(r.conflito);
     return this._resolverConflito({ tipo: 'app', id: def.id, nome: def.nome, atalho: atalhoAtual }, r);
   }
 
@@ -1303,16 +1295,9 @@ class App {
       avisar(r.valor ? `${atalhos.mostrar(r.valor)} insere "${c.rotulo}" (com o cursor num arquivo .tex).` : `Atalho de "${c.rotulo}" tirado.`, 'ok', { tempo: 4000 });
       return true;
     }
-    if (r.acao === 'editar_outro' && !permitirRetorno) {
-      const conf = r.conflito;
-      if (conf.tipo === 'app') return this.definirAtalhoApp(conf.acao.id, false);
-      if (conf.tipo === 'comando') return this.definirAtalho(conf.comando, this._grupoDeComando(conf.comando.id), false);
-      return false;
-    }
+    if (r.acao === 'editar_outro' && !permitirRetorno) return this._editarConflito(r.conflito);
     return this._resolverConflito({ tipo: 'comando', cmd: c, gid, atalho: c.atalho || '' }, r);
   }
-
-  _comandoDoAtalho(cb) { return cb ? this._todosComandos().find((c) => c.atalho === cb) : null; }
 
   usarComando(c) {
     if (!this.projeto) { avisar('Abra um projeto para inserir comandos.', 'aviso'); return; }
@@ -1775,12 +1760,6 @@ class App {
     if (acao === 'paleta') { pare(); busca.abrir(this); return; }
     if (this.leitura && !this.inicioVisivel && acao) {
       if (acao === 'salvar') { pare(); this.revisao.salvarPdf(); return; }
-      if (acao === 'assistente') {
-        pare();
-        if (this.assistente.visivel && document.activeElement !== $('#as-texto')) $('#as-texto').focus();
-        else this.assistente.alternar();
-        return;
-      }
       if (['abrir_arquivo', 'barra_lateral', 'fechar_aba', 'ver_codigo', 'ver_lado', 'ver_pdf', 'compilar',
         'buscar_projeto', 'painel_arquivos', 'painel_problemas', 'painel_projetos'].includes(acao)) { pare(); return; }
     }
@@ -1811,7 +1790,7 @@ class App {
       if (acao === 'fechar_app') { pare(); rpc('janela', { acao: 'fechar' }).catch(() => {}); return; }
       if (acao === 'inicio') { pare(); this.mostrarInicio(!this.inicioVisivel); return; }
       if (acao === 'ir_pdf') { pare(); this.sincronizarParaPdf(); return; }
-      if (acao === 'assistente' && this.projeto) {
+      if (acao === 'assistente' && (this.projeto || (this.leitura && !this.inicioVisivel))) {
         pare();
         if (this.assistente.visivel && document.activeElement !== $('#as-texto')) $('#as-texto').focus();
         else this.assistente.alternar();

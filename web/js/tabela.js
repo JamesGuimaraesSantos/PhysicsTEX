@@ -1,6 +1,6 @@
 // Colar planilha / CSV como tabela LaTeX (3.11): converte dados separados por Tab (Excel/Calc/Sheets),
 // vírgula ou ponto-e-vírgula em um ambiente table + tabular alinhado (com booktabs ou \hline).
-import { $, el, esc, modal, avisar } from './ui.js';
+import { $, el, modal, avisar } from './ui.js';
 
 function detectarSeparador(linhas) {
   const amostra = linhas.slice(0, 10);

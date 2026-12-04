@@ -5,6 +5,7 @@
 import { rpc, ouvir } from './ponte.js';
 import { $, el, esc, avisar, nomeDe, menu, menuDe, haQuanto } from './ui.js';
 import { icone } from './icones.js';
+import { katexHtml } from './previa.js';
 
 const EH_WIN = /Windows/i.test(navigator.userAgent);
 export const ORDEM = ['claude', 'agy', 'codex'];
@@ -45,16 +46,7 @@ function link(_, texto, alvo) {
 // Fórmulas ($…$, $$…$$, \(…\), \[…\]) desenhadas pelo KaTeX, no projeto e na leitura; o que está em bloco de código ou
 // entre crases (código para colar no .tex) fica como texto. Os comandos do pacote physics mais usados viram macros.
 const FORMULA = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$\w])\$(?![\s$])([^$\n]+?)(?<![\s\\])\$(?!\d)/g;
-const MACROS = {
-  '\\abs': '\\left\\lvert #1\\right\\rvert', '\\norm': '\\left\\lVert #1\\right\\rVert', '\\expval': '\\left\\langle #1\\right\\rangle',
-  '\\comm': '\\left[#1,#2\\right]', '\\acomm': '\\left\\{#1,#2\\right\\}', '\\dv': '\\frac{\\mathrm{d}#1}{\\mathrm{d}#2}',
-  '\\pdv': '\\frac{\\partial #1}{\\partial #2}', '\\dd': '\\mathrm{d}', '\\order': '\\mathcal{O}\\left(#1\\right)',
-  '\\tr': '\\operatorname{tr}', '\\Tr': '\\operatorname{Tr}', '\\vb': '\\mathbf{#1}', '\\grad': '\\nabla', '\\curl': '\\nabla\\times',
-};
-function formula(src, display) {
-  try { return window.katex.renderToString(src, { displayMode: display, throwOnError: false, output: 'html', strict: 'ignore', trust: false, macros: { ...MACROS } }); }
-  catch (e) { return `<code>${esc(src)}</code>`; }
-}
+const formula = (src, display) => katexHtml(src, { display });
 
 export function markdown(texto, { matematica = false } = {}) {
   const blocos = [], formulas = [];
@@ -151,12 +143,14 @@ export class Assistente {
     this.aoTrocar = new Set();    // quem mostra o nome do agente (botões de Problemas e Revisão)
     this.mexidos = new Map();     // arquivo -> quando o agente o editou (para o editor recarregar sem aviso)
     this.atual = null;            // a resposta que está chegando
+    $('#as-limpar')?.insertAdjacentHTML('afterbegin', icone('lixeira'));
     $('#as-nova').insertAdjacentHTML('afterbegin', icone('mais'));
     $('#as-enviar').innerHTML = icone('enviar');
     $('#as-agente').onclick = (e) => { e.stopPropagation(); if (!menuDe('agentes')) this.menu($('#as-agente'), { noPainel: true }); };
     $('#as-modelo').onclick = (e) => { e.stopPropagation(); if (!menuDe('modelos')) this.menuModelos(); };
     $('#as-uso').innerHTML = icone('relogio');
     $('#as-uso').onclick = (e) => { e.stopPropagation(); this.mostrarUso(); };
+    if ($('#as-limpar')) $('#as-limpar').onclick = () => this.limparChat();
     $('#as-nova').onclick = () => this.novaConversa();
     $('#as-fechar').innerHTML = icone('x');
     $('#as-fechar').onclick = () => this.alternar(false);
@@ -513,6 +507,13 @@ export class Assistente {
     } catch (e) { avisar(e.message, 'erro', { tempo: 8000 }); }
   }
 
+  async limparChat() {
+    if (this.rodando) return;
+    await rpc('assistente_limpar');
+    this.carregar();
+    this.entrada.focus();
+  }
+
   async novaConversa() {
     if (this.rodando) return;
     await rpc('assistente_nova');
@@ -535,6 +536,17 @@ export class Assistente {
         const l1 = st.doc.lineAt(sel.from).number, l2 = st.doc.lineAt(sel.to).number;
         partes.push(`Trecho selecionado no editor (${c}, linhas ${l1} a ${l2}):\n\`\`\`latex\n${st.sliceDoc(sel.from, sel.to).slice(0, 12000)}\n\`\`\``);
         chip.push(l1 === l2 ? 'trecho selecionado' : `${l2 - l1 + 1} linhas selecionadas`);
+      } else {
+        const totalLinhas = st.doc.lines;
+        const l1 = Math.max(1, cur.linha - 25);
+        const l2 = Math.min(totalLinhas, cur.linha + 25);
+        const linhas = [];
+        for (let n = l1; n <= l2; n++) linhas.push(`${n}: ${st.doc.line(n).text}`);
+        const trecho = linhas.join('\n').slice(0, 4500);
+        const rotulo = l1 === 1 && l2 === totalLinhas
+          ? `Conteúdo completo de ${c} (${totalLinhas} linhas)`
+          : `Trecho ao redor do cursor em ${c} (linhas ${l1} a ${l2} de ${totalLinhas})`;
+        partes.push(`${rotulo}:\n\`\`\`latex\n${trecho}\n\`\`\``);
       }
     }
     const pdf = this.app.visor.selecionado?.();
@@ -565,7 +577,15 @@ export class Assistente {
   atualizarContexto() {
     if (!this.visivel) return;
     const { chip } = this._contexto();
-    $('.as-contexto', this.raiz).textContent = chip ? 'Vai junto: ' + chip : '';
+    const box = $('.as-contexto', this.raiz);
+    const nMsgs = (this.estado?.mensagens || []).length;
+    box.innerHTML = '';
+    if (chip) box.append(el(`<span>Vai junto: ${esc(chip)}</span>`));
+    if (nMsgs >= 12) {
+      const dica = el(`<button type="button" class="as-dica-longa" title="Iniciar nova conversa zera o histórico e economiza tokens">Conversa longa (${nMsgs} mensagens) · Nova conversa economiza tokens</button>`);
+      dica.onclick = () => this.novaConversa();
+      box.append(dica);
+    }
   }
 
   // ------------------------------------------------------------ enviar e receber

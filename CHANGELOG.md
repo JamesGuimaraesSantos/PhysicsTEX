@@ -1,48 +1,56 @@
 # Mudanças
 
+## 5.3 — 2026-12-04
+
+Diretrizes fixas para os agentes, limpar o chat sem perder a conversa, uma tela só para estudar cartões e uma faxina no código.
+
+- **Diretrizes fixas para os agentes.** Em **Configurações → Agentes**, escreva regras que valem para todo pedido de edição em qualquer projeto (notação preferida, pacotes, estilo das equações, padrão dos `\label`…). Elas vão para o Claude, o Antigravity e o Codex a cada pedido no código; no modo leitura, não.
+- **Limpar chat.** Novo botão no topo do painel do agente: apaga as mensagens da tela, mas o agente continua lembrando da conversa. **Nova conversa** continua existindo para começar do zero.
+- **Menos leitura de arquivo pelo agente.** Sem nada selecionado, o pedido leva as linhas em volta do cursor, e o agente não precisa abrir o arquivo inteiro para um ajuste pequeno. Em conversas longas, um aviso sugere começar uma nova (gasta menos).
+- **Fórmulas iguais em todo lugar.** As respostas dos agentes e o verso dos cartões de revisão desenham os comandos do pacote `physics` como a prévia do editor já desenhava (`\dv{x}`, `\pdv[2]{f}{x}`, `\braket{a}{b}`…).
+- **Correções.** Alguns avisos de erro sumiam rápido demais (a duração pedida era ignorada). Faxina interna: saiu o código das telas que a 5.1 tirou do app (lista de entradas do dicionário e janela da pasta de cartões) e a compilação ficou mais simples, sem mudar o que ela faz.
+- **Uma tela só para estudar cartões.** Os cartões de estudo do modo leitura (as dúvidas respondidas) passam a usar a mesma tela dos cartões de revisão: carta que vira em 3D, ← → para passar, embaralhar, "Não lembrei" voltando no fim da sessão e os botões **Ver no PDF** e **Tirar dos cartões** no topo. A tela de fim dos cartões de revisão dizia "cartãoões"; corrigido. Apagar um cartão que você tinha errado também tira a volta dele no fim da sessão.
+- **Faxina por dentro.** O núcleo em Python e a revisão de PDF foram divididos em partes menores, e o CSS que redefinia o mesmo seletor em vários lugares foi juntado (o visual das telas foi conferido, tema por tema, e não mudou).
+
 ## 5.2 — 2026-12-03
 
-Atalhos padrão personalizáveis com resolução de conflitos, busca no projeto no padrão Code OSS, painel de IA ajustável, barra de substituir redesenhada e correção do bug de compilação infinita.
+Atalhos personalizáveis, busca no projeto mais completa, painel do agente com altura ajustável e o fim da compilação que não terminava.
 
-- **Atalhos padrão personalizáveis + botão Restaurar padrões + resolução de conflitos.** Em **Configurações → Atalhos**, todos os atalhos padrão do PhysicsTEX podem ser alterados ou restaurados (individualmente ou todos de uma vez). Conflitos entre atalhos do app e comandos LaTeX são bloqueados com opções diretas para **alterar o outro atalho em conflito**, **trocar os dois** ou **usar aqui e limpar o outro**. O app reconhece e protege os atalhos do sistema operacional (Linux/GNOME e Windows) e exibe a lista de referência.
-- **Busca no projeto no padrão Code OSS.** `Ctrl+Shift+F` agora captura automaticamente a palavra sob o cursor quando não há seleção; o buscador encontra todas as ocorrências na mesma linha (sem parar na primeira), ganhou opção de **Palavra inteira (`Alt+W`)** além de **Maiúsculas (`Alt+C`)** e **Regex (`Alt+R`)**, navegação por `F4` / `Shift+F4` e setas/`Enter`, e seleção de todas as ocorrências no arquivo com `Ctrl+Shift+L`.
-- **Painel de prompt de IA redimensionável.** Nova alça horizontal na borda superior do painel do agente de IA (`#as-divisor`) para aumentar ou diminuir a altura arrastando (duplo clique volta à altura automática).
-- **Caixa de Cartão de revisão arrastável em toda área livre.** Clicar em qualquer parte sem botões, menus ou campos da caixinha do cartão de revisão muda o cursor para arrastar (`grab`/`grabbing`) e move a caixa livremente.
-- **Barra de Buscar e Substituir redesenhada.** Visual mais limpo e compacto no tema do app, com botões de seta (`↑` / `↓`) para anterior e próximo e filtros em pílula.
-- **Correção do bug de compilação infinita.** Serialização do ciclo de compilação em `compilacao.py` (`_run_lock`), marcação de geração em todos os eventos e descarte de eventos de gerações antigas em `app.js`, impedindo que compilações interrompidas por uma nova edição deixem o indicador travado em "compilando".
+- **Todos os atalhos do app podem mudar.** Em **Configurações → Atalhos**, troque qualquer atalho do PhysicsTEX ou volte ao padrão (um por um ou todos de uma vez). Se a tecla já for de outro atalho, a janela oferece **mudar o outro**, **trocar os dois** ou **usar aqui e tirar do outro**. Os atalhos do sistema (GNOME e Windows) ficam protegidos.
+- **Busca no projeto mais completa.** `Ctrl+Shift+F` já começa com a palavra sob o cursor; a busca acha todas as ocorrências de cada linha; filtros de **palavra inteira** (`Alt+W`), **maiúsculas** (`Alt+C`) e **regex** (`Alt+R`); `F4` / `Shift+F4` andam pelos resultados; `Ctrl+Shift+L` seleciona todas as ocorrências no arquivo.
+- **Painel do agente com altura ajustável.** Arraste a borda de cima do painel; duplo clique volta à altura automática.
+- **Caixas da revisão arrastáveis.** A caixa do Cartão (e as de nota, `?`, tradução e respostas) se move clicando em qualquer parte livre e muda de tamanho pelo canto.
+- **Buscar e substituir redesenhado**, mais compacto, com setas ↑ ↓ para anterior e próximo.
+- **Compilação que ficava "compilando" para sempre.** Salvar de novo enquanto a anterior ainda rodava podia deixar o indicador travado; agora uma compilação espera a outra terminar e avisos atrasados são ignorados.
 
 ## 5.1 — 2026-12-02
 
-Visual de fichas físicas 3D integrado ao tema, fallback automático em conflitos de modelo de IA e painel de novidades organizado por série.
+Abre na tela inicial, dicionário dentro do app, cartões mais limpos e troca automática de modelo quando o escolhido não serve.
 
-- **Dicionário Pessoal abre direto para leitura dentro do app.** Removido o botão *Ver entradas* da tela inicial; clicar em **Abrir** no Dicionário Pessoal abre o PDF diretamente dentro do PhysicsTEX com todas as ferramentas de revisão (Caneta, Marca-texto, Texto, Nota, `?`, Apagar e Perguntar ao agente), ocultando a ferramenta **Traduzir**.
-- **Abertura na tela inicial (Home) por padrão.** Ao abrir o PhysicsTEX normalmente, ele agora começa pela tela inicial (com acesso direto a *Projetos*, *Leituras*, *Cartões de revisão* e *Dicionário Pessoal*); quem preferir abrir direto no último projeto pode mudar em Configurações → Geral.
-- **Upgrade visual dos Cartões de revisão + 100% integrado ao tema.** Na aba `Cartões de revisão` da tela inicial, cada pasta (`Cartões de revisão - <nome do projeto>`) aparece como um cartão limpo em pilha sutil (sem texto interno nem tela intermediária — basta clicar para abrir direto os cartões); ao estudar, a janela exibe cabeçalho único com botão de fechar (`×`) e virada 3D sem sobreposição no WebKitGTK entre a capa e o verso LaTeX em KaTeX, acompanhando automaticamente todas as cores do tema visual escolhido nas Configurações.
-- **Seletor de modelos de IA menos ambíguo + fallback automático para o Padrão.** O botão de modelo indica explicitamente a qual agente pertence (`Claude: …`, `Antigravity: …`, `Codex: …`) e o menu exibe o cabeçalho do agente ativo. Em caso de conflito ou incompatibilidade com o modelo/esforço selecionado (no painel, `?`, `Traduzir` ou `Cartões de revisão`), o app troca automaticamente para o **Padrão** do agente, grava a correção e exibe um aviso.
-- **Janela de Novidades com resumo da série inteira e correções agrupadas.** O resumo da versão mantém os destaques principais da série `5.x` inteira e agrupa ajustes e correções em um bloco recolhível **Correções e ajustes**.
+- **Dicionário Pessoal dentro do app.** **Abrir**, no cartão do Dicionário na tela inicial, abre o PDF no próprio PhysicsTEX com as ferramentas da revisão (caneta, marca-texto, texto, nota, `?`, perguntar ao agente). Só a ferramenta Traduzir fica de fora ali.
+- **Começa pela tela inicial.** O app abre na tela inicial (Projetos, Leituras, Cartões de revisão e Dicionário). Para abrir direto no último projeto, mude em Configurações → Geral.
+- **Cartões de revisão mais limpos.** Cada pasta da aba *Cartões de revisão* é um maço simples: um clique e você já está estudando. A virada do cartão é em 3D, sem a frente aparecer por trás do verso, e tudo segue as cores do tema.
+- **Modelo sem ambiguidade.** O botão de modelo diz de qual agente ele é (`Claude: …`, `Antigravity: …`, `Codex: …`). Se o modelo ou o esforço escolhido não funcionar com aquele agente, o app volta para o **Padrão** sozinho e avisa.
+- **Novidades por série.** Esta janela resume as principais novidades da série 5 inteira; as correções ficam num bloco recolhido.
 
 ## 5.0 — 2026-12-02
 
-Cartões de revisão a partir do código LaTeX dos seus projetos.
+Cartões de revisão feitos do código LaTeX dos seus projetos.
 
-- **Ferramenta `Cartão` na revisão de projetos LaTeX (seleção retangular → código LaTeX da fonte).** Na tela de revisão de projetos, arraste um retângulo sobre qualquer fórmula, teorema, demonstração ou parágrafo do PDF (como um recorte de tela): o PhysicsTEX mapeia a região via SyncTeX, extrai o código LaTeX real da fonte `.tex` (expandindo automaticamente ambientes como `equation`, `align`, `theorem`, `proof`, `\[...\]` e trazendo as macros do preâmbulo) e abre a caixinha para definir a frase de capa (sem resposta).
-- **Capa manual ou gerada por IA em segundo plano (com escolha de agente e modelo).** Escreva a frase de capa manualmente ou clique em **Gerar título com IA** escolhendo Claude, Antigravity ou Codex (e modelo/esforço): o cartão some da tela na hora para você continuar selecionando vários trechos em sequência enquanto a IA gera a frase de resumo em segundo plano e salva automaticamente.
-- **Aba `Cartões de revisão` na página inicial agrupada em pastas por projeto.** Na tela inicial, ao lado de *Projetos* e *Leituras*, a nova aba agrupa os cartões em pastas nomeadas **`Cartões de revisão - <nome do projeto>`**, com acesso rápido para **Estudar** e **Abrir**.
+- **Ferramenta Cartão na revisão de projetos.** Arraste um retângulo sobre uma fórmula, teorema, demonstração ou parágrafo do PDF: o PhysicsTEX acha o trecho no `.tex` (pelo SyncTeX), completa o ambiente inteiro (`equation`, `align`, `theorem`, `proof`, `\[…\]`…) e traz junto as macros do preâmbulo.
+- **Capa à mão ou pela IA.** Escreva a frase da capa (a pergunta, sem a resposta) ou clique em **Gerar título com IA**: a caixinha fecha na hora e o agente escolhido escreve a capa enquanto você continua marcando outros trechos.
+- **Aba Cartões de revisão na tela inicial**, com uma pasta por projeto (*Cartões de revisão - Nome do projeto*). No estudo, o verso mostra o LaTeX desenhado (ou o código, se preferir) e as notas Não lembrei / Difícil / Lembrei agendam a volta de cada cartão.
 
 ## 4.1 — 2026-12-02
 
-Novas ferramentas de estudo/revisão e correções após a 4.0.
+Pergunta rápida, tradução no modo leitura com dicionário pessoal e várias correções depois da 4.0.
 
-- **Rolagem do PDF pelas setas (`↑`/`↓`) sem travar nem dar saltos.** Corrigido um conflito na sincronia de rolagem do visor (`visor.js`): os `requestAnimationFrame` pendentes de uma tecla anterior não eram cancelados e puxavam a tela de volta para a posição antiga durante a repetição rápida das setas. Agora a sincronia do WebKit é cancelável e só roda quando a rolagem sossega, e o alvo do teclado respeita os limites do documento e limpa ao usar a roda do mouse ou clicar.
-- **Setas na barra de abas quando há muitos arquivos abertos.** Quando a janela está estreita (por exemplo, com a tela dividida) e a lista de arquivos abertos não cabe inteira na barra de abas, aparecem setas `‹` / `›` nas pontas para rolar as abas, no mesmo estilo da barra de comandos.
-- **Sair das sugestões do editor apertando qualquer seta duas vezes.** Com o menu de autocompletar aberto no código, apertar duas vezes seguidas qualquer seta (`↑`, `↓`, `←` ou `→`, em até 400 ms) fecha a recomendação e move o cursor nessa direção; toques pausados em `↑`/`↓` continuam navegando pelas sugestões.
-- **Mudanças do agente destacadas só no trecho alterado (em vez do parágrafo inteiro).** Quando um agente de IA modifica um parágrafo ou linha longa, o bloco antigo e o novo continuam aparecendo lado a lado para dar contexto, mas o destaque em vermelho e verde marca **exatamente** as palavras/símbolos removidos ou acrescentados (linhas inteiramente novas ou apagadas continuam marcadas por completo).
-- **Revisão encerrada automaticamente após aceitar e fechar o painel do agente.** Depois de enviar marcas de revisão para o agente de IA, assim que ele termina, você aceita as mudanças no código e fecha o painel da IA (em qualquer ordem), a aba e a cópia de revisão são fechadas automaticamente. Se você recusar alguma mudança, a revisão continua aberta.
-- **Nova revisão abre na mesma página do PDF principal.** Ao criar uma revisão, o PDF de revisão abre na mesma posição de rolagem e zoom em que o PDF compilado (`main.pdf`) estava, em vez de voltar para a página 1.
-- **Clicar em marca-texto ou texto escrito para trocar cor, comentar, alterar ou apagar (e mais cores).** Agora basta clicar em qualquer marcação de marca-texto ou texto escrito na revisão (com ou sem ferramenta selecionada) para abrir uma barrinha flutuante com 8 opções de cor, botão de apagar e, no marca-texto, botão para **adicionar ou editar um comentário** (que aparece como um selo discreto na marca, já vai preenchido ao enviar para o agente de IA e é salvo na anotação do PDF exportado); no texto escrito, o botão de lápis (ou duplo clique) edita direto. As paletas de caneta, marca-texto e texto passaram de 4 para 8 cores.
-- **Cor original da marcação preservada em "Revisar com o agente".** Na janela de envio das marcas para a IA (e no modo leitura), cada trecho destacado e o selo `M#` exibem a cor exata usada na marcação (vermelho, verde, azul, rosa, lilás, etc.), em vez de mostrar tudo sempre em amarelo.
-- **Ferramenta `?` (pergunta rápida ao agente em post-it).** Disponível tanto na revisão de projetos LaTeX quanto no modo leitura de PDF: clique em `?`, arraste para selecionar um trecho (ou selecione o texto antes e clique em `?`, ou apenas clique em um ponto), escolha o agente e o modelo/esforço direto na caixinha (Claude, Antigravity ou Codex), escreva sua dúvida e o agente responde de forma direta em um post-it azul-celeste distinto dos post-its manuais amarelos (com suporte a fórmulas LaTeX e edição/exclusão).
-- **Ferramenta de Tradução (exclusiva do modo de leitura de PDF) + Dicionário Pessoal em PDF.** Na leitura de PDF, a ferramenta **Traduzir** (não exibida na revisão de projetos LaTeX) permite passar sobre um trecho em inglês com destaque visual distinto do marca-texto (tom índigo + sublinhado tracejado + ícone `文A`), escolher o agente/modelo na caixinha de confirmação e clicar em **OK** para exibir **somente a tradução** logo abaixo do trecho. Ao mesmo tempo, o trecho, a tradução, a explicação de vocabulário, a análise gramatical e dicas de leitura em inglês são salvos automaticamente no **Dicionário Pessoal** (acessível na página inicial, com arquivo PDF gerado automaticamente e janela de busca/gerenciamento).
+- **Ferramenta `?` (pergunta rápida).** Na revisão e no modo leitura: selecione um trecho (ou só clique num ponto), escreva a dúvida, escolha agente e modelo na própria caixinha, e a resposta curta vira um post-it azul, diferente dos post-its amarelos que você escreve.
+- **Traduzir (só no modo leitura) + Dicionário Pessoal em PDF.** Passe a ferramenta sobre um trecho em inglês e confirme: a tradução aparece logo abaixo do trecho. Junto, o trecho vai para o seu **Dicionário Pessoal**, um PDF com tradução, vocabulário, gramática e dicas de leitura.
+- **Marcações clicáveis, 8 cores e comentários.** Clicar num marca-texto ou num texto escrito abre uma barrinha para trocar a cor, apagar ou (no marca-texto) comentar; o comentário vai junto para o agente e para o PDF exportado. **Revisar com o agente** mostra cada trecho na cor em que foi marcado.
+- **Mudança do agente marcada palavra por palavra.** Num parágrafo alterado, o vermelho e o verde ficam só nas palavras que mudaram.
+- **A revisão se fecha sozinha** depois que você aceita as mudanças do agente e fecha o painel dele (se recusar alguma, ela fica aberta). **Uma revisão nova abre na mesma página** em que o PDF estava.
+- **Correções.** As setas ↑ ↓ rolam o PDF sem travar nem pular; setas na barra de abas quando os arquivos abertos não cabem; com as sugestões do editor abertas, apertar duas vezes a mesma seta fecha as sugestões e move o cursor.
 
 ## 4.0 — 2026-11-30
 

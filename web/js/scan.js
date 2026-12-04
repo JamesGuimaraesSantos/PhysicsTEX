@@ -1,5 +1,5 @@
 // Transcrever scan (PDF escaneado ou fotos de anotações) para um novo projeto LaTeX com agente de IA (3.12).
-import { $, $$, el, esc, modal, avisar, nomeDe } from './ui.js';
+import { $, $$, el, esc, modal, avisar } from './ui.js';
 import { icone } from './icones.js';
 import { rpc, ouvir } from './ponte.js';
 import { seletorAgente } from './assistente.js';

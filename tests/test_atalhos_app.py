@@ -167,6 +167,37 @@ console.log('JS_ATALHOS_OK');
         self.assertEqual(geracoes, sorted(geracoes))
         self.assertIn(eventos[-1][1]['estado'], ('ok', 'erro', 'cancelada'))
 
+    def test_diretrizes_fixas_agentes_tex(self):
+        from physicstex.assistente import Claude, Antigravity, Codex
+
+        regra = 'Use \\mathrm{d} para diferenciais e nunca altere o preâmbulo.'
+        n = Nucleo()
+        self.assertEqual(n.cfg['assistente_diretrizes'], '')
+        n.rpc_config({'assistente_diretrizes': f'  {regra}  '})
+        self.assertEqual(Nucleo().cfg['assistente_diretrizes'], regra)
+
+        # Claude: vai em --append-system-prompt no modo projeto, nunca no modo leitura
+        args_c, _ = Claude().argumentos('claude', 'corrija eq 1', None, 'haiku', False, 'projeto', (), '', regra)
+        self.assertIn(regra, args_c[args_c.index('--append-system-prompt') + 1])
+        args_cl, _ = Claude().argumentos('claude', 'explique', None, 'haiku', False, 'leitura', (), '', regra)
+        self.assertNotIn(regra, args_cl[args_cl.index('--append-system-prompt') + 1])
+
+        # Antigravity: incluído tanto na 1ª mensagem quanto em conversa retomada no modo projeto
+        args_a1, _ = Antigravity().argumentos('agy', 'edite', None, '', False, 'projeto', (), '', regra)
+        self.assertTrue(any(regra in x for x in args_a1))
+        args_a2, _ = Antigravity().argumentos('agy', 'edite de novo', 'conv-1', '', False, 'projeto', (), '', regra)
+        self.assertTrue(any(regra in x for x in args_a2))
+        args_al, _ = Antigravity().argumentos('agy', 'explique', None, '', False, 'leitura', (), '', regra)
+        self.assertFalse(any(regra in x for x in args_al))
+
+        # Codex: incluído no stdin em modo projeto (nova e retomada), ausente em leitura
+        _, in_x1 = Codex().argumentos('codex', 'edite', None, '', False, 'projeto', (), '', regra)
+        self.assertIn(regra, in_x1)
+        _, in_x2 = Codex().argumentos('codex', 'edite 2', 'sess-1', '', False, 'projeto', (), '', regra)
+        self.assertIn(regra, in_x2)
+        _, in_xl = Codex().argumentos('codex', 'explique', None, '', False, 'leitura', (), '', regra)
+        self.assertNotIn(regra, in_xl)
+
 
 if __name__ == '__main__':
     unittest.main()

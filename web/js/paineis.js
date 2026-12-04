@@ -1,7 +1,7 @@
 // Painéis laterais: projetos, problemas e busca; abrir arquivo rápido (Ctrl+P).
 import { icone, iconeArquivo, iconePasta, LOGO } from './icones.js';
 import { AGENTES, seletorAgente } from './assistente.js';
-import { $, $$, el, esc, menu, modal, haQuanto, avisar, nomeDe, pastaDe, debounce } from './ui.js';
+import { $, $$, el, esc, menu, modal, confirmar, haQuanto, avisar, nomeDe, pastaDe, debounce } from './ui.js';
 import { rpc, instalarPacotes } from './ponte.js';
 import { gatoFrente } from './gato.js';
 import * as leitura from './leitura.js';
@@ -231,12 +231,11 @@ export function desenharInicio(app) {
             {
               texto: 'Apagar pasta', icone: 'lixeira', perigo: true,
               acao: async () => {
-                const { confirmar } = await import('./ui.js');
                 const ok = await confirmar(`Apagar "${p.nome}"?`, `Todos os ${p.total} cartões desta pasta serão removidos (os arquivos .tex do projeto não mudam).`, { sim: 'Apagar pasta', perigo: true });
                 if (!ok) return;
                 const r = await rpc('cartoes_revisao_excluir_pasta', { projeto: p.projeto }).catch(() => null);
                 if (r?.resumo) { app.cartoesRevisao = r.resumo; desenharInicio(app); }
-                avisar('Pasta de cartões apagada.', 'ok', 2800);
+                avisar('Pasta de cartões apagada.', 'ok', { tempo: 2800 });
               },
             },
           ]);
@@ -311,66 +310,6 @@ export function desenharInicio(app) {
     cont.onclick = () => app.abrirProjeto(destaque.caminho);
     cont.oncontextmenu = (e) => menuProjeto(app, destaque, e);
   }
-}
-
-export async function abrirDicionario(app) {
-  let dados;
-  try { dados = await rpc('dicionario_listar'); } catch (e) { avisar(e.message, 'erro'); return; }
-  let entradas = dados.entradas || [];
-  const corpo = el(`<div class="dic-modal">
-    <div class="dic-topo">
-      <input class="entrada dic-busca" placeholder="Buscar trecho, tradução ou gramática…" spellcheck="false">
-      <button class="botao" id="bt-dic-pasta" title="Mostrar o arquivo PDF do dicionário na pasta">${icone('pastaAbrir')}Pasta</button>
-      <button class="botao primario" id="bt-dic-abrir-pdf" title="Abrir o PDF do Dicionário Pessoal">${icone('externo')}Abrir PDF</button>
-    </div>
-    <div class="dic-lista"></div>
-  </div>`);
-  const lista = $('.dic-lista', corpo);
-  const busca = $('.dic-busca', corpo);
-
-  const desenhar = (q = '') => {
-    const f = q.trim().toLowerCase();
-    const vis = entradas.filter((e) => !f || [e.trecho, e.traducao, e.explicacao, e.gramatica, e.dicas, e.livro].some((s) => (s || '').toLowerCase().includes(f)));
-    lista.innerHTML = '';
-    if (!vis.length) {
-      lista.append(el(`<div class="dic-vazio">${entradas.length ? 'Nenhuma entrada encontrada para essa busca.' : 'Nenhum trecho traduzido ainda. Abra um PDF no modo Leitura e use a ferramenta <b>Traduzir</b>.'}</div>`));
-      return;
-    }
-    for (const e of vis) {
-      const dataStr = e.criado_em ? new Date(e.criado_em * 1000).toLocaleDateString('pt-BR') : '';
-      const meta = [e.livro, e.livro ? `p. ${(e.pagina || 0) + 1}` : '', dataStr].filter(Boolean).join(' · ');
-      const card = el(`<div class="dic-item">
-        <div class="dic-item-cab"><span class="dic-meta">${esc(meta)}</span><span class="esp"></span>
-          <button class="bt-mini dic-del" title="Remover do dicionário (atualiza o PDF)">${icone('lixeira')}</button></div>
-        <div class="dic-en">“${esc(e.trecho)}”</div>
-        <div class="dic-pt"><b>Tradução:</b> ${esc(e.traducao)}</div>
-        ${e.explicacao ? `<div class="dic-bloco"><b>Vocabulário e explicação:</b> ${esc(e.explicacao)}</div>` : ''}
-        ${e.gramatica ? `<div class="dic-bloco"><b>Gramática:</b> ${esc(e.gramatica)}</div>` : ''}
-        ${e.dicas ? `<div class="dic-bloco dic-dica"><b>Dica de leitura:</b> ${esc(e.dicas)}</div>` : ''}
-      </div>`);
-      $('.dic-del', card).onclick = async () => {
-        try {
-          const r = await rpc('dicionario_excluir', { id: e.id });
-          entradas = entradas.filter((x) => x.id !== e.id);
-          if (r.resumo) app.dicionario = r.resumo;
-          if (app.inicioVisivel) desenharInicio(app);
-          desenhar(busca.value);
-          avisar('Entrada removida e PDF do dicionário atualizado.', 'ok', 2800);
-        } catch (err) { avisar(err.message, 'erro'); }
-      };
-      lista.append(card);
-    }
-  };
-  desenhar();
-  busca.addEventListener('input', () => desenhar(busca.value));
-  $('#bt-dic-abrir-pdf', corpo).onclick = () => app.abrirDicionarioPdf();
-  $('#bt-dic-pasta', corpo).onclick = () => rpc('dicionario_mostrar_pasta').catch((e) => avisar(e.message, 'erro'));
-  await modal({
-    titulo: `Dicionário Pessoal de Inglês (${entradas.length})`,
-    corpo,
-    classe: 'largo',
-    botoes: [{ texto: 'Fechar', valor: true, classe: 'primario' }],
-  });
 }
 
 async function abrirFeedback(app) {
