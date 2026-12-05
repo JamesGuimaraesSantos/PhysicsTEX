@@ -65,8 +65,24 @@ export class RevisaoAgente {
       g.fillRect(px, py, TAM_NOTA * esc, TAM_NOTA * esc); g.strokeRect(px, py, TAM_NOTA * esc, TAM_NOTA * esc);
     } else {
       const [px, py] = pt(it.x, it.y);
-      g.fillStyle = it.cor; g.font = `${it.tamanho * esc}px Inter, sans-serif`; g.textBaseline = 'top';
-      g.fillText(it.texto.split('\n')[0].slice(0, 80), px, py);
+      const tam = (it.tamanho || 11) * esc;
+      const entrelinha = tam * 1.25;
+      const maxW = it.caixa && it.largura ? Math.max(tam, it.largura * esc - 2) : Infinity;
+      g.fillStyle = it.cor; g.font = `${tam}px Helvetica, Arial, sans-serif`; g.textBaseline = 'top';
+      let ly = py;
+      for (const paragrafo of String(it.texto || '').split('\n')) {
+        if (!Number.isFinite(maxW)) { g.fillText(paragrafo.slice(0, 120), px, ly); ly += entrelinha; continue; }
+        let linha = '';
+        for (const tok of paragrafo.split(/(\s+)/)) {
+          if (linha && g.measureText(linha + tok).width > maxW && tok.trim()) {
+            g.fillText(linha.trimEnd(), px, ly);
+            ly += entrelinha;
+            linha = tok;
+          } else linha += tok;
+        }
+        g.fillText(linha.trimEnd(), px, ly);
+        ly += entrelinha;
+      }
     }
     g.restore();
     return cv;

@@ -1,5 +1,13 @@
 # Mudanças
 
+## 5.4 — 2026-12-05
+
+O PhysicsTEX passa a se atualizar sozinho, e a ferramenta Texto da revisão ganha caixas de verdade.
+
+- **Atualizar pelo próprio app.** Ao abrir (e a cada 12 horas com ele aberto), o PhysicsTEX procura uma versão nova no GitHub. Se houver, uma faixa na tela inicial mostra o que mudou e o botão **Atualizar** baixa tudo e reabre o app, salvando antes os arquivos abertos. Também dá para buscar na hora em **Configurações → Sobre** ou no rodapé da tela inicial, e desligar a busca automática. Funciona no Linux e no Windows, na pasta clonada do GitHub; se houver mudanças locais nos arquivos do app, ele avisa e não apaga nada.
+- **Caixas de texto na revisão.** A ferramenta **Texto** cria uma caixa: arraste para escrever numa área, mova o texto arrastando e ajuste a largura pelas bordas. O texto quebra as linhas dentro da caixa, na tela, no PDF salvo e na imagem que vai para o agente.
+- **Tamanho da letra no texto.** O menu do texto ganhou os botões **A−** e **A+**, de 7 a 48 pt.
+
 ## 5.3 — 2026-12-04
 
 Diretrizes fixas para os agentes, limpar o chat sem perder a conversa, uma tela só para estudar cartões e uma faxina no código.

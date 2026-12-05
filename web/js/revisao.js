@@ -7,7 +7,7 @@ import { $, $$, el, esc, avisar, confirmar, menu, debounce } from './ui.js';
 import { rpc } from './ponte.js';
 import { icone } from './icones.js';
 import * as leitura from './leitura.js';
-import { CORES, FERRAMENTAS, TAM_NOTA, TAM_TEXTO, LARG_CANETA, RAIO_BORRACHA, novoId, estadoCls, distSegmento, cortarTraco, cursorBorracha, simplificar } from './revisao_comum.js';
+import { CORES, FERRAMENTAS, TAM_NOTA, TAM_TEXTO, MIN_LARG_TEXTO, LARG_CANETA, RAIO_BORRACHA, novoId, estadoCls, distSegmento, cortarTraco, cursorBorracha, simplificar } from './revisao_comum.js';
 import { RevisaoAgente } from './revisao_agente.js';
 import { RevisaoCaixas } from './revisao_caixas.js';
 
@@ -20,10 +20,13 @@ export class Revisao {
     this.itens = [];
     this.ferramenta = null;
     this.cor = { caneta: CORES.caneta[0][0], marca: CORES.marca[0][0], texto: CORES.texto[0][0] };
+    this.tamTexto = TAM_TEXTO;
     this.historico = [];
     this.clicavel = false;
     this.notaAberta = null;
     this.itemAberto = null;           // marca-texto ou texto selecionado para trocar cor, editar ou apagar
+    this._editandoTexto = null;       // caixa de texto atualmente em edição
+    this._arrastouTexto = false;      // suprime o click logo após arrastar ou redimensionar texto
     this.perguntaPendente = null;     // ferramenta '?': {pagina, x, y, trecho, enviando}
     this.traducaoPendente = null;     // ferramenta Traduzir (só leitura): {pagina, quads, texto}
     this.cartaoPendente = null;       // ferramenta Cartão (só projeto): {pagina, rect, latex, ...}
@@ -208,7 +211,15 @@ export class Revisao {
     cores.classList.toggle('oculto', !lista);
     for (const [c, nome] of lista || []) {
       const bt = el(`<button class="rev-cor${this.cor[this.ferramenta] === c ? ' escolhida' : ''}" title="${nome}" style="--c:${c}"></button>`);
-      bt.onclick = () => { this.cor[this.ferramenta] = c; this._atualizarBarra(); };
+      bt.onclick = () => {
+        this.cor[this.ferramenta] = c;
+        if (this.ferramenta === 'texto' && this._editandoTexto) {
+          this._editandoTexto.cor = c;
+          this._editandoTexto.t.style.color = c;
+          this._editandoTexto.mudouGeo = true;
+        }
+        this._atualizarBarra();
+      };
       cores.append(bt);
     }
     $('#bt-rev-desfazer').disabled = !this.historico.length;
@@ -320,6 +331,7 @@ export class Revisao {
   escolher(f) {
     if (f === 'traduzir' && (!this.app.leitura || this.app.leitura.eh_dicionario)) return;
     if (f === 'cartao' && this.app.leitura) return;
+    this._editandoTexto?.finalizar();
     this.ferramenta = f;
     this._fecharNota();
     this._fecharItem();
@@ -356,6 +368,7 @@ export class Revisao {
 
   desfazer() {
     if (!this.historico.length) return;
+    this._editandoTexto = null;
     this.itens = JSON.parse(this.historico.pop());
     this._fecharNota();
     this.desenhar();
@@ -375,6 +388,7 @@ export class Revisao {
   }
 
   async salvarPdf() {
+    this._editandoTexto?.finalizar();
     this._fecharNota();
     document.activeElement?.blur?.();
     const bt = $('#bt-rev-salvar');
@@ -508,7 +522,7 @@ export class Revisao {
     const ativa = this.ativa;
     $('#lado-pdf').classList.toggle('modo-revisao', ativa);
     requestAnimationFrame(() => this._compactar());
-    if (!ativa) { $$('#pdf-paginas .rev-camada').forEach((c) => c.remove()); this.notaAberta = null; this.itemAberto = null; this.perguntaPendente = null; this.traducaoPendente = null; this.cartaoPendente = null; this._geometriaCaixas.clear(); }
+    if (!ativa) { $$('#pdf-paginas .rev-camada').forEach((c) => c.remove()); this._editandoTexto = null; this.notaAberta = null; this.itemAberto = null; this.perguntaPendente = null; this.traducaoPendente = null; this.cartaoPendente = null; this._geometriaCaixas.clear(); }
     else this.desenhar();
     this._atualizarBarra();
   }
@@ -547,10 +561,7 @@ export class Revisao {
           const pts = it.pontos.map(([x, y]) => this._naTela(i, x, y).map((v) => v.toFixed(2)).join(',')).join(' ');
           s += `<g class="rev-item rev-caneta${estadoCls(it)}" data-id="${it.id}"><polyline points="${pts}" stroke="${it.cor}" stroke-width="${it.largura}" fill="none" stroke-linecap="round" stroke-linejoin="round"/><polyline class="rev-alvo" points="${pts}" stroke-width="${Math.max(8, it.largura * 4)}" fill="none"/></g>`;
         } else if (it.tipo === 'texto') {
-          const [vx, vy] = this._naTela(i, it.x, it.y);
-          const t = el(`<div class="rev-item rev-texto${estadoCls(it)}" data-id="${it.id}" style="left:${vx / vp.width * 100}%;top:${vy / vp.height * 100}%;color:${it.cor};font-size:calc(var(--esc) * ${it.tamanho}px)"></div>`);
-          t.textContent = it.texto;
-          html.append(t);
+          html.append(this._criarElTexto(it, i, vp, { selecionado: this.itemAberto === it.id }));
         } else if (it.tipo === 'traducao') {
           const dica = it.traducao ? `Tradução: ${it.traducao}\n—\nClique para mostrar/esconder` : 'Traduzindo…';
           s += `<g class="rev-item rev-trad" data-id="${it.id}">${it.quads.map((q) => {
@@ -639,20 +650,27 @@ export class Revisao {
   _eventos(cam, i) {
     cam.addEventListener('pointerdown', (e) => this._pointerdown(e, cam, i));
     cam.addEventListener('click', (e) => {
+      if (this._arrastouTexto) return;
       const alvo = e.target.closest('.rev-item');
       if (!alvo) return;
       const it = this.itens.find((x) => x.id === alvo.dataset.id);
       if (!it) return;
       if (this.ferramenta === 'apagar') { e.stopPropagation(); return; }          // a borracha já cuidou (pointerdown)
       if (it.tipo === 'nota' && !e.target.closest('.rev-popup')) { e.stopPropagation(); this._abrirNota(it.id); }
-      else if (it.tipo === 'texto' && !alvo.isContentEditable && (!this.ferramenta || this.ferramenta === 'texto')) {
+      else if (it.tipo === 'texto' && !alvo.classList.contains('editando') && !e.target.closest('.rev-texto-alca, .rev-texto-pega') && (!this.ferramenta || this.ferramenta === 'texto')) {
         e.stopPropagation();
-        this._abrirItem(it.id);
+        if (e.detail >= 2) {
+          this._fecharItem();
+          const novoAlvo = cam.querySelector(`.rev-texto[data-id="${it.id}"]`) || alvo;
+          this._editarTexto(novoAlvo, it, i);
+        } else {
+          this._abrirItem(it.id);
+        }
       }
     });
     cam.addEventListener('dblclick', (e) => {
       const alvo = e.target.closest('.rev-texto');
-      if (!alvo || alvo.isContentEditable || this.ferramenta === 'apagar') return;
+      if (!alvo || alvo.classList.contains('editando') || e.target.closest('.rev-texto-alca, .rev-texto-pega') || this.ferramenta === 'apagar') return;
       const it = this.itens.find((x) => x.id === alvo.dataset.id);
       if (!it) return;
       e.stopPropagation();
@@ -663,19 +681,62 @@ export class Revisao {
   }
 
   _pointerdown(e, cam, i) {
+    if (e.button === 0 && this.ferramenta === 'apagar' && !e.target.closest('.rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-cartao-popup, .rev-selo-marca')) {
+      this.visor.rolagem.focus({ preventScroll: true });
+      this._borracha(e, cam, i);
+      return;
+    }
+    if (e.button !== 0) return;
+
+    const alcaTexto = e.target.closest('.rev-texto-alca');
+    const pegaTexto = e.target.closest('.rev-texto-pega');
+    let textoAlvo = e.target.closest('.rev-texto');
+
+    if (this._editandoTexto && (!textoAlvo || textoAlvo.dataset.id !== this._editandoTexto.id)) {
+      const idOutro = textoAlvo?.dataset.id || null;
+      this._editandoTexto.finalizar();
+      if (!idOutro && this.ferramenta === 'texto') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.visor.rolagem.focus({ preventScroll: true });
+        return;
+      }
+      textoAlvo = idOutro ? cam.querySelector(`.rev-texto[data-id="${idOutro}"]`) : null;
+    }
+
+    if (textoAlvo && (!this.ferramenta || this.ferramenta === 'texto')) {
+      const ed = this._editandoTexto && this._editandoTexto.id === textoAlvo.dataset.id ? this._editandoTexto : null;
+      const it = ed ? { id: ed.id, ...ed } : this.itens.find((x) => x.id === textoAlvo.dataset.id);
+      if (it) {
+        if (alcaTexto) {
+          this._redimensionarTexto(e, cam, textoAlvo, it, i, alcaTexto.dataset.dir, ed);
+          return;
+        }
+        if (pegaTexto) {
+          this._arrastarTexto(e, cam, textoAlvo, it, i, ed);
+          return;
+        }
+        if (ed) {
+          e.stopPropagation();
+          return;
+        }
+        this.visor.rolagem.focus({ preventScroll: true });
+        this._arrastarTexto(e, cam, textoAlvo, it, i, null);
+        return;
+      }
+    }
+
     // a camada bloqueia o mousedown (que é quem dá o foco ao PDF): dá o foco aqui, para as setas rolarem o PDF pelo
     // caminho do app (visor._teclado), e não pelo do WebKit a partir do botão da ferramenta que ficou com o foco
-    if (e.button === 0) this.visor.rolagem.focus({ preventScroll: true });
-    if (e.button === 0 && this.ferramenta === 'apagar' && !e.target.closest('.rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-cartao-popup, .rev-selo-marca')) { this._borracha(e, cam, i); return; }
-    if (e.button !== 0 || !this.ferramenta || this.ferramenta === 'apagar') return;
-    if (e.target.closest('.rev-nota, .rev-texto[contenteditable], .rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-trad-tag, .rev-cartao-popup')) return;
-    if (e.target.closest('.rev-texto') && this.ferramenta === 'texto') return;      // o clique abre o menu / duplo clique edita
+    this.visor.rolagem.focus({ preventScroll: true });
+    if (!this.ferramenta || this.ferramenta === 'apagar') return;
+    if (e.target.closest('.rev-nota, .rev-texto.editando, .rev-popup, .rev-acao-popup, .rev-perg-popup, .rev-trad-conf, .rev-trad-box, .rev-trad-tag, .rev-cartao-popup')) return;
+    if (e.target.closest('.rev-texto') && this.ferramenta === 'texto') return;
     e.preventDefault();
     e.stopPropagation();
     if (!this._paginaAlinhada(i, cam, e)) return;          // a página na tela não bate com a camada: não grava no lugar errado
     const ponto = this._paraPdf(i, e, cam);
     const f = this.ferramenta;
-    if (f === 'texto') { this._novoTexto(cam, i, ponto); return; }
     if (f === 'nota') {
       const it = { id: novoId(), tipo: 'nota', pagina: i, x: ponto[0] - TAM_NOTA / 2, y: ponto[1] + TAM_NOTA / 2, texto: '' };
       this._mudar(() => this.itens.push(it));
@@ -686,7 +747,50 @@ export class Revisao {
     const svg = cam.querySelector('svg');
     const ns = 'http://www.w3.org/2000/svg';
     let mover, soltar;
-    if (f === 'caneta') {
+    if (f === 'texto') {
+      const x0 = e.clientX, y0 = e.clientY;
+      let ultimo = ponto, arrastou = false;
+      const g = document.createElementNS(ns, 'g');
+      g.setAttribute('class', 'rev-texto-previa');
+      const rectEl = document.createElementNS(ns, 'rect');
+      rectEl.setAttribute('rx', '2');
+      rectEl.setAttribute('stroke', this.cor.texto);
+      g.append(rectEl);
+      svg.append(g);
+      const caixaPdf = () => [
+        Math.min(ponto[0], ultimo[0]), Math.min(ponto[1], ultimo[1]),
+        Math.max(ponto[0], ultimo[0]), Math.max(ponto[1], ultimo[1]),
+      ];
+      mover = (ev) => {
+        if (!arrastou && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+        arrastou = true;
+        ultimo = this._paraPdf(i, ev, cam);
+        const c = this._caixa(i, caixaPdf());
+        rectEl.setAttribute('x', c.x);
+        rectEl.setAttribute('y', c.y);
+        rectEl.setAttribute('width', c.w);
+        rectEl.setAttribute('height', c.h);
+      };
+      soltar = () => {
+        g.remove();
+        const tam = this.tamTexto || TAM_TEXTO;
+        if (arrastou) {
+          const c = this._caixa(i, caixaPdf());
+          if (c.w >= 18 || c.h >= 12) {
+            const vp = this._vp(i);
+            const [tx, ty] = vp.convertToPdfPoint(c.x, c.y);
+            this._novoTexto(cam, i, [Math.round(tx * 100) / 100, Math.round(ty * 100) / 100], {
+              largura: Math.round(Math.max(MIN_LARG_TEXTO, c.w) * 100) / 100,
+              altura: Math.round(Math.max(tam * 1.25, c.h) * 100) / 100,
+              caixa: true,
+              topoExato: true,
+            });
+            return;
+          }
+        }
+        this._novoTexto(cam, i, ponto);
+      };
+    } else if (f === 'caneta') {
       const pts = [ponto];
       const linha = document.createElementNS(ns, 'polyline');
       Object.entries({ stroke: this.cor.caneta, 'stroke-width': LARG_CANETA, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }).forEach(([k, v]) => linha.setAttribute(k, v));
@@ -909,44 +1013,319 @@ export class Revisao {
     return true;
   }
 
-  // ------------------------------------------------------------ texto escrito em cima
-  _novoTexto(cam, i, [x, y]) {
-    const it = { id: novoId(), tipo: 'texto', pagina: i, cor: this.cor.texto, tamanho: TAM_TEXTO, x, y: y + TAM_TEXTO * 0.6, largura: 60, altura: 14, texto: '' };
-    const vp = this._vp(i);
+  // ------------------------------------------------------------ texto escrito em cima (criar, editar, arrastar e redimensionar)
+  _criarElTexto(it, i, vp, { selecionado = false, editando = false } = {}) {
     const [vx, vy] = this._naTela(i, it.x, it.y);
-    const t = el(`<div class="rev-item rev-texto" data-id="${it.id}" style="left:${vx / vp.width * 100}%;top:${vy / vp.height * 100}%;color:${it.cor};font-size:calc(var(--esc) * ${it.tamanho}px)"></div>`);
+    const tam = it.tamanho || TAM_TEXTO;
+    const estilos = [
+      `left:${vx / vp.width * 100}%`,
+      `top:${vy / vp.height * 100}%`,
+      `color:${it.cor}`,
+      `font-size:calc(var(--esc) * ${tam}px)`,
+    ];
+    if (it.caixa) {
+      estilos.push(`width:${(it.largura || 60) / vp.width * 100}%`);
+      if (it.altura) estilos.push(`min-height:${it.altura / vp.height * 100}%`);
+    } else {
+      const maxW = Math.max(40, vp.width - vx - 6);
+      estilos.push(`max-width:${maxW / vp.width * 100}%`);
+    }
+    const cls = `rev-item rev-texto${it.caixa ? ' caixa' : ''}${selecionado ? ' selecionado' : ''}${editando ? ' editando' : ''}${estadoCls(it)}`;
+    const t = el(`<div class="${cls}" data-id="${it.id}" style="${estilos.join(';')}"><div class="rev-texto-corpo"></div></div>`);
+    $('.rev-texto-corpo', t).textContent = it.texto || '';
+    if (selecionado || editando) this._adicionarControlesTexto(t, editando);
+    return t;
+  }
+
+  _adicionarControlesTexto(t, comPega = false) {
+    if (comPega && !t.querySelector('.rev-texto-pega')) {
+      t.append(el('<div class="rev-texto-pega" title="Arraste para mover a caixa de texto" aria-hidden="true"></div>'));
+    }
+    if (!t.querySelector('.rev-texto-alca')) {
+      for (const dir of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
+        t.append(el(`<div class="rev-texto-alca" data-dir="${dir}" title="Arraste para ajustar o tamanho da caixa" aria-hidden="true"></div>`));
+      }
+    }
+  }
+
+  _sincronizarTamanhoTexto(id, i) {
+    const p = this.visor.paginas[i];
+    const cam = p?.div.querySelector('.rev-camada');
+    const t = cam?.querySelector(`.rev-texto[data-id="${id}"]`);
+    const it = this.itens.find((x) => x.id === id);
+    const vp = this._vp(i);
+    if (!t || !it || !vp || !cam) return;
+    const rc = cam.getBoundingClientRect(), rb = t.getBoundingClientRect();
+    if (!rc.width || !rc.height) return;
+    const w = Math.round(Math.max(8, (rb.width / rc.width) * vp.width) * 100) / 100;
+    const h = Math.round(Math.max(8, (rb.height / rc.height) * vp.height) * 100) / 100;
+    if (!it.caixa) it.largura = w;
+    it.altura = Math.max(it.caixa ? (it.altura || 0) : 0, h);
+    this.persistirDepois();
+  }
+
+  _arrastarTexto(e, cam, t, it, i, edicao = null) {
+    if (e.button !== 0) return;
+    const vp = this._vp(i);
+    if (!vp) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = cam.getBoundingClientRect();
+    const alvo = edicao || it;
+    const [vx0, vy0] = this._naTela(i, alvo.x, alvo.y);
+    const rb = t.getBoundingClientRect();
+    const wVp = (rb.width / r.width) * vp.width;
+    const hVp = (rb.height / r.height) * vp.height;
+    const x0 = e.clientX, y0 = e.clientY;
+    let moveu = false;
+    let nx = alvo.x, ny = alvo.y;
+    const popup = !edicao ? cam.querySelector('.rev-acao-popup') : null;
+
+    const mover = (ev) => {
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      if (!moveu && Math.hypot(dx, dy) < 4) return;
+      if (!moveu) {
+        moveu = true;
+        t.classList.add('rev-texto-arrastando');
+        if (popup) popup.style.visibility = 'hidden';
+        if (!edicao && this.itemAberto && this.itemAberto !== it.id) this.itemAberto = null;
+      }
+      const dvx = (dx / r.width) * vp.width;
+      const dvy = (dy / r.height) * vp.height;
+      const vx = Math.max(0, Math.min(Math.max(0, vp.width - Math.min(wVp, vp.width)), vx0 + dvx));
+      const vy = Math.max(0, Math.min(Math.max(0, vp.height - Math.min(hVp, vp.height)), vy0 + dvy));
+      t.style.left = `${vx / vp.width * 100}%`;
+      t.style.top = `${vy / vp.height * 100}%`;
+      if (!alvo.caixa) {
+        const maxW = Math.max(40, vp.width - vx - 6);
+        t.style.maxWidth = `${maxW / vp.width * 100}%`;
+      }
+      const [px, py] = vp.convertToPdfPoint(vx, vy);
+      nx = Math.round(px * 100) / 100;
+      ny = Math.round(py * 100) / 100;
+    };
+
+    const fim = () => {
+      t.classList.remove('rev-texto-arrastando');
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', fim);
+      window.removeEventListener('pointercancel', fim);
+      if (!moveu) return;
+      this._arrastouTexto = true;
+      setTimeout(() => { this._arrastouTexto = false; }, 0);
+      this._geometriaCaixas.delete(`item:${it.id}`);
+      if (edicao) {
+        edicao.x = nx;
+        edicao.y = ny;
+        edicao.mudouGeo = true;
+      } else {
+        this._mudar(() => {
+          const item = this.itens.find((x) => x.id === it.id);
+          if (item) { item.x = nx; item.y = ny; }
+        });
+      }
+    };
+
+    window.addEventListener('pointermove', mover);
+    window.addEventListener('pointerup', fim);
+    window.addEventListener('pointercancel', fim);
+  }
+
+  _redimensionarTexto(e, cam, t, it, i, dir, edicao = null) {
+    if (e.button !== 0) return;
+    const vp = this._vp(i);
+    if (!vp) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = cam.getBoundingClientRect();
+    const alvo = edicao || it;
+    const [vx0, vy0] = this._naTela(i, alvo.x, alvo.y);
+    const rb = t.getBoundingClientRect();
+    const w0 = (rb.width / r.width) * vp.width;
+    const h0 = (rb.height / r.height) * vp.height;
+    const right0 = vx0 + w0;
+    const bottom0 = vy0 + h0;
+    const tam = alvo.tamanho || TAM_TEXTO;
+    const minW = Math.max(MIN_LARG_TEXTO, tam * 1.8);
+    const minH = Math.max(12, tam * 1.25);
+    const mexeH = dir.includes('e') || dir.includes('w');
+    const mexeV = dir.includes('n') || dir.includes('s');
+    const x0 = e.clientX, y0 = e.clientY;
+    const popup = !edicao ? cam.querySelector('.rev-acao-popup') : null;
+    let moveu = false;
+    let nx = alvo.x, ny = alvo.y, nw = alvo.largura || w0, nh = alvo.altura || h0;
+
+    t.classList.add('rev-texto-redim', 'caixa');
+    if (popup) popup.style.visibility = 'hidden';
+
+    const mover = (ev) => {
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      if (!moveu && Math.hypot(dx, dy) < 2) return;
+      moveu = true;
+      const dvx = (dx / r.width) * vp.width;
+      const dvy = (dy / r.height) * vp.height;
+
+      let vx = vx0, vy = vy0, w = w0, h = h0;
+      if (dir.includes('e')) {
+        w = Math.max(minW, Math.min(vp.width - vx0, w0 + dvx));
+      } else if (dir.includes('w')) {
+        vx = Math.max(0, Math.min(right0 - minW, vx0 + dvx));
+        w = right0 - vx;
+      }
+      if (dir.includes('s')) {
+        h = Math.max(minH, Math.min(vp.height - vy0, h0 + dvy));
+      } else if (dir.includes('n')) {
+        vy = Math.max(0, Math.min(bottom0 - minH, vy0 + dvy));
+        h = bottom0 - vy;
+      }
+
+      t.style.left = `${vx / vp.width * 100}%`;
+      t.style.width = `${w / vp.width * 100}%`;
+      t.style.maxWidth = 'none';
+      if (mexeV) {
+        t.style.minHeight = `${h / vp.height * 100}%`;
+      } else if (mexeH) {
+        t.style.minHeight = '';
+      }
+
+      const hReal = (t.getBoundingClientRect().height / r.height) * vp.height;
+      if (dir.includes('n')) {
+        vy = Math.max(0, Math.min(vy, bottom0 - hReal));
+        h = Math.max(h, hReal);
+      } else {
+        h = Math.max(mexeV ? h : 0, hReal);
+      }
+      t.style.top = `${vy / vp.height * 100}%`;
+
+      const [px, py] = vp.convertToPdfPoint(vx, vy);
+      nx = Math.round(px * 100) / 100;
+      ny = Math.round(py * 100) / 100;
+      nw = Math.round(w * 100) / 100;
+      nh = Math.round(h * 100) / 100;
+    };
+
+    const fim = () => {
+      t.classList.remove('rev-texto-redim');
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', fim);
+      window.removeEventListener('pointercancel', fim);
+      if (!moveu) {
+        if (popup) popup.style.visibility = '';
+        return;
+      }
+      this._arrastouTexto = true;
+      setTimeout(() => { this._arrastouTexto = false; }, 0);
+      this._geometriaCaixas.delete(`item:${it.id}`);
+      if (edicao) {
+        edicao.x = nx;
+        edicao.y = ny;
+        edicao.largura = nw;
+        edicao.altura = nh;
+        edicao.caixa = true;
+        edicao.mudouGeo = true;
+      } else {
+        this._mudar(() => {
+          const item = this.itens.find((x) => x.id === it.id);
+          if (item) Object.assign(item, { x: nx, y: ny, largura: nw, altura: nh, caixa: true });
+        });
+      }
+    };
+
+    window.addEventListener('pointermove', mover);
+    window.addEventListener('pointerup', fim);
+    window.addEventListener('pointercancel', fim);
+  }
+
+  _novoTexto(cam, i, [x, y], { largura = 60, altura = 14, caixa = false, topoExato = false } = {}) {
+    const tam = this.tamTexto || TAM_TEXTO;
+    const it = {
+      id: novoId(), tipo: 'texto', pagina: i, cor: this.cor.texto, tamanho: tam,
+      x, y: topoExato ? y : Math.round((y + tam * 0.6) * 100) / 100,
+      largura, altura, texto: '', ...(caixa ? { caixa: true } : {}),
+    };
+    const vp = this._vp(i);
+    const t = this._criarElTexto(it, i, vp, { editando: true });
     cam.querySelector('.rev-html').append(t);
     this._editarTexto(t, it, i, true);
   }
 
   _editarTexto(t, it, i, novo = false) {
-    t.contentEditable = 'plaintext-only';
-    t.spellcheck = true;
-    t.focus();
+    if (this._editandoTexto && this._editandoTexto.t !== t) this._editandoTexto.finalizar();
+    const cam = t.closest('.rev-camada');
+    const corpo = $('.rev-texto-corpo', t) || t;
+    const ed = {
+      id: it.id, t, corpo,
+      x: it.x, y: it.y,
+      largura: it.largura || 60,
+      altura: it.altura || 14,
+      caixa: !!it.caixa,
+      cor: it.cor,
+      tamanho: it.tamanho || this.tamTexto || TAM_TEXTO,
+      mudouGeo: false,
+      finalizado: false,
+    };
+    t.classList.add('editando');
+    this._adicionarControlesTexto(t, true);
+    corpo.contentEditable = 'plaintext-only';
+    corpo.spellcheck = true;
+    corpo.focus();
     const sel = getSelection();
-    sel.selectAllChildren(t);
+    sel.selectAllChildren(corpo);
     sel.collapseToEnd();
-    t.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); t.blur(); }
-    });
-    t.addEventListener('pointerdown', (e) => e.stopPropagation());
-    t.addEventListener('blur', () => {
-      const texto = t.innerText.replace(/\n+$/, '');
+
+    const finalizar = () => {
+      if (ed.finalizado) return;
+      ed.finalizado = true;
+      if (this._editandoTexto === ed) this._editandoTexto = null;
+      const texto = corpo.innerText.replace(/\n+$/, '');
+      const vp = this._vp(i);
+      const rCam = cam?.getBoundingClientRect();
+      const rb = t.getBoundingClientRect();
       const esc = parseFloat(getComputedStyle($('#pdf-paginas')).getPropertyValue('--esc')) || this.visor.escala || 1;
-      const largura = Math.max(8, t.offsetWidth / esc), altura = Math.max(8, t.offsetHeight / esc);
-      t.contentEditable = 'false';
+      const largMedida = vp && rCam?.width ? (rb.width / rCam.width) * vp.width : rb.width / esc;
+      const altMedida = vp && rCam?.height ? (rb.height / rCam.height) * vp.height : rb.height / esc;
+      const largura = Math.round(Math.max(8, ed.caixa ? ed.largura : largMedida) * 100) / 100;
+      const altura = Math.round(Math.max(8, ed.caixa ? Math.max(ed.altura, altMedida) : altMedida) * 100) / 100;
+      corpo.contentEditable = 'false';
+      t.classList.remove('editando');
       if (novo) {
-        if (texto.trim()) this._mudar(() => this.itens.push({ ...it, texto, largura, altura }));
-        else t.remove();
-      } else if (texto !== it.texto) {
-        this._mudar(() => {
-          const alvo = this.itens.find((x) => x.id === it.id);
-          if (!texto.trim()) this.itens = this.itens.filter((x) => x.id !== it.id);
-          else Object.assign(alvo, { texto, largura, altura });
-        });
+        if (texto.trim()) {
+          this._mudar(() => this.itens.push({
+            ...it, x: ed.x, y: ed.y, cor: ed.cor, texto, largura, altura, tamanho: ed.tamanho,
+            ...(ed.caixa ? { caixa: true } : {}),
+          }));
+        } else {
+          t.remove();
+        }
+      } else {
+        const mudou = texto !== it.texto || ed.mudouGeo || largura !== it.largura || altura !== it.altura;
+        if (!texto.trim()) {
+          this._mudar(() => { this.itens = this.itens.filter((x) => x.id !== it.id); });
+        } else if (mudou) {
+          this._mudar(() => {
+            const alvo = this.itens.find((x) => x.id === it.id);
+            if (alvo) {
+              Object.assign(alvo, { x: ed.x, y: ed.y, cor: ed.cor, texto, largura, altura });
+              if (ed.caixa) alvo.caixa = true;
+            }
+          });
+        } else {
+          this.desenhar(i);
+        }
       }
-    }, { once: true });
+    };
+    ed.finalizar = finalizar;
+    this._editandoTexto = ed;
+
+    corpo.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+        e.preventDefault();
+        corpo.blur();
+        this.visor.focar();
+      }
+    });
+    corpo.addEventListener('blur', finalizar, { once: true });
   }
 
 }

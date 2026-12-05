@@ -61,7 +61,7 @@ def main():
             )
             return 1
         from physicstex.janela_win import principal
-        return principal(sys.argv)
+        return _depois(principal(sys.argv))
 
     if faltam_bibliotecas_linux():
         # Sem GTK 4/WebKitGTK 6 não há janela: o script pergunta (zenity ou terminal) e instala.
@@ -72,7 +72,14 @@ def main():
             return 1
         os.execv(sys.executable, [sys.executable] + sys.argv)
     from physicstex.janela import principal
-    return principal(sys.argv)
+    return _depois(principal(sys.argv))
+
+
+def _depois(codigo):
+    """A janela fechou. Se foi para aplicar uma atualização, abre o PhysicsTEX de novo."""
+    from physicstex import atualizacao
+    atualizacao.relancar_se_pedido()
+    return codigo
 
 
 if __name__ == '__main__':

@@ -140,6 +140,8 @@ def limpar_itens(itens):
             if t == 'texto':
                 base.update(cor=_cor(it.get('cor'), '#e5484d'), tamanho=max(5, min(48, _num(it.get('tamanho'), 11))),
                             largura=max(4, _num(it.get('largura'), 60)), altura=max(4, _num(it.get('altura'), 14)))
+                if it.get('caixa') is True:
+                    base['caixa'] = True
             if not base['texto'].strip():
                 continue
         saida.append(base)
@@ -201,6 +203,50 @@ def _texto_pdf(t):
     """Texto para Helvetica (WinAnsi): acentos do português passam; o resto vira '?'. Já escapado para ( )."""
     b = t.encode('cp1252', errors='replace')
     return b.replace(b'\\', b'\\\\').replace(b'(', b'\\(').replace(b')', b'\\)')
+
+
+def _largura_char_pdf(ch, tam):
+    if ch in " ilI1.,:;'!|tfrj":
+        return tam * 0.29
+    if ch in 'mwMW@%':
+        return tam * 0.84
+    if ch.isupper():
+        return tam * 0.67
+    return tam * 0.54
+
+
+def _quebrar_texto_pdf(texto, largura, tam):
+    """Quebra linhas de texto para caber dentro de `largura` (pontos PDF) na fonte Helvetica."""
+    disp = max(tam * 1.5, largura - 4)
+    saida = []
+    for paragrafo in str(texto or '').split('\n'):
+        if not paragrafo:
+            saida.append('')
+            continue
+        linha, w_linha = '', 0.0
+        for tok in re.findall(r'\S+|\s+', paragrafo):
+            w_tok = sum(_largura_char_pdf(c, tam) for c in tok)
+            if linha and w_linha + w_tok > disp and not tok.isspace():
+                saida.append(linha.rstrip())
+                linha, w_linha = '', 0.0
+            if tok.isspace() and not linha:
+                continue
+            if not linha and w_tok > disp:
+                pedaco, w_p = '', 0.0
+                for ch in tok:
+                    wc = _largura_char_pdf(ch, tam)
+                    if pedaco and w_p + wc > disp:
+                        saida.append(pedaco)
+                        pedaco, w_p = ch, wc
+                    else:
+                        pedaco += ch
+                        w_p += wc
+                linha, w_linha = pedaco, w_p
+            else:
+                linha += tok
+                w_linha += w_tok
+        saida.append(linha.rstrip())
+    return saida or ['']
 
 
 def _data_pdf():
@@ -274,11 +320,12 @@ def _anotacoes(itens, pagina_ref, proximo, autor):
                                                    '/C': [r, g, b], '/AP': {'/N': ap}, '/Contents': 'u:' + conteudo})))
         elif t == 'texto':
             tam, x, y = it['tamanho'], it['x'], it['y']
-            linhas = it['texto'].split('\n')
-            rect = [x, y - it['altura'], x + it['largura'], y]
+            linhas = _quebrar_texto_pdf(it['texto'], it['largura'], tam) if it.get('caixa') else it['texto'].split('\n')
+            alt = max(it['altura'], len(linhas) * tam * 1.25 + 2)
+            rect = [x, y - alt, x + it['largura'], y]
             r, g, b = _rgb(it['cor'])
             corpo = b'BT /F1 %s Tf %s %s %s rg %s TL %s %s Td ' % (_n(tam).encode(), _n(r).encode(), _n(g).encode(), _n(b).encode(),
-                                                                _n(tam * 1.25).encode(), _n(x + 1).encode(), _n(y - tam * 0.95).encode())
+                                                                _n(tam * 1.25).encode(), _n(x + 2).encode(), _n(y - tam * 0.95).encode())
             corpo += b' T* '.join(b'(' + _texto_pdf(l) + b') Tj' for l in linhas) + b' ET'
             fonte = {'/Type': '/Font', '/Subtype': '/Type1', '/BaseFont': '/Helvetica', '/Encoding': '/WinAnsiEncoding'}
             ap = novo(_fluxo({'/Type': '/XObject', '/Subtype': '/Form', '/BBox': rect, '/Resources': {'/Font': {'/F1': fonte}}}, corpo))

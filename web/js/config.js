@@ -6,6 +6,7 @@ import { rpc, instalarPacotes } from './ponte.js';
 import { mostrar as mostrarAtalho, ATALHOS_PADRAO, DO_SISTEMA, EH_WIN, atalhoDe, analisarConflito } from './atalhos.js';
 import { editarTemaPersonalizado } from './cores.js';
 import { secaoConfig as secaoNuvem } from './nuvem.js';
+import * as atualizacao from './atualizacao.js';
 
 export const TEMAS = {
   grafite: { nome: 'Grafite', escuro: true, cores: ['#121418', '#17191e', '#1b1d23', '#6fb3ff', '#ff9e64', '#c3e88d', '#121317'] },
@@ -617,6 +618,8 @@ export async function abrirConfiguracoes(app, secao = 'aparencia', rolagem = 0) 
         avisar('O tutorial está na tela inicial. Se não for aberto em 10 minutos, ele some de novo.', 'ok', { tempo: 6000 });
       };
       corpo.append(tut);
+      corpo.append(atualizacao.blocoConfig(app));
+      corpo.append(chave('atualizacoes_auto', 'Buscar atualizações sozinho', 'Ao abrir o PhysicsTEX (e a cada 12 horas com ele aberto), procura uma versão nova no GitHub e avisa na tela inicial. Nada é instalado sem o seu clique.'));
       corpo.append(el(`<div class="sobre-texto">
         <p>Criado por <b>James Guimaraes Santos</b>.</p>
         <div class="sobre-selo">✦ Projeto 100% criado utilizando o Claude (Anthropic) e o Gemini (Google).</div>
@@ -643,6 +646,8 @@ export const limparModelo = (m) => m.replace(/\$\{(\d+:)?((?:\\[{}]|[^{}])*)\}/g
 const NOVIDADES_SERIE = {
   serie: '5',
   principais: [
+    ['trazerNuvem', 'Atualizar pelo próprio app',
+      'O PhysicsTEX procura sozinho uma versão nova no GitHub e avisa na tela inicial. O botão <b>Atualizar</b> baixa tudo e reabre o app, já salvando os arquivos abertos. Para buscar na hora: <b>Configurações → Sobre</b> ou o rodapé da tela inicial.'],
     ['cartaoRevisao', 'Cartões de revisão direto do código LaTeX',
       'Na revisão de projetos, a ferramenta <b>Cartão</b> recorta uma área do PDF e traz o LaTeX de verdade do <code>.tex</code> (pelo SyncTeX). A capa você escreve ou a IA escreve em segundo plano. Os cartões ficam na aba <b>Cartões de revisão</b> da tela inicial, uma pasta por projeto, com as fórmulas desenhadas no verso.'],
     ['interrogacao', 'Ferramenta ? (pergunta rápida em post-it)',
@@ -657,6 +662,8 @@ const NOVIDADES_SERIE = {
       '<b>Ctrl+Shift+F</b> já começa com a palavra sob o cursor, acha todas as ocorrências de cada linha e tem filtros de <b>palavra inteira (Alt+W)</b>, <b>maiúsculas (Alt+C)</b> e <b>regex (Alt+R)</b>. <b>F4 / Shift+F4</b> andam pelos resultados e <b>Ctrl+Shift+L</b> seleciona todas as ocorrências no arquivo.'],
   ],
   correcoes: [
+    'Ferramenta Texto da revisão com caixa de verdade: arraste para escrever numa área, mova e ajuste a largura; o texto quebra as linhas também no PDF salvo.',
+    'Botões A− e A+ no menu do texto da revisão para mudar o tamanho da letra.',
     'Limpar chat: novo botão no painel do agente que apaga as mensagens da tela sem o agente esquecer a conversa.',
     'Sem nada selecionado, o pedido ao agente leva as linhas em volta do cursor (ele lê menos arquivo); conversas longas mostram um aviso para começar uma nova.',
     'As respostas dos agentes e os cartões de revisão desenham os comandos do pacote physics como a prévia do editor.',

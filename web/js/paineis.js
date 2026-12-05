@@ -6,6 +6,7 @@ import { rpc, instalarPacotes } from './ponte.js';
 import { gatoFrente } from './gato.js';
 import * as leitura from './leitura.js';
 import * as cartoesRevisao from './cartoes_revisao.js';
+import * as atualizacao from './atualizacao.js';
 
 const casa = (c) => c.replace(/^(\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/i, '~');
 
@@ -128,6 +129,7 @@ export function desenharInicio(app) {
         <button class="botao primario" data-a="novo">${icone('mais')}Novo projeto</button>
       </div>
     </div>
+    ${atualizacao.faixa(app)}
     ${destaque ? `<div class="ini-secao"><h3>Continuar</h3><span class="linha"></span></div>
     <button class="continuar" data-c="${esc(destaque.caminho)}"><div class="capa">${capa(destaque)}</div>
       <div class="info"><span class="rotulo">${destaque.caminho === atual ? 'Aberto agora' : 'Último projeto'}</span><span class="nome">${esc(destaque.nome)}</span>
@@ -168,8 +170,11 @@ export function desenharInicio(app) {
       <span><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>J</kbd> código → PDF</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>H</kbd> tela inicial</span>
       <span><kbd>Ctrl</kbd><kbd>,</kbd> configurações</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd> buscar comandos e símbolos</span>
     </div>
-    <div class="ini-rodape"><span>PhysicsTEX ${esc(app.versao || '')}</span><span>·</span><button type="button" class="link" data-a="feedback" title="Relatar um bug ou enviar uma sugestão pelo GitHub">Feedback / Relatar bug</button></div>
+    <div class="ini-rodape"><span>PhysicsTEX ${esc(app.versao || '')}</span><span>·</span><button type="button" class="link" data-a="buscar-atualizacao" title="Procurar uma versão nova no GitHub">Buscar atualizações</button><span>·</span><button type="button" class="link" data-a="feedback" title="Relatar um bug ou enviar uma sugestão pelo GitHub">Feedback / Relatar bug</button></div>
   </div>`;
+  atualizacao.ligarFaixa(app, ini);
+  const bAtu = $('[data-a=buscar-atualizacao]', ini);
+  if (bAtu) bAtu.onclick = async (e) => { e.stopPropagation(); const r = await atualizacao.verificar(app); if (r?.disponivel) atualizacao.janela(app); };
   const grade = $('.grade-projetos', ini);
   // o tutorial é um "projeto padrão": aparece na primeira vez e, pedido nas configurações, por 10 minutos
   clearTimeout(app._tTutorial);

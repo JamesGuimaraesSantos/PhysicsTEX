@@ -19,13 +19,15 @@ export const FERRAMENTAS = [
   ['caneta', 'caneta', 'Caneta', 'Escrever à mão com o mouse'],
   ['marca', 'marcaTexto', 'Marca-texto', 'Arraste sobre um trecho para deixá-lo colorido'],
   ['traduzir', 'traducao', 'Traduzir', 'Passe sobre um trecho em inglês e clique em OK para traduzir logo abaixo (salva explicação e gramática no Dicionário Pessoal)'],
-  ['texto', 'texto', 'Texto', 'Clique onde quer escrever'],
+  ['texto', 'texto', 'Texto', 'Clique ou arraste para escrever; arraste o texto para mover e use as bordas para ajustar o tamanho da caixa'],
   ['nota', 'nota', 'Nota', 'Clique para colar um post-it com um comentário'],
   ['perguntar', 'interrogacao', '', 'Ferramenta ?: arraste sobre um trecho (ou clique na página) para perguntar ao agente — resposta direta em um post-it'],
   ['cartao', 'cartaoRevisao', 'Cartão', 'Selecione uma região do PDF (como um recorte) para criar um cartão de revisão com o código LaTeX da fonte'],
   ['apagar', 'borracha', 'Apagar', 'Borracha: um toque apaga a marca inteira; passando por cima, apaga o que a borracha tocar (na caneta, só o pedaço)'],
 ];
 export const TAM_NOTA = 20, TAM_TEXTO = 11, LARG_CANETA = 1.6;
+export const TAMANHOS_TEXTO = [7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 42, 48];
+export const MIN_LARG_TEXTO = 24;
 export const RAIO_BORRACHA = 9;              // px na tela (o raio em pontos do PDF depende do zoom)
 export const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // marca já corrigida pelo Claude fica apagada; a que ele não conseguiu fica com um contorno

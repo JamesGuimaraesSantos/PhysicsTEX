@@ -25,6 +25,7 @@ import * as formulario from './formulario.js';
 import * as historico from './historico.js';
 import * as cartoesRevisao from './cartoes_revisao.js';
 import * as estudo from './estudo.js';
+import * as atualizacao from './atualizacao.js';
 
 class App {
   constructor() {
@@ -102,6 +103,7 @@ class App {
     }, 400);
     rpc('pacotes').then(definirPacotes).catch(() => {});
     setInterval(() => this._tempoTick(), 10000);
+    atualizacao.agendar(this);                  // 5.4: versão nova no GitHub? (ao abrir e a cada 12 h)
     window.dispatchEvent(new Event('ptex-pronta'));
     // testes: index.html#tutorial-N abre o tutorial direto no passo N
     const m = /^#tutorial(?:-(\d+))?$/.exec(location.hash);

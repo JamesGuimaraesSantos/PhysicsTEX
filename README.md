@@ -70,7 +70,7 @@ Na primeira vez, o **gato de Schrödinger** guia um tutorial interativo (~4 minu
 
 </details>
 
-**Atualizar:** dentro da pasta do PhysicsTEX, rode `git pull && ./instalar.sh`.  
+**Atualizar:** a partir da 5.4, o próprio app avisa quando há versão nova e atualiza com um clique (**Configurações → Sobre → Buscar atualizações**). Pelo terminal: dentro da pasta do PhysicsTEX, rode `git pull && ./instalar.sh`.  
 **Desinstalar:** rode `./desinstalar.sh` (para apagar também configurações e cache, remova `~/.config/physicstex` e `~/.cache/physicstex`).
 
 ---
@@ -128,7 +128,7 @@ physicstex artigo.pdf         # abre direto no Modo Leitura
 
 </details>
 
-**Atualizar no Windows:** dentro da pasta do PhysicsTEX, rode `git pull` e depois `powershell -ExecutionPolicy Bypass -File .\instalar.ps1`.  
+**Atualizar no Windows:** a partir da 5.4, pelo botão **Atualizar** do próprio app (tela inicial ou **Configurações → Sobre**). Pelo terminal: dentro da pasta do PhysicsTEX, rode `git pull` e depois `powershell -ExecutionPolicy Bypass -File .\instalar.ps1`.  
 **Desinstalar no Windows:** rode `powershell -ExecutionPolicy Bypass -File .\desinstalar.ps1` (para apagar também configurações e cache, remova `%APPDATA%\physicstex` e `%LOCALAPPDATA%\physicstex`).
 
 ---

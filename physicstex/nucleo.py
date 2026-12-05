@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import VERSAO, assistente, comandos, compilacao, dependencias, locais, modelos, nuvem, ortografia, plataforma, scan, vigia
+from . import VERSAO, assistente, atualizacao, comandos, compilacao, dependencias, locais, modelos, nuvem, ortografia, plataforma, scan, vigia
 from .eventos import Eventos
 from .nucleo_agentes import AgentesMixin
 from .nucleo_escrita import EscritaMixin
@@ -56,6 +56,7 @@ PADRAO = {
     'pdf_cor': 'normal',              # normal | escuro | sepia
     'pdf_barra': 'sempre',            # sempre (fixa no topo do PDF) | mouse (aparece no topo ao passar o mouse) | nunca
     'novidades_vistas': '',
+    'atualizacoes_auto': True,        # 5.4: busca versão nova no GitHub ao abrir (e a cada 12 h)
     'versao_config': 7,
     'pdf_zoom': 'largura',            # largura | pagina
     'ao_abrir': 'inicio',             # inicio | ultimo
@@ -972,6 +973,21 @@ class Nucleo(EscritaMixin, NuvemMixin, AgentesMixin, EstudoMixin):
         except OSError:
             pass
         return True
+
+    # ------------------------------------------------------------------ atualizações (5.4)
+    def rpc_atualizacao_verificar(self):
+        return atualizacao.verificar()
+
+    def rpc_atualizacao_aplicar(self):
+        return atualizacao.atualizar()
+
+    def rpc_atualizacao_reiniciar(self):
+        """A página já salvou tudo: fecha a janela e abre o PhysicsTEX de novo (com o código novo)."""
+        if not self.ui:
+            return {'ok': False, 'erro': 'Recarregue a página para usar a versão nova.'}
+        atualizacao.pedir_reinicio()
+        self.ui.acao_janela('fechar_confirmado')
+        return {'ok': True}
 
     def rpc_janela(self, acao, dados=None):
         if self.ui:

@@ -5,7 +5,7 @@ import { $, $$, el, esc, avisar } from './ui.js';
 import { rpc } from './ponte.js';
 import { icone } from './icones.js';
 import { AGENTES, seletorAgente, markdown } from './assistente.js';
-import { CORES, TAM_NOTA, novoId } from './revisao_comum.js';
+import { CORES, TAM_NOTA, TAM_TEXTO, TAMANHOS_TEXTO, novoId } from './revisao_comum.js';
 
 export class RevisaoCaixas {
   // ------------------------------------------------------------ menu flutuante (marca-texto e texto)
@@ -28,6 +28,7 @@ export class RevisaoCaixas {
     const [cx, cy] = this._naTela(i, (x0 + x1) / 2, y1);
     const cores = CORES[it.tipo] || [];
     const ehMarca = it.tipo === 'marca';
+    const ehTexto = it.tipo === 'texto';
     const temCom = !!(it.instrucao && it.instrucao.trim());
     const bar = el(`<div class="rev-acao-popup${temCom ? ' com-nota' : ''}" style="left:${cx / vp.width * 100}%;top:${cy / vp.height * 100}%">
       <div class="rev-acao-topo">
@@ -35,7 +36,11 @@ export class RevisaoCaixas {
         <div class="rev-acao-cores">${cores.map(([c, nome]) => `<button class="rev-cor${it.cor === c ? ' escolhida' : ''}" data-c="${c}" style="--c:${c}" title="${nome}"></button>`).join('')}</div>
         <span class="rev-acao-sep"></span>
         ${ehMarca ? `<button class="bt-mini rev-acao-comentar${temCom ? ' ligado' : ''}" title="${temCom ? 'Editar comentário' : 'Adicionar comentário'}">${icone('nota')}</button>` : ''}
-        ${it.tipo === 'texto' ? `<button class="bt-mini rev-acao-editar" title="Alterar texto">${icone('lapis')}</button>` : ''}
+        ${ehTexto ? `<div class="rev-acao-tam">
+          <button class="bt-mini rev-tam-menos" title="Diminuir tamanho da letra">A−</button>
+          <span class="rev-tam-val" title="Tamanho da letra (pt)">${Math.round(it.tamanho || TAM_TEXTO)}</span>
+          <button class="bt-mini rev-tam-mais" title="Aumentar tamanho da letra">A+</button>
+        </div><span class="rev-acao-sep"></span><button class="bt-mini rev-acao-editar" title="Alterar texto">${icone('lapis')}</button>` : ''}
         <button class="bt-mini rev-acao-apagar" title="Apagar">${icone('lixeira')}</button>
       </div>
       ${ehMarca ? `<div class="rev-acao-nota${temCom ? '' : ' oculto'}">
@@ -104,6 +109,24 @@ export class RevisaoCaixas {
         }
       });
       $('.rev-acao-pronto', bar).onclick = () => { area.blur(); this._fecharItem(); };
+    }
+    if (ehTexto) {
+      const mudarTam = (delta) => {
+        const atual = Math.round(it.tamanho || TAM_TEXTO);
+        const prox = delta > 0
+          ? (TAMANHOS_TEXTO.find((s) => s > atual) ?? TAMANHOS_TEXTO.at(-1))
+          : ([...TAMANHOS_TEXTO].reverse().find((s) => s < atual) ?? TAMANHOS_TEXTO[0]);
+        if (prox === atual) return;
+        this.tamTexto = prox;
+        this._geometriaCaixas.delete(`item:${it.id}`);
+        this._mudar(() => {
+          const alvo = this.itens.find((x) => x.id === it.id);
+          if (alvo) alvo.tamanho = prox;
+        });
+        this._sincronizarTamanhoTexto(it.id, i);
+      };
+      $('.rev-tam-menos', bar).onclick = () => mudarTam(-1);
+      $('.rev-tam-mais', bar).onclick = () => mudarTam(1);
     }
     const btEd = $('.rev-acao-editar', bar);
     if (btEd) {

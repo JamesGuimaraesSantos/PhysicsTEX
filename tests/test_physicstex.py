@@ -1014,10 +1014,18 @@ class TesteRevisao(unittest.TestCase):
             {'id': 'c', 'tipo': 'nota', 'pagina': 1, 'x': 10, 'y': 20, 'texto': '   '},           # nota vazia: sai
             {'id': 'd', 'tipo': 'marca', 'pagina': 2, 'cor': 'red', 'quads': [[0, 0, 5, 5]], 'texto': 'oi'},
             {'id': 'e', 'tipo': 'script', 'pagina': 0},
+            {'id': 't1', 'tipo': 'texto', 'pagina': 0, 'x': 50, 'y': 700, 'largura': 140, 'altura': 42, 'tamanho': 14, 'caixa': True, 'texto': 'Caixa redimensionada'},
         ])
-        self.assertEqual([i['id'] for i in itens], ['a', 'd'])
+        self.assertEqual([i['id'] for i in itens], ['a', 'd', 't1'])
         self.assertEqual(itens[0]['cor'], '#ff0000')
         self.assertEqual(itens[1]['cor'], '#ffd43b')               # cor inválida vira a padrão
+        self.assertTrue(itens[2]['caixa'])
+        self.assertEqual(itens[2]['largura'], 140)
+        self.assertEqual(itens[2]['altura'], 42)
+        self.assertEqual(itens[2]['tamanho'], 14)
+        linhas = revisao._quebrar_texto_pdf('Um texto bem comprido para quebrar dentro da caixa estreita', 80, 11)
+        self.assertGreater(len(linhas), 2)
+        self.assertEqual(' '.join(linhas), 'Um texto bem comprido para quebrar dentro da caixa estreita')
 
     @unittest.skipUnless(QPDF_OK and shutil.which('pdflatex'), 'precisa de qpdf funcionando e pdflatex')
     def test_criar_e_exportar(self):
